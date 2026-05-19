@@ -68,37 +68,34 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
 }
 
 fn main() {
-    loop {
-        match read_message() {
-            Ok(msg) => match msg.msg_type.as_str() {
-                "download" | "DOWNLOAD_NOW" => match forward_to_tauri(&msg) {
-                    Ok(()) => {
-                        let _ = write_message(&NmhResponse {
-                            status: "ok".to_string(),
-                            message: "download added".to_string(),
-                        });
-                    }
-                    Err(e) => {
-                        let _ = write_message(&NmhResponse {
-                            status: "error".to_string(),
-                            message: e,
-                        });
-                    }
-                },
-                "candidates" | "DOWNLOAD_CANDIDATES" => {
+    while let Ok(msg) = read_message() {
+        match msg.msg_type.as_str() {
+            "download" | "DOWNLOAD_NOW" => match forward_to_tauri(&msg) {
+                Ok(()) => {
                     let _ = write_message(&NmhResponse {
                         status: "ok".to_string(),
-                        message: "received".to_string(),
+                        message: "download added".to_string(),
                     });
                 }
-                _ => {
+                Err(e) => {
                     let _ = write_message(&NmhResponse {
-                        status: "ok".to_string(),
-                        message: "received".to_string(),
+                        status: "error".to_string(),
+                        message: e,
                     });
                 }
             },
-            Err(_) => break,
+            "candidates" | "DOWNLOAD_CANDIDATES" => {
+                let _ = write_message(&NmhResponse {
+                    status: "ok".to_string(),
+                    message: "received".to_string(),
+                });
+            }
+            _ => {
+                let _ = write_message(&NmhResponse {
+                    status: "ok".to_string(),
+                    message: "received".to_string(),
+                });
+            }
         }
     }
 }

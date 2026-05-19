@@ -16,7 +16,7 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 
 ## 目录结构
 
-```
+```text
 ├── src/                    # Vue 3 前端
 │   ├── components/         # 7 个 UI 组件
 │   ├── stores/             # Pinia 状态管理
@@ -94,11 +94,13 @@ cargo test
 ### 安装（开发模式）
 
 1. 构建扩展：
+
    ```bash
    cd extension
    pnpm install
    pnpm build
    ```
+
 2. 打开 Chrome → `chrome://extensions`
 3. 开启"开发者模式" → "加载已解压的扩展"
 4. 选择 `extension/` 目录
@@ -112,6 +114,7 @@ cargo test
 SQLite 数据库文件位于：`%APPDATA%/com.videotool.app/video-tool.db`
 
 存储三张表：
+
 - `tasks` — 下载任务
 - `segments` — 分片信息
 - `settings` — 用户设置
