@@ -20,7 +20,7 @@ pub fn is_downloadable_url(url: &str) -> bool {
 
 pub fn filename_from_url(url: &str) -> String {
     let path = url.split('?').next().unwrap_or(url);
-    let filename = path.split('/').last().unwrap_or("download");
+    let filename = path.split('/').next_back().unwrap_or("download");
     if filename.is_empty() {
         "download".to_string()
     } else {

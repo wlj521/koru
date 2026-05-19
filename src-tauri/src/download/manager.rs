@@ -31,7 +31,7 @@ impl DownloadManager {
             return Err("zero-length file".into());
         }
 
-        let segment_size = (info.size + u64::from(num_segments) - 1) / u64::from(num_segments);
+        let segment_size = info.size.div_ceil(u64::from(num_segments));
         let temp_dir = dest.with_extension("parts");
         tokio::fs::create_dir_all(&temp_dir)
             .await

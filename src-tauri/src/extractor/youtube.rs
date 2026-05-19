@@ -76,10 +76,8 @@ pub fn select_best_streams(streams: &[(String, String, String)]) -> (Option<Stri
     let mut best_audio: Option<String> = None;
 
     for (url, quality, mime) in streams {
-        if mime.starts_with("video/") && !quality.contains("audio") {
-            if best_video.is_none() || quality.contains("1080") || quality.contains("720") {
-                best_video = Some(url.clone());
-            }
+        if mime.starts_with("video/") && !quality.contains("audio") && (best_video.is_none() || quality.contains("1080") || quality.contains("720")) {
+            best_video = Some(url.clone());
         }
         if mime.starts_with("audio/") {
             best_audio = Some(url.clone());

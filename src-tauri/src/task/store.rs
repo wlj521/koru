@@ -9,6 +9,7 @@ pub struct TaskStore {
     conn: Connection,
 }
 
+#[allow(clippy::too_many_arguments)]
 impl TaskStore {
     pub fn open(db_path: &Path) -> Result<Self, String> {
         let conn = Connection::open(db_path).map_err(|e| format!("open db: {e}"))?;

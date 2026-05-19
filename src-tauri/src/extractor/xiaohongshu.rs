@@ -8,7 +8,7 @@ pub fn extract_video_from_dom(html: &str) -> Option<String> {
         return Some(cap[1].to_string());
     }
 
-    let re2 = Regex::new(r#"window\.__INITIAL_STATE__\s*=\s*({.*?});"#).ok()?;
+    let re2 = Regex::new(r#"window\.__INITIAL_STATE__\s*=\s*(\{.*?\});"#).ok()?;
     if let Some(cap) = re2.captures(html) {
         let json_str = cap[1].to_string();
         if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
@@ -59,7 +59,7 @@ pub fn extract_video_from_api(api_response: &str) -> Option<String> {
 
 pub fn extract_images(html: &str) -> Vec<String> {
     let mut images = Vec::new();
-    let re = Regex::new(r#"window\.__INITIAL_STATE__\s*=\s*({.*?});"#).ok();
+    let re = Regex::new(r#"window\.__INITIAL_STATE__\s*=\s*(\{.*?\});"#).ok();
     if let Some(cap) = re.and_then(|r| r.captures(html)) {
         let json_str = cap[1].to_string();
         if let Ok(json) = serde_json::from_str::<serde_json::Value>(&json_str) {
