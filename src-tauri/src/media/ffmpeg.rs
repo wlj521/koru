@@ -23,6 +23,7 @@ impl Ffmpeg {
             "ffmpeg",
             "ffmpeg.exe",
             "ffmpeg/ffmpeg.exe",
+            "../ffmpeg/ffmpeg.exe",
         ];
         candidates
             .iter()
