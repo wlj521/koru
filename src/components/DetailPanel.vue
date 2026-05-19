@@ -3,7 +3,7 @@
 
 <template>
   <div class="detail-panel">
-    <div class="detail-empty">Select a download to view details</div>
+    <div class="detail-empty">选择下载任务查看详情</div>
   </div>
 </template>
 

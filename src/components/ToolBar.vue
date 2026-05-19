@@ -8,10 +8,10 @@ const showAddDialog = ref(false)
 <template>
   <div class="toolbar">
     <div class="toolbar-left">
-      <button class="btn btn-primary" @click="showAddDialog = true">New Download</button>
+      <button class="btn btn-primary" @click="showAddDialog = true">新建下载</button>
     </div>
     <div class="toolbar-right">
-      <span class="hint">Ctrl+V to add download</span>
+      <span class="hint">Ctrl+V 添加下载</span>
     </div>
     <AddDownloadDialog v-if="showAddDialog" @close="showAddDialog = false" />
   </div>

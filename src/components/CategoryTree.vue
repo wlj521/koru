@@ -3,17 +3,17 @@ import { useDownloadStore } from '../stores/download'
 
 const store = useDownloadStore()
 const categories = [
-  { key: 'all', label: 'All', icon: '📋' },
-  { key: 'downloading', label: 'Downloading', icon: '⬇️' },
-  { key: 'completed', label: 'Completed', icon: '✅' },
-  { key: 'paused', label: 'Paused', icon: '⏸️' },
-  { key: 'failed', label: 'Failed', icon: '❌' },
+  { key: 'all', label: '全部', icon: '📋' },
+  { key: 'downloading', label: '下载中', icon: '⬇️' },
+  { key: 'completed', label: '已完成', icon: '✅' },
+  { key: 'paused', label: '已暂停', icon: '⏸️' },
+  { key: 'failed', label: '失败', icon: '❌' },
 ]
 </script>
 
 <template>
   <div class="sidebar">
-    <div class="sidebar-header">Downloads</div>
+    <div class="sidebar-header">下载任务</div>
     <div
       v-for="cat in categories"
       :key="cat.key"

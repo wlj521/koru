@@ -17,12 +17,12 @@ function countByStatus(status: string) {
 
 <template>
   <div class="statusbar">
-    <span>{{ store.tasks.length }} tasks</span>
-    <span v-if="countByStatus('downloading')" class="stat">/ {{ countByStatus('downloading') }} downloading</span>
-    <span v-if="countByStatus('completed')" class="stat">/ {{ countByStatus('completed') }} done</span>
+    <span>{{ store.tasks.length }} 个任务</span>
+    <span v-if="countByStatus('downloading')" class="stat">/ {{ countByStatus('downloading') }} 个下载中</span>
+    <span v-if="countByStatus('completed')" class="stat">/ {{ countByStatus('completed') }} 个完成</span>
     <span class="spacer"></span>
     <span class="ffmpeg-status" :class="{ ok: ffmpegOk }">
-      ffmpeg: {{ ffmpegOk ? 'available' : 'not found' }}
+      ffmpeg: {{ ffmpegOk ? '可用' : '未找到' }}
     </span>
   </div>
 </template>

@@ -9,13 +9,13 @@ const store = useDownloadStore()
   <div class="content">
     <div class="table-header">
       <span class="th-status"></span>
-      <span class="th-name">File Name</span>
-      <span class="th-progress">Progress</span>
+      <span class="th-name">文件名</span>
+      <span class="th-progress">进度</span>
       <span class="th-action"></span>
     </div>
     <div class="table-body">
       <DownloadRow v-for="task in store.filteredTasks" :key="task.id" :task="task" />
-      <div v-if="store.filteredTasks.length === 0" class="empty">No downloads</div>
+      <div v-if="store.filteredTasks.length === 0" class="empty">暂无下载任务</div>
     </div>
   </div>
 </template>

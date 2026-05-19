@@ -6,7 +6,7 @@ const props = defineProps<{ task: TaskRow }>()
 const store = useDownloadStore()
 
 const statusLabels: Record<string, string> = {
-  pending: 'Pending', downloading: 'Downloading', paused: 'Paused', completed: 'Completed', failed: 'Failed',
+  pending: '等待中', downloading: '下载中', paused: '已暂停', completed: '已完成', failed: '失败',
 }
 
 function formatSize(bytes: number): string {
@@ -47,7 +47,7 @@ function progress() {
       <span class="progress-text">{{ progress() }}%</span>
     </div>
     <div class="col-action">
-      <button class="btn-icon" @click="store.deleteTask(task.id)" title="Delete">✕</button>
+      <button class="btn-icon" @click="store.deleteTask(task.id)" title="删除">✕</button>
     </div>
   </div>
 </template>

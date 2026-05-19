@@ -39,19 +39,19 @@ async function submit() {
 <template>
   <div class="dialog-overlay" @click.self="emit('close')">
     <div class="dialog">
-      <div class="dialog-header">New Download</div>
+      <div class="dialog-header">新建下载</div>
       <div class="dialog-body">
-        <label>URL</label>
+        <label>下载地址</label>
         <input v-model="url" placeholder="https://..." @input="detectName" />
-        <label>File Name</label>
+        <label>文件名</label>
         <input v-model="filename" placeholder="filename.mp4" />
-        <label>Save to</label>
-        <input v-model="savePath" placeholder="Download directory (default: current)" />
+        <label>保存路径</label>
+        <input v-model="savePath" placeholder="下载目录（默认：当前目录）" />
       </div>
       <div v-if="error" class="dialog-error">{{ error }}</div>
       <div class="dialog-footer">
-        <button class="btn" @click="emit('close')">Cancel</button>
-        <button class="btn btn-primary" :disabled="loading || !url" @click="submit">{{ loading ? 'Fetching...' : 'Download' }}</button>
+        <button class="btn" @click="emit('close')">取消</button>
+        <button class="btn btn-primary" :disabled="loading || !url" @click="submit">{{ loading ? '获取中...' : '下载' }}</button>
       </div>
     </div>
   </div>
