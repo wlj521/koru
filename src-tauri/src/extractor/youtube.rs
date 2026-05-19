@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use serde_json::Value;
 
 pub fn extract_player_response(html: &str) -> Option<String> {

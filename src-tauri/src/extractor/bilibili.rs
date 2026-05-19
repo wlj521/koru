@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use serde_json::Value;
 
 pub fn extract_video_info(initial_state: &str) -> Option<(String, u64, u64)> {

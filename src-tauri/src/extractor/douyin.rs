@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use regex::Regex;
 
 pub fn extract_video_from_html(html: &str) -> Option<String> {

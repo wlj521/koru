@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 pub fn is_downloadable_url(url: &str) -> bool {
     let extensions = [
         ".mp4", ".mkv", ".avi", ".mov", ".wmv",

@@ -8,7 +8,6 @@ mod task;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::Manager;
 
 use crate::download::engine::get_file_info;
 use crate::download::types::FileInfo;

@@ -108,6 +108,7 @@ impl TaskStore {
         Ok(result)
     }
 
+    #[allow(dead_code)]
     pub fn update_status(&self, task_id: i64, status: &TaskStatus) -> Result<(), String> {
         let status_str = format!("{:?}", status).to_lowercase();
         self.conn
@@ -119,6 +120,7 @@ impl TaskStore {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn update_progress(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
         self.conn
             .execute(

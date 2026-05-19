@@ -1,22 +1,10 @@
 use axum::{routing::get, Router};
-use std::sync::{Arc, Mutex};
 use tower_http::cors::CorsLayer;
 
-use crate::download::types::DownloadTask;
-
-pub struct AppState {
-    pub tasks: Mutex<Vec<DownloadTask>>,
-}
-
 pub async fn start_server(port: u16) -> String {
-    let state = Arc::new(AppState {
-        tasks: Mutex::new(Vec::new()),
-    });
-
     let app = Router::new()
         .route("/health", get(health_check))
-        .layer(CorsLayer::permissive())
-        .with_state(state);
+        .layer(CorsLayer::permissive());
 
     let addr = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&addr)

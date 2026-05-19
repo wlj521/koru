@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 pub async fn merge_segments(output: &std::path::Path, parts: &[std::path::PathBuf]) -> Result<(), String> {
     let mut out = tokio::fs::File::create(output)
         .await

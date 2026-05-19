@@ -7,6 +7,7 @@ pub struct Ffmpeg {
     bin: String,
 }
 
+#[allow(dead_code)]
 impl Ffmpeg {
     pub fn new() -> Self {
         let bin = Self::find_binary().unwrap_or_else(|| "ffmpeg".into());
