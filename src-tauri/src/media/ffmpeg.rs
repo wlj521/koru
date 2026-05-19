@@ -1,0 +1,124 @@
+use std::path::Path;
+use std::process::Stdio;
+
+use tokio::process::Command;
+
+pub struct Ffmpeg {
+    bin: String,
+}
+
+impl Ffmpeg {
+    pub fn new() -> Self {
+        let bin = Self::find_binary().unwrap_or_else(|| "ffmpeg".into());
+        Self { bin }
+    }
+
+    pub fn with_binary(bin: &str) -> Self {
+        Self { bin: bin.to_string() }
+    }
+
+    pub fn find_binary() -> Option<String> {
+        let candidates = [
+            "ffmpeg",
+            "ffmpeg.exe",
+            "ffmpeg/ffmpeg.exe",
+        ];
+        candidates
+            .iter()
+            .find(|name| std::process::Command::new(name).arg("-version").output().is_ok())
+            .map(|s| s.to_string())
+    }
+
+    pub fn is_available(&self) -> bool {
+        std::process::Command::new(&self.bin)
+            .arg("-version")
+            .output()
+            .is_ok()
+    }
+
+    pub async fn merge_audio_video(
+        &self,
+        audio: &Path,
+        video: &Path,
+        output: &Path,
+    ) -> Result<(), String> {
+        let status = Command::new(&self.bin)
+            .args([
+                "-i", &video.to_string_lossy(),
+                "-i", &audio.to_string_lossy(),
+                "-c", "copy",
+                &output.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(|e| format!("ffmpeg exec: {e}"))?;
+
+        if !status.success() {
+            return Err(format!("ffmpeg merge failed with exit code {:?}", status.code()));
+        }
+        Ok(())
+    }
+
+    pub async fn convert_m3u8_to_mp4(
+        &self,
+        m3u8: &str,
+        output: &Path,
+    ) -> Result<(), String> {
+        let status = Command::new(&self.bin)
+            .args([
+                "-i", m3u8,
+                "-c", "copy",
+                "-bsf:a", "aac_adtstoasc",
+                &output.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(|e| format!("ffmpeg m3u8: {e}"))?;
+
+        if !status.success() {
+            return Err(format!("ffmpeg m3u8 conversion failed with exit code {:?}", status.code()));
+        }
+        Ok(())
+    }
+
+    pub async fn concat_segments(
+        &self,
+        file_list: &Path,
+        output: &Path,
+    ) -> Result<(), String> {
+        let status = Command::new(&self.bin)
+            .args([
+                "-f", "concat",
+                "-safe", "0",
+                "-i", &file_list.to_string_lossy(),
+                "-c", "copy",
+                &output.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(|e| format!("ffmpeg concat: {e}"))?;
+
+        if !status.success() {
+            return Err(format!("ffmpeg concat failed with exit code {:?}", status.code()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_find_binary() {
+        let result = Ffmpeg::find_binary();
+        let ffmpeg = Ffmpeg::new();
+        assert_eq!(ffmpeg.is_available(), result.is_some());
+    }
+}

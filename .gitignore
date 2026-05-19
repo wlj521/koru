@@ -1,0 +1,23 @@
+node_modules/
+dist/
+target/
+.vite/
+*.log
+.DS_Store
+Thumbs.db
+
+# Extension build output
+extension/dist/
+extension/node_modules/
+
+# Rust
+src-tauri/target/
+
+# NMH
+nmh/target/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

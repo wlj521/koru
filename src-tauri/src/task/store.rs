@@ -1,0 +1,200 @@
+use std::path::Path;
+
+use rusqlite::{params, Connection};
+use serde::Serialize;
+
+use crate::download::types::TaskStatus;
+
+pub struct TaskStore {
+    conn: Connection,
+}
+
+impl TaskStore {
+    pub fn open(db_path: &Path) -> Result<Self, String> {
+        let conn = Connection::open(db_path).map_err(|e| format!("open db: {e}"))?;
+        let store = Self { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
+    pub fn migrate(&self) -> Result<(), String> {
+        self.conn
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    save_path TEXT NOT NULL,
+                    total_size INTEGER DEFAULT 0,
+                    downloaded_size INTEGER DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    segments INTEGER DEFAULT 8,
+                    mime_type TEXT,
+                    platform TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    completed_at TEXT,
+                    error_message TEXT
+                );
+                CREATE TABLE IF NOT EXISTS segments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                    idx INTEGER NOT NULL,
+                    start_offset INTEGER NOT NULL,
+                    end_offset INTEGER NOT NULL,
+                    downloaded INTEGER DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    retry_count INTEGER DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );",
+            )
+            .map_err(|e| format!("migrate: {e}"))?;
+        Ok(())
+    }
+
+    pub fn insert_task(
+        &self,
+        url: &str,
+        filename: &str,
+        save_path: &str,
+        total_size: u64,
+        segments: u32,
+        mime_type: Option<&str>,
+        platform: Option<&str>,
+    ) -> Result<i64, String> {
+        self.conn
+            .execute(
+                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![url, filename, save_path, total_size, segments, mime_type, platform],
+            )
+            .map_err(|e| format!("insert task: {e}"))?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn list_tasks(&self) -> Result<Vec<TaskRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message FROM tasks ORDER BY created_at DESC")
+            .map_err(|e| format!("prepare: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let status_str: String = row.get(6)?;
+                Ok(TaskRow {
+                    id: row.get(0)?,
+                    url: row.get(1)?,
+                    filename: row.get(2)?,
+                    save_path: row.get(3)?,
+                    total_size: row.get(4)?,
+                    downloaded_size: row.get(5)?,
+                    status: status_str.parse().unwrap_or(TaskStatus::Pending),
+                    segments: row.get(7)?,
+                    mime_type: row.get(8)?,
+                    platform: row.get(9)?,
+                    created_at: row.get(10)?,
+                    completed_at: row.get(11)?,
+                    error_message: row.get(12)?,
+                })
+            })
+            .map_err(|e| format!("query: {e}"))?;
+
+        let mut result = Vec::new();
+        for row in rows {
+            result.push(row.map_err(|e| format!("read row: {e}"))?);
+        }
+        Ok(result)
+    }
+
+    pub fn update_status(&self, task_id: i64, status: &TaskStatus) -> Result<(), String> {
+        let status_str = format!("{:?}", status).to_lowercase();
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = ?1 WHERE id = ?2",
+                params![status_str, task_id],
+            )
+            .map_err(|e| format!("update status: {e}"))?;
+        Ok(())
+    }
+
+    pub fn update_progress(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET downloaded_size = ?1 WHERE id = ?2",
+                params![downloaded_size, task_id],
+            )
+            .map_err(|e| format!("update progress: {e}"))?;
+        Ok(())
+    }
+
+    pub fn delete_task(&self, task_id: i64) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM tasks WHERE id = ?1", params![task_id])
+            .map_err(|e| format!("delete: {e}"))?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskRow {
+    pub id: i64,
+    pub url: String,
+    pub filename: String,
+    pub save_path: String,
+    pub total_size: u64,
+    pub downloaded_size: u64,
+    pub status: TaskStatus,
+    pub segments: u32,
+    pub mime_type: Option<String>,
+    pub platform: Option<String>,
+    pub created_at: String,
+    pub completed_at: Option<String>,
+    pub error_message: Option<String>,
+}
+
+impl std::str::FromStr for TaskStatus {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "pending" => Ok(TaskStatus::Pending),
+            "downloading" => Ok(TaskStatus::Downloading),
+            "paused" => Ok(TaskStatus::Paused),
+            "completed" => Ok(TaskStatus::Completed),
+            "failed" => Ok(TaskStatus::Failed),
+            _ => Err(format!("unknown status: {s}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_task_store() {
+        let tmp = std::env::temp_dir().join("test_task_store.db");
+        let _ = std::fs::remove_file(&tmp);
+
+        let store = TaskStore::open(&tmp).unwrap();
+        let id = store
+            .insert_task("https://example.com/video.mp4", "video.mp4", "/downloads", 1000, 4, Some("video/mp4"), Some("generic"))
+            .unwrap();
+        assert!(id > 0);
+
+        let tasks = store.list_tasks().unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].url, "https://example.com/video.mp4");
+
+        store.update_status(id, &TaskStatus::Completed).unwrap();
+        let tasks = store.list_tasks().unwrap();
+        assert_eq!(tasks[0].status, TaskStatus::Completed);
+
+        store.delete_task(id).unwrap();
+        let tasks = store.list_tasks().unwrap();
+        assert_eq!(tasks.len(), 0);
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+}

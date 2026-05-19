@@ -1,0 +1,7 @@
+{
+  "name": "com.videotool.native",
+  "description": "Video Tool Native Messaging Host",
+  "path": "video-tool-nmh.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://YOUR_EXTENSION_ID_HERE/"]
+}
