@@ -59,16 +59,17 @@ async function submit() {
 
 <style scoped>
 .dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.dialog { background: var(--color-bg); border-radius: var(--radius-lg); width: 480px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
-.dialog-header { padding: var(--spacing-lg); font-size: var(--font-size-lg); font-weight: 600; border-bottom: 1px solid var(--color-border); }
-.dialog-body { padding: var(--spacing-lg); display: flex; flex-direction: column; gap: var(--spacing-sm); }
-.dialog-body label { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
-.dialog-body input { padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--font-size-base); background: var(--color-bg); color: var(--color-text); }
-.dialog-body input:focus { outline: none; border-color: var(--color-primary); }
-.dialog-error { padding: 0 var(--spacing-lg); color: var(--color-error); font-size: var(--font-size-sm); }
-.dialog-footer { padding: var(--spacing-lg); display: flex; justify-content: flex-end; gap: var(--spacing-sm); border-top: 1px solid var(--color-border); }
-.btn { padding: 6px 14px; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-base); color: var(--color-text); }
-.btn-primary { background: var(--color-primary); color: white; border-color: var(--color-primary); }
-.btn-primary:hover { background: var(--color-primary-hover); }
+.dialog { background: #ffffff; border-radius: 8px; width: 480px; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.2); display: flex; flex-direction: column; }
+.dialog-header { padding: 16px; font-size: 15px; font-weight: 600; border-bottom: 1px solid #d4d4d4; color: #1a1a1a; }
+.dialog-body { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.dialog-body label { font-size: 12px; color: #666666; }
+.dialog-body input { padding: 8px 12px; border: 1px solid #d4d4d4; border-radius: 3px; font-size: 13px; background: #ffffff; color: #1a1a1a; }
+.dialog-body input:focus { outline: none; border-color: #d94526; }
+.dialog-error { padding: 0 16px; color: #ef4444; font-size: 12px; }
+.dialog-footer { padding: 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #d4d4d4; }
+.btn { padding: 6px 14px; border: 1px solid #d4d4d4; background: #ffffff; border-radius: 3px; cursor: pointer; font-size: 13px; color: #1a1a1a; }
+.btn:hover { background: #f5f5f5; }
+.btn-primary { background: #d94526; color: white; border-color: #d94526; }
+.btn-primary:hover { background: #c03a1f; }
 .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>
