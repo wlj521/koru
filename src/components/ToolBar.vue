@@ -68,12 +68,11 @@ const showOptionsDialog = ref(false)
 
 <style scoped>
 .toolbar {
-  height: var(--toolbar-height);
-  background: var(--color-bg-surface);
-  border-bottom: 1px solid var(--color-border);
+  height: 100%;
   display: flex;
   align-items: center;
-  padding: 0 var(--spacing-3);
+  justify-content: space-between;
+  padding: 0 var(--spacing-4);
   gap: var(--spacing-1);
 }
 .toolbar-group {
@@ -83,7 +82,7 @@ const showOptionsDialog = ref(false)
 }
 .toolbar-sep {
   width: 1px;
-  height: 24px;
+  height: 28px;
   background: var(--color-border);
   margin: 0 var(--spacing-2);
 }
@@ -92,29 +91,31 @@ const showOptionsDialog = ref(false)
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-1) var(--spacing-2);
-  border: 1px solid transparent;
+  padding: 8px 14px;
+  border: none;
   background: transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--color-text-secondary);
-  gap: 1px;
+  gap: 4px;
   min-width: 52px;
-  transition: all 0.15s ease;
+  transition: all 0.2s ease;
 }
 .toolbar-btn:hover {
-  background: var(--color-bg-hover);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--color-text);
 }
 .toolbar-btn:active {
-  background: var(--color-bg-active);
+  background: rgba(255, 255, 255, 0.12);
 }
 .toolbar-btn.primary {
-  color: var(--color-primary);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  color: white;
+  box-shadow: 0 4px 16px var(--color-primary-glow);
 }
 .toolbar-btn.primary:hover {
-  background: var(--color-primary-light);
-  color: var(--color-primary);
+  background: linear-gradient(135deg, var(--color-primary-hover), #ea580c);
+  box-shadow: 0 6px 24px var(--color-primary-glow);
 }
 .toolbar-btn-icon {
   width: 18px;
@@ -124,5 +125,6 @@ const showOptionsDialog = ref(false)
   font-size: var(--font-size-xs);
   white-space: nowrap;
   line-height: 1;
+  font-weight: 500;
 }
 </style>

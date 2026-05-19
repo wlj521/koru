@@ -28,9 +28,22 @@ function countByStatus(status: string) {
 </template>
 
 <style scoped>
-.statusbar { height: var(--statusbar-height); background: var(--color-bg-secondary); border-top: 1px solid var(--color-border); display: flex; align-items: center; padding: 0 var(--spacing-md); font-size: var(--font-size-sm); color: var(--color-text-secondary); gap: 4px; }
+.statusbar {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--spacing-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  gap: 12px;
+}
 .spacer { flex: 1; }
-.stat { color: var(--color-text-disabled); }
-.ffmpeg-status { color: var(--color-error); }
-.ffmpeg-status.ok { color: var(--color-success); }
+.stat { color: rgba(255, 255, 255, 0.35); }
+.ffmpeg-status {
+  color: var(--color-error);
+  font-weight: 500;
+}
+.ffmpeg-status.ok {
+  color: var(--color-success);
+}
 </style>

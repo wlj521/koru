@@ -43,22 +43,22 @@ function getCount(cat: { key: string }) {
 <style scoped>
 .sidebar {
   width: var(--sidebar-width);
-  background: var(--color-bg-surface);
-  border-right: 1px solid var(--color-border);
+  height: 100%;
+  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
+  padding: var(--spacing-3);
 }
 .sidebar-header {
-  padding: var(--spacing-3) var(--spacing-3) var(--spacing-2);
-  font-size: var(--font-size-xs);
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-3);
+  font-size: var(--font-size-xxs);
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 1px;
   display: flex;
   align-items: center;
   gap: var(--spacing-1);
-  border-bottom: 1px solid var(--color-border);
 }
 .sidebar-header-icon {
   width: 14px;
@@ -72,35 +72,36 @@ function getCount(cat: { key: string }) {
 .tree-item {
   display: flex;
   align-items: center;
-  padding: var(--spacing-2) var(--spacing-3);
+  padding: 10px 12px;
   cursor: pointer;
   gap: var(--spacing-2);
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
-  transition: all 0.1s ease;
-  border-left: 2px solid transparent;
+  transition: all 0.15s ease;
+  border-radius: var(--radius-sm);
+  margin-bottom: 2px;
 }
 .tree-item:hover {
-  background: var(--color-bg-hover);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--color-text);
 }
 .tree-item.active {
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-  border-left-color: var(--color-primary);
+  background: linear-gradient(135deg, rgba(255, 138, 61, 0.15), rgba(139, 92, 246, 0.1));
+  color: var(--color-text);
+  border: 1px solid rgba(255, 138, 61, 0.2);
   font-weight: 500;
 }
 .tree-item-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 .tree-item-dot.all { background: var(--color-text-muted); }
-.tree-item-dot.downloading { background: var(--color-info); }
-.tree-item-dot.completed { background: var(--color-success); }
-.tree-item-dot.paused { background: var(--color-warning); }
-.tree-item-dot.failed { background: var(--color-error); }
+.tree-item-dot.downloading { background: var(--color-info); box-shadow: 0 0 8px var(--color-info-glow); }
+.tree-item-dot.completed { background: var(--color-success); box-shadow: 0 0 8px var(--color-success-glow); }
+.tree-item-dot.paused { background: var(--color-warning); box-shadow: 0 0 8px var(--color-warning-glow); }
+.tree-item-dot.failed { background: var(--color-error); box-shadow: 0 0 8px var(--color-error-glow); }
 .tree-item-label {
   flex: 1;
   white-space: nowrap;
@@ -113,8 +114,12 @@ function getCount(cat: { key: string }) {
   font-family: var(--font-mono);
   min-width: 16px;
   text-align: right;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 6px;
+  border-radius: 10px;
 }
 .tree-item.active .tree-item-count {
-  color: var(--color-primary);
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.15);
 }
 </style>

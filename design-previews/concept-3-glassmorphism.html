@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方案三：玻璃拟态风</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    /* Rich gradient background */
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 20%, rgba(255, 138, 61, 0.35) 0%, transparent 50%),
+      radial-gradient(ellipse 60% 50% at 80% 80%, rgba(139, 92, 246, 0.30) 0%, transparent 50%),
+      radial-gradient(ellipse 50% 40% at 50% 50%, rgba(59, 130, 246, 0.20) 0%, transparent 60%),
+      linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #16162a 100%);
+    color: #ffffff;
+  }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 128px;
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* Floating orbs for depth */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(60px);
+    pointer-events: none;
+  }
+  .orb-1 {
+    width: 300px; height: 300px;
+    top: 10%; left: 15%;
+    background: rgba(255, 138, 61, 0.25);
+    animation: float1 15s ease-in-out infinite;
+  }
+  .orb-2 {
+    width: 250px; height: 250px;
+    bottom: 15%; right: 10%;
+    background: rgba(139, 92, 246, 0.25);
+    animation: float2 18s ease-in-out infinite;
+  }
+  .orb-3 {
+    width: 200px; height: 200px;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(59, 130, 246, 0.15);
+    animation: float3 20s ease-in-out infinite;
+  }
+  @keyframes float1 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(30px, -20px) scale(1.1); }
+  }
+  @keyframes float2 {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(-25px, 20px) scale(0.9); }
+  }
+  @keyframes float3 {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-45%, -55%) scale(1.05); }
+  }
+
+  /* Glass utility */
+  .glass {
+    background: rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 8px 32px rgba(0, 0, 0, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  /* Title bar */
+  .title-bar {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    -webkit-app-region: drag;
+    position: relative;
+    z-index: 10;
+  }
+  .title-bar .logo {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #ff8a3d, #8b5cf6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 10px;
+  }
+  .title-bar .logo svg {
+    width: 12px;
+    height: 12px;
+    color: white;
+  }
+  .title-bar .title-text {
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.7);
+    letter-spacing: 0.3px;
+  }
+
+  /* Main layout */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 40px);
+    padding: 16px;
+    gap: 16px;
+    position: relative;
+    z-index: 10;
+  }
+
+  /* Toolbar - floating glass bar */
+  .toolbar {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    border-radius: 16px;
+  }
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tool-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+    border: none;
+    background: transparent;
+    border-radius: 10px;
+    cursor: pointer;
+    color: rgba(255,255,255,0.6);
+    font-size: 11px;
+    font-weight: 500;
+    gap: 4px;
+    transition: all 0.2s ease;
+  }
+  .tool-btn:hover {
+    background: rgba(255,255,255,0.1);
+    color: #ffffff;
+  }
+  .tool-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+  .tool-btn.primary {
+    background: linear-gradient(135deg, #ff8a3d, #f97316);
+    color: white;
+    box-shadow: 0 4px 16px rgba(255, 138, 61, 0.3);
+  }
+  .tool-btn.primary:hover {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    box-shadow: 0 6px 24px rgba(255, 138, 61, 0.4);
+  }
+  .toolbar-divider {
+    width: 1px;
+    height: 32px;
+    background: rgba(255,255,255,0.1);
+    margin: 0 6px;
+  }
+
+  /* Main area */
+  .main-area {
+    display: flex;
+    flex: 1;
+    gap: 16px;
+    overflow: hidden;
+  }
+
+  /* Sidebar - floating glass panel */
+  .sidebar {
+    width: 180px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+  }
+  .sidebar-header {
+    padding: 4px 4px 12px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.4);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sidebar-header svg {
+    width: 12px;
+    height: 12px;
+  }
+  .sidebar-list {
+    padding: 4px 0;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .sidebar-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.6);
+    transition: all 0.15s ease;
+    margin-bottom: 2px;
+  }
+  .sidebar-item:hover {
+    background: rgba(255,255,255,0.08);
+    color: #ffffff;
+  }
+  .sidebar-item.active {
+    background: linear-gradient(135deg, rgba(255,138,61,0.2), rgba(139,92,246,0.15));
+    color: #ffffff;
+    border: 1px solid rgba(255,138,61,0.2);
+  }
+  .sidebar-item-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sidebar-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .sidebar-dot.all { background: rgba(255,255,255,0.3); }
+  .sidebar-dot.downloading { background: #3b82f6; box-shadow: 0 0 8px rgba(59,130,246,0.6); }
+  .sidebar-dot.completed { background: #10b981; box-shadow: 0 0 8px rgba(16,185,129,0.6); }
+  .sidebar-dot.paused { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.6); }
+  .sidebar-dot.failed { background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.6); }
+  .sidebar-count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.06);
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .sidebar-item.active .sidebar-count {
+    background: rgba(255,255,255,0.15);
+    color: #ffffff;
+  }
+
+  /* Content area */
+  .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .content-header {
+    padding: 4px 4px 16px;
+  }
+  .content-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.3px;
+  }
+  .content-subtitle {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 2px;
+  }
+
+  /* Table - glass cards */
+  .table-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 4px 4px;
+  }
+  .table-header {
+    display: flex;
+    padding: 10px 14px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: rgba(255,255,255,0.35);
+    gap: 14px;
+  }
+  .th-name { flex: 1; min-width: 200px; }
+  .th-size { width: 60px; text-align: right; }
+  .th-status { width: 80px; }
+  .th-speed { width: 80px; }
+  .th-remaining { width: 70px; }
+
+  .table-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 14px;
+    gap: 12px;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    transition: all 0.2s ease;
+  }
+  .table-row {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .table-row:hover {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(255,255,255,0.12);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+  }
+  .table-row .file-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .table-row .file-icon.video {
+    background: linear-gradient(135deg, rgba(239,68,68,0.2), rgba(239,68,68,0.1));
+    border: 1px solid rgba(239,68,68,0.25);
+    color: #f87171;
+  }
+  .table-row .file-icon.audio {
+    background: linear-gradient(135deg, rgba(16,185,129,0.2), rgba(16,185,129,0.1));
+    border: 1px solid rgba(16,185,129,0.25);
+    color: #34d399;
+  }
+  .table-row .file-icon.archive {
+    background: linear-gradient(135deg, rgba(245,158,11,0.2), rgba(245,158,11,0.1));
+    border: 1px solid rgba(245,158,11,0.25);
+    color: #fbbf24;
+  }
+  .table-row .file-icon.doc {
+    background: linear-gradient(135deg, rgba(139,92,246,0.2), rgba(139,92,246,0.1));
+    border: 1px solid rgba(139,92,246,0.25);
+    color: #a78bfa;
+  }
+  .table-row .file-icon.image {
+    background: linear-gradient(135deg, rgba(236,72,153,0.2), rgba(236,72,153,0.1));
+    border: 1px solid rgba(236,72,153,0.25);
+    color: #f472b6;
+  }
+  .table-row .file-icon svg { width: 18px; height: 18px; }
+  .table-row .file-name {
+    flex: 1;
+    min-width: 180px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .table-row .col-size {
+    width: 60px;
+    text-align: right;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+  }
+  .table-row .col-status {
+    width: 80px;
+  }
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .status-badge.downloading {
+    background: rgba(59,130,246,0.15);
+    border: 1px solid rgba(59,130,246,0.3);
+    color: #60a5fa;
+  }
+  .status-badge.completed {
+    background: rgba(16,185,129,0.15);
+    border: 1px solid rgba(16,185,129,0.3);
+    color: #34d399;
+  }
+  .status-badge.paused {
+    background: rgba(245,158,11,0.15);
+    border: 1px solid rgba(245,158,11,0.3);
+    color: #fbbf24;
+  }
+  .status-badge.failed {
+    background: rgba(239,68,68,0.15);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: #f87171;
+  }
+  .status-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+  }
+  .status-dot.downloading {
+    background: #3b82f6;
+    animation: pulse 1.5s ease-in-out infinite;
+    box-shadow: 0 0 6px rgba(59,130,246,0.8);
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  .table-row .col-speed {
+    width: 80px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #ff8a3d;
+  }
+  .table-row .col-remaining {
+    width: 70px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+  }
+
+  /* Progress bar - glowing */
+  .progress-bar {
+    width: 100%;
+    height: 4px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #ff8a3d, #8b5cf6);
+    box-shadow: 0 0 10px rgba(255,138,61,0.4);
+    transition: width 0.3s ease;
+  }
+
+  /* Status bar - floating glass */
+  .status-bar {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    border-radius: 12px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    gap: 12px;
+  }
+  .status-bar .spacer { flex: 1; }
+  .status-bar .stat { color: rgba(255,255,255,0.35); }
+  .status-bar .ffmpeg-ok {
+    color: #10b981;
+    font-weight: 500;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255,255,255,0.1);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255,255,255,0.2);
+  }
+
+  /* Animation on load */
+  .table-row {
+    opacity: 0;
+    transform: translateY(10px);
+    animation: slideUp 0.4s ease forwards;
+  }
+  .table-row:nth-child(1) { animation-delay: 0.05s; }
+  .table-row:nth-child(2) { animation-delay: 0.1s; }
+  .table-row:nth-child(3) { animation-delay: 0.15s; }
+  .table-row:nth-child(4) { animation-delay: 0.2s; }
+  .table-row:nth-child(5) { animation-delay: 0.25s; }
+  .table-row:nth-child(6) { animation-delay: 0.3s; }
+  @keyframes slideUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<!-- Background orbs -->
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<div class="title-bar">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/><polyline points="7,10 12,15 17,10"/></svg>
+  </div>
+  <span class="title-text">VideoTool</span>
+</div>
+
+<div class="app">
+  <!-- Toolbar -->
+  <div class="toolbar glass">
+    <div class="toolbar-left">
+      <button class="tool-btn primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>新建任务</span>
+      </button>
+      <div class="toolbar-divider"></div>
+      <button class="tool-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5,3 19,12 5,21"/></svg>
+        <span>继续</span>
+      </button>
+      <button class="tool-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <span>停止</span>
+      </button>
+      <button class="tool-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <span>全部停止</span>
+      </button>
+      <div class="toolbar-divider"></div>
+      <button class="tool-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,6 5,6 21,6"/><path d="M19,6v14a2,2,0,0,1-2,2H7a2,2,0,0,1-2-2V6m3,0V4a2,2,0,0,1,2-2h4a2,2,0,0,1,2,2v2"/></svg>
+        <span>删除</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main area -->
+  <div class="main-area">
+    <!-- Sidebar -->
+    <div class="sidebar glass">
+      <div class="sidebar-header">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22,19a2,2,0,0,1-2,2H4a2,2,0,0,1-2-2V5A2,2,0,0,1,4,3H9l2,3h9a2,2,0,0,1,2,2Z"/></svg>
+        分类
+      </div>
+      <div class="sidebar-list">
+        <div class="sidebar-item active">
+          <div class="sidebar-item-left">
+            <span class="sidebar-dot all"></span>
+            <span>全部任务</span>
+          </div>
+          <span class="sidebar-count">12</span>
+        </div>
+        <div class="sidebar-item">
+          <div class="sidebar-item-left">
+            <span class="sidebar-dot downloading"></span>
+            <span>下载中</span>
+          </div>
+          <span class="sidebar-count">3</span>
+        </div>
+        <div class="sidebar-item">
+          <div class="sidebar-item-left">
+            <span class="sidebar-dot completed"></span>
+            <span>已完成</span>
+          </div>
+          <span class="sidebar-count">7</span>
+        </div>
+        <div class="sidebar-item">
+          <div class="sidebar-item-left">
+            <span class="sidebar-dot paused"></span>
+            <span>已暂停</span>
+          </div>
+          <span class="sidebar-count">1</span>
+        </div>
+        <div class="sidebar-item">
+          <div class="sidebar-item-left">
+            <span class="sidebar-dot failed"></span>
+            <span>失败</span>
+          </div>
+          <span class="sidebar-count">1</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+      <div class="content-header">
+        <div>
+          <div class="content-title">全部任务</div>
+          <div class="content-subtitle">12 个下载任务 · 3 个下载中 · 7 个已完成</div>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <div class="table-header">
+          <span class="th-name">文件名</span>
+          <span class="th-size">大小</span>
+          <span class="th-status">状态</span>
+          <span class="th-speed">速度</span>
+          <span class="th-remaining">剩余</span>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23,7 16,12 23,17 23,7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </div>
+          <span class="file-name">2026 年度纪录片_4K 超清版.mp4</span>
+          <span class="col-size">2.4 GB</span>
+          <div class="col-status">
+            <span class="status-badge downloading"><span class="status-dot downloading"></span>下载中</span>
+          </div>
+          <span class="col-speed">8.2 MB/s</span>
+          <span class="col-remaining">4分32秒</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:73%"></div></div>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon audio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9,18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <span class="file-name">播客_第127期_人工智能与未来.mp3</span>
+          <span class="col-size">156 MB</span>
+          <div class="col-status">
+            <span class="status-badge downloading"><span class="status-dot downloading"></span>下载中</span>
+          </div>
+          <span class="col-speed">12.5 MB/s</span>
+          <span class="col-remaining">1分08秒</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:45%"></div></div>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23,7 16,12 23,17 23,7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          </div>
+          <span class="file-name">B 站教程_Vue3 从入门到精通_第 3 章.mkv</span>
+          <span class="col-size">890 MB</span>
+          <div class="col-status">
+            <span class="status-badge completed"><span class="status-dot"></span>已完成</span>
+          </div>
+          <span class="col-speed">—</span>
+          <span class="col-remaining">—</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon archive">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21,8V21H3V8"/><polyline points="1,3 23,3"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+          </div>
+          <span class="file-name">project-assets-v2.1.0.zip</span>
+          <span class="col-size">4.7 GB</span>
+          <div class="col-status">
+            <span class="status-badge downloading"><span class="status-dot downloading"></span>下载中</span>
+          </div>
+          <span class="col-speed">3.1 MB/s</span>
+          <span class="col-remaining">18分45秒</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:12%"></div></div>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon doc">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14,2H6A2,2,0,0,0,4,4V20a2,2,0,0,0,2,2H18a2,2,0,0,0,2-2V8Z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </div>
+          <span class="file-name">产品设计规范_v3.pdf</span>
+          <span class="col-size">12 MB</span>
+          <div class="col-status">
+            <span class="status-badge completed"><span class="status-dot"></span>已完成</span>
+          </div>
+          <span class="col-speed">—</span>
+          <span class="col-remaining">—</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:100%"></div></div>
+        </div>
+
+        <div class="table-row">
+          <div class="file-icon image">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21,15 16,10 5,21"/></svg>
+          </div>
+          <span class="file-name">UI 设计稿_首页_桌面端.png</span>
+          <span class="col-size">3.2 MB</span>
+          <div class="col-status">
+            <span class="status-badge paused"><span class="status-dot"></span>已暂停</span>
+          </div>
+          <span class="col-speed">—</span>
+          <span class="col-remaining">—</span>
+          <div class="progress-bar"><div class="progress-fill" style="width:67%"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div class="status-bar glass">
+    <span>12 个任务</span>
+    <span class="stat">/ 3 个下载中</span>
+    <span class="stat">/ 7 个完成</span>
+    <span class="spacer"></span>
+    <span class="ffmpeg-ok">✓ ffmpeg 可用</span>
+  </div>
+</div>
+</body>
+</html>

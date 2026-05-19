@@ -1,60 +1,104 @@
+/* Glassmorphism Theme - 玻璃拟态风格 */
+
 :root {
-  --color-primary: #d94526;
-  --color-primary-hover: #c03a1f;
-  --color-primary-light: #fdf0ed;
-  --color-bg: #faf9f7;
-  --color-bg-surface: #ffffff;
-  --color-bg-hover: #f5f3f0;
-  --color-bg-active: #efece7;
-  --color-text: #1a1a1a;
-  --color-text-secondary: #6b6560;
-  --color-text-muted: #a8a29e;
-  --color-border: #e8e6e1;
-  --color-border-strong: #d4d0ca;
-  --color-success: #16a34a;
-  --color-success-bg: #f0fdf4;
-  --color-warning: #d97706;
-  --color-warning-bg: #fffbeb;
-  --color-error: #dc2626;
-  --color-error-bg: #fef2f2;
-  --color-info: #2563eb;
-  --color-info-bg: #eff6ff;
+  /* 主色调 */
+  --color-primary: #ff8a3d;
+  --color-primary-hover: #f97316;
+  --color-primary-light: rgba(255, 138, 61, 0.15);
+  --color-primary-glow: rgba(255, 138, 61, 0.4);
+
+  /* 背景 - 深色渐变基底 */
+  --color-bg: #0f0f1a;
+  --color-bg-surface: rgba(255, 255, 255, 0.06);
+  --color-bg-hover: rgba(255, 255, 255, 0.08);
+  --color-bg-active: rgba(255, 255, 255, 0.12);
+
+  /* 文本 */
+  --color-text: #ffffff;
+  --color-text-secondary: rgba(255, 255, 255, 0.6);
+  --color-text-muted: rgba(255, 255, 255, 0.35);
+  --color-text-disabled: rgba(255, 255, 255, 0.25);
+
+  /* 边框 - 半透明 */
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-strong: rgba(255, 255, 255, 0.15);
+
+  /* 状态色 */
+  --color-success: #10b981;
+  --color-success-glow: rgba(16, 185, 129, 0.6);
+  --color-warning: #f59e0b;
+  --color-warning-glow: rgba(245, 158, 11, 0.6);
+  --color-error: #ef4444;
+  --color-error-glow: rgba(239, 68, 68, 0.6);
+  --color-info: #3b82f6;
+  --color-info-glow: rgba(59, 130, 246, 0.6);
   --color-pending: #6b7280;
-  --color-pending-bg: #f9fafb;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'SF Mono', 'Cascadia Code', 'Consolas', 'Monaco', monospace;
+
+  /* 字体 */
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Code', Consolas, monospace;
+  --font-size-xxs: 10px;
   --font-size-xs: 11px;
   --font-size-sm: 12px;
   --font-size-base: 13px;
   --font-size-md: 14px;
   --font-size-lg: 15px;
+
+  /* 间距 */
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
   --spacing-4: 16px;
   --spacing-5: 20px;
   --spacing-6: 24px;
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --sidebar-width: 160px;
-  --toolbar-height: 48px;
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
-  --shadow-lg: 0 8px 24px rgba(0,0,0,0.12);
+
+  /* 圆角 - 更大更圆润 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* 尺寸 */
+  --sidebar-width: 180px;
+  --toolbar-height: 56px;
+  --statusbar-height: 40px;
+  --detail-panel-height: 40px;
+
+  /* 阴影 - 玻璃质感 */
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 8px 32px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.4);
+  --shadow-glow-primary: 0 0 20px var(--color-primary-glow);
+  --shadow-glow-info: 0 0 8px var(--color-info-glow);
+
+  /* 玻璃效果 - 更透亮，让背景光球清晰可见 */
+  --glass-bg: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-blur: blur(20px);
+  --glass-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-[data-theme="dark"] {
-  --color-primary: #e5553a;
-  --color-primary-hover: #d94526;
-  --color-primary-light: #2d1a14;
-  --color-bg: #1a1a1a;
-  --color-bg-surface: #242424;
-  --color-bg-hover: #2a2a2a;
-  --color-bg-active: #333333;
-  --color-text: #e8e6e1;
-  --color-text-secondary: #a8a29e;
-  --color-text-muted: #6b6560;
-  --color-border: #333333;
-  --color-border-strong: #404040;
+/* 全局玻璃类 */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* 滚动条 - 完全隐藏，避免任何残留 */
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 0;
 }

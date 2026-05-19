@@ -89,26 +89,31 @@ async function submit() {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.3);
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 100;
-  backdrop-filter: blur(2px);
 }
 .dialog {
-  background: var(--color-bg-surface);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 25px 50px -12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
   width: 520px;
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--color-border);
   overflow: hidden;
 }
 .dialog-header {
   padding: var(--spacing-4) var(--spacing-5);
   font-size: var(--font-size-md);
   font-weight: 600;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
@@ -131,36 +136,37 @@ async function submit() {
   gap: var(--spacing-1);
 }
 .form-label {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-xxs);
   font-weight: 600;
   color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.8px;
 }
 .form-input {
   padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
-  background: var(--color-bg);
+  background: rgba(255, 255, 255, 0.05);
   color: var(--color-text);
-  transition: border-color 0.15s ease;
-}
-.form-input:focus {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-light);
+  transition: all 0.2s ease;
 }
 .form-input::placeholder {
   color: var(--color-text-muted);
 }
+.form-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.15);
+  background: rgba(255, 255, 255, 0.08);
+}
 .dialog-error {
   margin: 0 var(--spacing-5);
   padding: var(--spacing-2) var(--spacing-3);
-  background: var(--color-error-bg);
-  border: 1px solid #fecaca;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: var(--radius-sm);
-  color: var(--color-error);
+  color: #f87171;
   font-size: var(--font-size-sm);
   display: flex;
   align-items: center;
@@ -171,13 +177,13 @@ async function submit() {
   display: flex;
   justify-content: flex-end;
   gap: var(--spacing-2);
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
 }
 .btn {
   padding: var(--spacing-2) var(--spacing-4);
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--font-size-sm);
@@ -185,10 +191,10 @@ async function submit() {
   display: flex;
   align-items: center;
   gap: var(--spacing-1);
-  transition: all 0.15s ease;
+  transition: all 0.2s ease;
 }
 .btn:hover {
-  background: var(--color-bg-hover);
+  background: rgba(255, 255, 255, 0.1);
   color: var(--color-text);
 }
 .btn:disabled {
@@ -199,17 +205,17 @@ async function submit() {
   border-color: transparent;
 }
 .btn-cancel:hover {
-  background: var(--color-bg-hover);
+  background: rgba(255, 255, 255, 0.08);
 }
 .btn-primary {
-  background: var(--color-primary);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
   color: white;
-  border-color: var(--color-primary);
+  border-color: transparent;
+  box-shadow: 0 4px 16px var(--color-primary-glow);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
-  color: white;
+  background: linear-gradient(135deg, var(--color-primary-hover), #ea580c);
+  box-shadow: 0 6px 24px var(--color-primary-glow);
 }
 .spinner {
   animation: spin 1s linear infinite;

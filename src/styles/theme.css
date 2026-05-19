@@ -1,18 +1,82 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
 @import './variables.css';
 
-*, html, body, #app {
+/* 全局背景 - 直接应用到 #app 确保不被裁剪 */
+#app {
   margin: 0; padding: 0; box-sizing: border-box;
   height: 100%;
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
   color: var(--color-text);
-  background: var(--color-bg);
+  /* 玻璃拟态渐变背景 */
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 20%, rgba(255, 138, 61, 0.25) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 50% at 80% 80%, rgba(139, 92, 246, 0.20) 0%, transparent 50%),
+    radial-gradient(ellipse 50% 40% at 50% 50%, rgba(59, 130, 246, 0.15) 0%, transparent 60%),
+    linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #16162a 100%);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  position: relative;
 }
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+/* 浮动光球 - 使用 fixed 定位避免被 overflow 裁剪 */
+.orb-1, .orb-2, .orb-3 {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+.orb-1 {
+  top: 10%;
+  left: 12%;
+  width: 320px;
+  height: 320px;
+  background: rgba(255, 138, 61, 0.30);
+  animation: float-orb-1 15s ease-in-out infinite;
+}
+.orb-2 {
+  bottom: 12%;
+  right: 10%;
+  width: 280px;
+  height: 280px;
+  background: rgba(139, 92, 246, 0.30);
+  animation: float-orb-2 18s ease-in-out infinite;
+}
+.orb-3 {
+  top: 50%;
+  left: 50%;
+  width: 200px;
+  height: 200px;
+  background: rgba(59, 130, 246, 0.20);
+  animation: float-orb-3 20s ease-in-out infinite;
+  transform: translate(-50%, -50%);
+}
+
+@keyframes float-orb-1 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(30px, -20px) scale(1.1); }
+}
+@keyframes float-orb-2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-25px, 20px) scale(0.9); }
+}
+
+@keyframes float-orb-3 {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-45%, -55%) scale(1.05); }
+}
+
+*, html, body {
+  margin: 0; padding: 0; box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 行入场动画 */
+@keyframes row-slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
