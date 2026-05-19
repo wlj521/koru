@@ -20,6 +20,15 @@ onMounted(() => { store.loadTasks() })
 </template>
 
 <style scoped>
-.app-container { height: 100vh; display: flex; flex-direction: column; }
-.main-area { flex: 1; display: flex; overflow: hidden; }
+.app-container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+.main-area {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
 </style>

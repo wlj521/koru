@@ -2,7 +2,6 @@
 import { ref } from 'vue'
 
 const emit = defineEmits<{ close: [] }>()
-
 const extensionPath = ref('extension/dist')
 
 function copyPath() {
@@ -15,42 +14,159 @@ function openExtensionPage() {
 </script>
 
 <template>
-  <div class="dialog-overlay" @click.self="emit('close')">
+  <div class="overlay" @click.self="emit('close')">
     <div class="dialog">
-      <div class="dialog-header">选项</div>
+      <div class="dialog-header">
+        <svg class="dialog-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4,15a1.65,1.65,0,0,0,.33,1.82l.06.06a2,2,0,1,1-2.83,2.83l-.06-.06a1.65,1.65,0,0,0-1.82-.33,1.65,1.65,0,0,0-1,1.51V21a2,2,0,0,1-4,0v-.09A1.65,1.65,0,0,0,9,19.4a1.65,1.65,0,0,0-1.82.33l-.06.06a2,2,0,1,1-2.83-2.83l.06-.06A1.65,1.65,0,0,0,4.68,15a1.65,1.65,0,0,0-1.51-1H3a2,2,0,0,1,0-4h.09A1.65,1.65,0,0,0,4.6,9a1.65,1.65,0,0,0-.33-1.82l-.06-.06a2,2,0,1,1,2.83-2.83l.06.06A1.65,1.65,0,0,0,9,4.68a1.65,1.65,0,0,0,1-1.51V3a2,2,0,0,1,4,0v.09a1.65,1.65,0,0,0,1,1.51,1.65,1.65,0,0,0,1.82-.33l.06-.06a2,2,0,1,1,2.83,2.83l-.06.06A1.65,1.65,0,0,0,19.4,9a1.65,1.65,0,0,0,1.51,1H21a2,2,0,0,1,0,4h-.09a1.65,1.65,0,0,0-1.51,1z"/>
+        </svg>
+        <span>选项</span>
+      </div>
       <div class="dialog-body">
-        <div class="option-group">
+        <div class="option-section">
           <label class="option-label">浏览器扩展路径</label>
           <div class="option-input-row">
             <input v-model="extensionPath" readonly class="option-input" />
-            <button class="btn btn-sm" @click="copyPath">复制</button>
+            <button class="btn btn-copy" @click="copyPath">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5,15H4a2,2,0,0,1-2-2V4a2,2,0,0,1,2-2H9a2,2,0,0,1,2,2v1"/>
+              </svg>
+              复制
+            </button>
           </div>
         </div>
-        <div class="option-group">
+        <div class="option-section">
           <label class="option-label">浏览器扩展管理</label>
-          <button class="btn" @click="openExtensionPage">打开扩展管理页面</button>
+          <button class="btn btn-link" @click="openExtensionPage">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18,13v6a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V8a2,2,0,0,1,2-2H11"/>
+              <polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/>
+            </svg>
+            打开扩展管理页面
+          </button>
         </div>
       </div>
       <div class="dialog-footer">
-        <button class="btn btn-primary" @click="emit('close')">关闭</button>
+        <button class="btn btn-close" @click="emit('close')">关闭</button>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.dialog { background: #ffffff; border-radius: 8px; width: 520px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); display: flex; flex-direction: column; }
-.dialog-header { padding: 16px; font-size: 15px; font-weight: 600; border-bottom: 1px solid #d4d4d4; color: #1a1a1a; }
-.dialog-body { padding: 20px; display: flex; flex-direction: column; gap: 20px; }
-.option-group { display: flex; flex-direction: column; gap: 8px; }
-.option-label { font-size: 13px; font-weight: 600; color: #333; }
-.option-input-row { display: flex; gap: 8px; }
-.option-input { flex: 1; padding: 8px 12px; border: 1px solid #d4d4d4; border-radius: 4px; font-size: 13px; background: #f5f5f5; color: #333; }
-.dialog-footer { padding: 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #d4d4d4; }
-.btn { padding: 6px 16px; border: 1px solid #d4d4d4; background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; color: #333; }
-.btn:hover { background: #f5f5f5; }
-.btn-sm { padding: 6px 12px; font-size: 12px; }
-.btn-primary { background: #d94526; color: white; border-color: #d94526; }
-.btn-primary:hover { background: #c03a1f; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(2px);
+}
+.dialog {
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-lg);
+  width: 480px;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.dialog-header {
+  padding: var(--spacing-4) var(--spacing-5);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--color-text);
+}
+.dialog-header-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-muted);
+}
+.dialog-body {
+  padding: var(--spacing-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+.option-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+.option-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.option-input-row {
+  display: flex;
+  gap: var(--spacing-2);
+}
+.option-input {
+  flex: 1;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+}
+.option-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+.dialog-footer {
+  padding: var(--spacing-4) var(--spacing-5);
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+.btn {
+  padding: var(--spacing-2) var(--spacing-4);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  transition: all 0.15s ease;
+}
+.btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+.btn-copy {
+  white-space: nowrap;
+}
+.btn-link {
+  border-color: transparent;
+  color: var(--color-primary);
+  padding-left: 0;
+}
+.btn-link:hover {
+  background: transparent;
+  color: var(--color-primary-hover);
+}
+.btn-close {
+  background: var(--color-primary);
+  color: white;
+  border-color: var(--color-primary);
+}
+.btn-close:hover {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  color: white;
+}
 </style>

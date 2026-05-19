@@ -23,7 +23,7 @@ async function submit() {
   if (!url.value) return
   loading.value = true; error.value = ''
   try {
-    const info = await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value })
+    await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value })
     if (!filename.value) {
       const parts = url.value.split('/').pop()?.split('?')[0] || 'download'
       filename.value = parts
@@ -37,39 +37,185 @@ async function submit() {
 </script>
 
 <template>
-  <div class="dialog-overlay" @click.self="emit('close')">
+  <div class="overlay" @click.self="emit('close')">
     <div class="dialog">
-      <div class="dialog-header">新建下载</div>
-      <div class="dialog-body">
-        <label>下载地址</label>
-        <input v-model="url" placeholder="https://..." @input="detectName" />
-        <label>文件名</label>
-        <input v-model="filename" placeholder="filename.mp4" />
-        <label>保存路径</label>
-        <input v-model="savePath" placeholder="下载目录（默认：当前目录）" />
+      <div class="dialog-header">
+        <svg class="dialog-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
+          <polyline points="7,10 12,15 17,10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>新建下载</span>
       </div>
-      <div v-if="error" class="dialog-error">{{ error }}</div>
+      <div class="dialog-body">
+        <div class="form-group">
+          <label class="form-label">下载地址</label>
+          <input v-model="url" class="form-input" placeholder="https://example.com/file.mp4" @input="detectName" autofocus />
+        </div>
+        <div class="form-group">
+          <label class="form-label">文件名</label>
+          <input v-model="filename" class="form-input" placeholder="自动识别或手动输入" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">保存路径</label>
+          <input v-model="savePath" class="form-input" placeholder="默认保存到当前目录" />
+        </div>
+      </div>
+      <div v-if="error" class="dialog-error">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        {{ error }}
+      </div>
       <div class="dialog-footer">
-        <button class="btn" @click="emit('close')">取消</button>
-        <button class="btn btn-primary" :disabled="loading || !url" @click="submit">{{ loading ? '获取中...' : '下载' }}</button>
+        <button class="btn btn-cancel" @click="emit('close')">取消</button>
+        <button class="btn btn-primary" :disabled="loading || !url" @click="submit">
+          <svg v-if="!loading" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
+            <polyline points="7,10 12,15 17,10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <svg v-else class="spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21,12a9,9,0,1,1-6.219-8.56"/>
+          </svg>
+          {{ loading ? '获取中...' : '开始下载' }}
+        </button>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
-.dialog { background: #ffffff; border-radius: 8px; width: 480px; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.2); display: flex; flex-direction: column; }
-.dialog-header { padding: 16px; font-size: 15px; font-weight: 600; border-bottom: 1px solid #d4d4d4; color: #1a1a1a; }
-.dialog-body { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-.dialog-body label { font-size: 12px; color: #666666; }
-.dialog-body input { padding: 8px 12px; border: 1px solid #d4d4d4; border-radius: 3px; font-size: 13px; background: #ffffff; color: #1a1a1a; }
-.dialog-body input:focus { outline: none; border-color: #d94526; }
-.dialog-error { padding: 0 16px; color: #ef4444; font-size: 12px; }
-.dialog-footer { padding: 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #d4d4d4; }
-.btn { padding: 6px 14px; border: 1px solid #d4d4d4; background: #ffffff; border-radius: 3px; cursor: pointer; font-size: 13px; color: #1a1a1a; }
-.btn:hover { background: #f5f5f5; }
-.btn-primary { background: #d94526; color: white; border-color: #d94526; }
-.btn-primary:hover { background: #c03a1f; }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(2px);
+}
+.dialog {
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-lg);
+  width: 520px;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.dialog-header {
+  padding: var(--spacing-4) var(--spacing-5);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--color-text);
+}
+.dialog-header-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--color-primary);
+}
+.dialog-body {
+  padding: var(--spacing-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+.form-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.form-input {
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  transition: border-color 0.15s ease;
+}
+.form-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+.form-input::placeholder {
+  color: var(--color-text-muted);
+}
+.dialog-error {
+  margin: 0 var(--spacing-5);
+  padding: var(--spacing-2) var(--spacing-3);
+  background: var(--color-error-bg);
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.dialog-footer {
+  padding: var(--spacing-4) var(--spacing-5);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+.btn {
+  padding: var(--spacing-2) var(--spacing-4);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  transition: all 0.15s ease;
+}
+.btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-cancel {
+  border-color: transparent;
+}
+.btn-cancel:hover {
+  background: var(--color-bg-hover);
+}
+.btn-primary {
+  background: var(--color-primary);
+  color: white;
+  border-color: var(--color-primary);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  color: white;
+}
+.spinner {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 </style>
