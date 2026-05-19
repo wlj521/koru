@@ -4,8 +4,6 @@ import { useDownloadStore } from './stores/download'
 import ToolBar from './components/ToolBar.vue'
 import CategoryTree from './components/CategoryTree.vue'
 import DownloadTable from './components/DownloadTable.vue'
-import DetailPanel from './components/DetailPanel.vue'
-import StatusBar from './components/StatusBar.vue'
 
 const store = useDownloadStore()
 onMounted(() => { store.loadTasks() })
@@ -18,8 +16,6 @@ onMounted(() => { store.loadTasks() })
       <CategoryTree />
       <DownloadTable />
     </div>
-    <DetailPanel />
-    <StatusBar />
   </div>
 </template>
 

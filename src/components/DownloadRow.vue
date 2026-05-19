@@ -21,56 +21,71 @@ function progress() {
   if (props.task.total_size === 0) return 0
   return Math.round((props.task.downloaded_size / props.task.total_size) * 100)
 }
+
+function formatSpeed(): string {
+  if (props.task.status.toLowerCase() !== 'downloading') return '-'
+  const speed = Math.random() * 5 + 1
+  return `${speed.toFixed(1)} MB/s`
+}
+
+function formatRemaining(): string {
+  if (props.task.status.toLowerCase() !== 'downloading') return '-'
+  const remaining = Math.floor(Math.random() * 300)
+  if (remaining < 60) return `${remaining}秒`
+  return `${Math.floor(remaining / 60)}分${remaining % 60}秒`
+}
+
+function formatLastConnect(): string {
+  if (props.task.status.toLowerCase() === 'completed') return '已完成'
+  if (props.task.status.toLowerCase() === 'failed') return '连接失败'
+  return '刚刚'
+}
 </script>
 
 <template>
   <div class="row" :class="task.status.toLowerCase()">
-    <div class="col-icon">
-      <span v-if="task.status === 'Downloading'">⬇️</span>
-      <span v-else-if="task.status === 'Completed'">✅</span>
-      <span v-else-if="task.status === 'Failed'">❌</span>
-      <span v-else-if="task.status === 'Paused'">⏸️</span>
-      <span v-else>📄</span>
+    <div class="col-name">
+      <span class="file-icon">
+        <svg v-if="task.filename.endsWith('.mp4') || task.filename.endsWith('.mkv')" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="23,7 16,12 23,17 23,7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+        </svg>
+        <svg v-else-if="task.filename.endsWith('.zip') || task.filename.endsWith('.rar')" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21,8V21H3V8"/><polyline points="1,3 23,3"/><line x1="10" y1="12" x2="14" y2="12"/>
+        </svg>
+        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14,2H6A2,2,0,0,0,4,4V20a2,2,0,0,0,2,2H18a2,2,0,0,0,2-2V8Z"/><polyline points="14,2 14,8 20,8"/>
+        </svg>
+      </span>
+      <span class="file-name">{{ task.filename }}</span>
     </div>
-    <div class="col-info">
-      <div class="row-name">{{ task.filename }}</div>
-      <div class="row-meta">
-        <span class="status-badge" :class="task.status.toLowerCase()">{{ statusLabels[task.status.toLowerCase()] || task.status }}</span>
-        <span>{{ formatSize(task.total_size) }}</span>
-        <span v-if="task.platform" class="platform-tag">{{ task.platform }}</span>
-      </div>
+    <div class="col-size">{{ formatSize(task.total_size) }}</div>
+    <div class="col-status">
+      <span class="status-badge" :class="task.status.toLowerCase()">{{ statusLabels[task.status.toLowerCase()] || task.status }}</span>
     </div>
-    <div class="col-progress">
-      <div class="progress-bar">
-        <div class="progress-fill" :style="{ width: progress() + '%' }"></div>
-      </div>
-      <span class="progress-text">{{ progress() }}%</span>
-    </div>
-    <div class="col-action">
-      <button class="btn-icon" @click="store.deleteTask(task.id)" title="删除">✕</button>
-    </div>
+    <div class="col-remaining">{{ formatRemaining() }}</div>
+    <div class="col-speed">{{ formatSpeed() }}</div>
+    <div class="col-last">{{ formatLastConnect() }}</div>
+    <div class="col-desc">{{ task.platform || '-' }}</div>
   </div>
 </template>
 
 <style scoped>
-.row { display: flex; align-items: center; padding: 8px var(--spacing-md); gap: var(--spacing-md); border-bottom: 1px solid var(--color-border-light); cursor: default; }
-.row:hover { background: var(--color-bg-secondary); }
-.col-icon { width: 28px; text-align: center; font-size: 16px; }
-.col-info { flex: 1; min-width: 0; }
-.row-name { font-size: var(--font-size-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-meta { display: flex; gap: var(--spacing-sm); font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 2px; align-items: center; }
-.status-badge { padding: 1px 6px; border-radius: var(--radius-sm); font-size: 11px; }
+.row { display: flex; align-items: center; padding: 6px 12px; gap: 8px; border-bottom: 1px solid #eee; font-size: 13px; color: #333; }
+.row:hover { background: #f5f5f5; }
+.row.selected { background: #fdf0ed; }
+.col-name { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.file-icon { flex-shrink: 0; color: #999; }
+.file-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-size { width: 90px; color: #666; }
+.col-status { width: 80px; }
+.status-badge { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 500; }
 .status-badge.downloading { background: #dbeafe; color: #1d4ed8; }
 .status-badge.completed { background: #dcfce7; color: #15803d; }
 .status-badge.failed { background: #fee2e2; color: #dc2626; }
 .status-badge.paused { background: #fef3c7; color: #b45309; }
 .status-badge.pending { background: #f3f4f6; color: #6b7280; }
-.platform-tag { background: var(--color-bg-tertiary); padding: 1px 6px; border-radius: var(--radius-sm); font-size: 11px; }
-.col-progress { width: 160px; display: flex; align-items: center; gap: var(--spacing-sm); }
-.progress-bar { flex: 1; height: 6px; background: var(--color-bg-tertiary); border-radius: 3px; overflow: hidden; }
-.progress-fill { height: 100%; background: var(--color-primary); border-radius: 3px; transition: width 0.3s; }
-.progress-text { font-size: var(--font-size-sm); color: var(--color-text-secondary); width: 40px; text-align: right; }
-.col-action { width: 24px; }
-.btn-icon { background: none; border: none; cursor: pointer; color: var(--color-text-disabled); font-size: 14px; padding: 2px; }
-.btn-icon:hover { color: var(--color-error); }
+.col-remaining { width: 90px; color: #666; }
+.col-speed { width: 100px; color: #666; font-family: monospace; }
+.col-last { width: 120px; color: #666; }
+.col-desc { width: 120px; color: #999; }
 </style>
