@@ -69,7 +69,7 @@ impl TaskStore {
             .execute(
                 "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![url, filename, save_path, total_size, segments, mime_type, platform],
+                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform],
             )
             .map_err(|e| format!("insert task: {e}"))?;
         Ok(self.conn.last_insert_rowid())
@@ -89,8 +89,8 @@ impl TaskStore {
                     url: row.get(1)?,
                     filename: row.get(2)?,
                     save_path: row.get(3)?,
-                    total_size: row.get(4)?,
-                    downloaded_size: row.get(5)?,
+                    total_size: row.get::<_, i64>(4)? as u64,
+                    downloaded_size: row.get::<_, i64>(5)? as u64,
                     status: status_str.parse().unwrap_or(TaskStatus::Pending),
                     segments: row.get(7)?,
                     mime_type: row.get(8)?,
@@ -126,7 +126,7 @@ impl TaskStore {
         self.conn
             .execute(
                 "UPDATE tasks SET downloaded_size = ?1 WHERE id = ?2",
-                params![downloaded_size, task_id],
+                params![downloaded_size as i64, task_id],
             )
             .map_err(|e| format!("update progress: {e}"))?;
         Ok(())

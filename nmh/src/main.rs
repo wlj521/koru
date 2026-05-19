@@ -60,7 +60,7 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
     });
 
     let _response = ureq::post(&format!("http://127.0.0.1:{}/download", port))
-        .set("Content-Type", "application/json")
+        .header("Content-Type", "application/json")
         .send_json(body)
         .map_err(|e| format!("HTTP error: {}", e))?;
 
