@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Video Tool",
+        "title": "VideoTool",
         "width": 960,
         "height": 640,
         "minWidth": 800,

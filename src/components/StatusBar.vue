@@ -16,15 +16,11 @@ function countByStatus(status: string) {
 </script>
 
 <template>
-  <div class="statusbar">
-    <span>{{ store.tasks.length }} 个任务</span>
-    <span v-if="countByStatus('downloading')" class="stat">/ {{ countByStatus('downloading') }} 个下载中</span>
-    <span v-if="countByStatus('completed')" class="stat">/ {{ countByStatus('completed') }} 个完成</span>
-    <span class="spacer"></span>
-    <span class="ffmpeg-status" :class="{ ok: ffmpegOk }">
-      ffmpeg: {{ ffmpegOk ? '可用' : '未找到' }}
-    </span>
-  </div>
+  <span>{{ store.tasks.length }} 个任务</span>
+  <span v-if="countByStatus('downloading')" class="stat">/ {{ countByStatus('downloading') }} 个下载中</span>
+  <span v-if="countByStatus('completed')" class="stat">/ {{ countByStatus('completed') }} 个完成</span>
+  <span class="spacer"></span>
+  <span class="ffmpeg-ok" :class="{ ok: ffmpegOk }">&#10003; ffmpeg {{ ffmpegOk ? '可用' : '未找到' }}</span>
 </template>
 
 <style scoped>
@@ -32,18 +28,18 @@ function countByStatus(status: string) {
   height: 100%;
   display: flex;
   align-items: center;
-  padding: 0 var(--spacing-4);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  padding: 0 20px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
   gap: 12px;
 }
 .spacer { flex: 1; }
 .stat { color: rgba(255, 255, 255, 0.35); }
-.ffmpeg-status {
-  color: var(--color-error);
-  font-weight: 500;
+.ffmpeg-ok {
+  color: rgba(255, 255, 255, 0.5);
 }
-.ffmpeg-status.ok {
-  color: var(--color-success);
+.ffmpeg-ok.ok {
+  color: #10b981;
+  font-weight: 500;
 }
 </style>

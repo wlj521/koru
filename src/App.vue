@@ -11,68 +11,115 @@ onMounted(() => { store.loadTasks() })
 </script>
 
 <template>
-  <div class="noise-overlay"></div>
-  <div class="orb-1"></div>
-  <div class="orb-2"></div>
-  <div class="orb-3"></div>
-  <div class="app-container">
-    <div class="toolbar-wrapper glass">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="title-bar" data-tauri-drag-region>
+    <div class="title-bar-left">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
+          <polyline points="7,10 12,15 17,10"/>
+        </svg>
+      </div>
+      <span class="title-text">VideoTool</span>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="toolbar glass">
       <ToolBar />
     </div>
+
     <div class="main-area">
-      <div class="glass sidebar-wrapper">
+      <div class="sidebar glass">
         <CategoryTree />
       </div>
-      <div class="glass content-wrapper">
+
+      <div class="content">
         <DownloadTable />
       </div>
     </div>
-    <div class="statusbar-wrapper glass">
+
+    <div class="status-bar glass">
       <StatusBar />
     </div>
   </div>
 </template>
 
 <style scoped>
-.noise-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
-  background-size: 128px;
-}
-.app-container {
-  height: 100vh;
+.title-bar {
+  height: 40px;
   display: flex;
-  flex-direction: column;
-  padding: 12px;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
   position: relative;
   z-index: 10;
 }
-.statusbar-wrapper {
-  height: var(--statusbar-height);
-  border-radius: var(--radius-lg);
+.title-bar-left {
+  display: flex;
+  align-items: center;
 }
-.toolbar-wrapper {
-  height: var(--toolbar-height);
-  border-radius: var(--radius-lg);
+.logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #ff8a3d, #8b5cf6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 10px;
 }
-.sidebar-wrapper {
-  border-radius: var(--radius-lg);
+.logo svg {
+  width: 12px;
+  height: 12px;
+  color: white;
 }
-.content-wrapper {
+.title-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.7);
+  letter-spacing: 0.3px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 40px);
+  padding: 16px;
+  gap: 16px;
+  position: relative;
+  z-index: 10;
+}
+
+.toolbar {
+  height: 56px;
+  border-radius: 16px;
+}
+
+.main-area {
+  display: flex;
   flex: 1;
-  border-radius: var(--radius-lg);
+  gap: 16px;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 180px;
+  border-radius: 16px;
+}
+
+.content {
+  flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.main-area {
-  flex: 1;
-  display: flex;
-  gap: 12px;
-  overflow: hidden;
+
+.status-bar {
+  height: 40px;
+  border-radius: 12px;
 }
 </style>

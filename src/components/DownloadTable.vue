@@ -5,6 +5,17 @@ import DownloadRow from './DownloadRow.vue'
 
 const store = useDownloadStore()
 
+const filterLabel = computed(() => {
+  const labels: Record<string, string> = {
+    all: '全部任务',
+    downloading: '下载中',
+    completed: '已完成',
+    paused: '已暂停',
+    failed: '失败',
+  }
+  return labels[store.filter] || '全部任务'
+})
+
 const subtitle = computed(() => {
   const total = store.tasks.length
   const downloading = store.tasks.filter(t => t.status.toLowerCase() === 'downloading').length
@@ -19,18 +30,23 @@ const subtitle = computed(() => {
 <template>
   <div class="content">
     <div class="content-header">
-      <div class="content-title">全部任务</div>
-      <div class="content-subtitle">{{ subtitle }}</div>
+      <div>
+        <div class="content-title">{{ filterLabel }}</div>
+        <div class="content-subtitle">{{ subtitle }}</div>
+      </div>
     </div>
-    <div class="table-header">
-      <span class="th-name">文件名</span>
-      <span class="th-size">大小</span>
-      <span class="th-status">状态</span>
-      <span class="th-speed">传输速度</span>
-      <span class="th-remaining">剩余时间</span>
-    </div>
-    <div class="table-body">
+
+    <div class="table-container">
+      <div class="table-header">
+        <span class="th-name">文件名</span>
+        <span class="th-size">大小</span>
+        <span class="th-status">状态</span>
+        <span class="th-speed">速度</span>
+        <span class="th-remaining">剩余</span>
+      </div>
+
       <DownloadRow v-for="(task, i) in store.filteredTasks" :key="task.id" :task="task" :index="i" />
+
       <div v-if="store.filteredTasks.length === 0" class="empty">
         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
@@ -46,13 +62,12 @@ const subtitle = computed(() => {
 <style scoped>
 .content {
   flex: 1;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: var(--spacing-3);
+  overflow: hidden;
 }
 .content-header {
-  padding: 8px 16px 16px;
+  padding: 4px 4px 16px;
 }
 .content-title {
   font-size: 20px;
@@ -61,36 +76,30 @@ const subtitle = computed(() => {
   letter-spacing: -0.3px;
 }
 .content-subtitle {
-  font-size: var(--font-size-sm);
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
   margin-top: 2px;
 }
+.table-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 4px 4px;
+}
 .table-header {
   display: flex;
-  padding: 10px 16px;
-  font-size: var(--font-size-xxs);
+  padding: 10px 14px;
+  font-size: 10px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.35);
   text-transform: uppercase;
   letter-spacing: 0.8px;
+  color: rgba(255, 255, 255, 0.35);
   gap: 14px;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: rgba(15, 15, 26, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .th-name { flex: 1; min-width: 200px; }
 .th-size { width: 60px; text-align: right; }
 .th-status { width: 80px; }
 .th-speed { width: 80px; }
 .th-remaining { width: 70px; }
-.table-body {
-  flex: 1;
-  overflow-y: auto;
-}
 .empty {
   display: flex;
   flex-direction: column;
@@ -98,7 +107,7 @@ const subtitle = computed(() => {
   justify-content: center;
   height: 100%;
   color: rgba(255, 255, 255, 0.3);
-  gap: var(--spacing-3);
+  gap: 12px;
 }
 .empty-icon {
   width: 48px;
@@ -106,6 +115,6 @@ const subtitle = computed(() => {
   opacity: 0.3;
 }
 .empty span {
-  font-size: var(--font-size-sm);
+  font-size: 12px;
 }
 </style>

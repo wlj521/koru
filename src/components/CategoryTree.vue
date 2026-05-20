@@ -19,22 +19,24 @@ function getCount(cat: { key: string }) {
 <template>
   <div class="sidebar">
     <div class="sidebar-header">
-      <svg class="sidebar-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M22,19a2,2,0,0,1-2,2H4a2,2,0,0,1-2-2V5A2,2,0,0,1,4,3H9l2,3h9a2,2,0,0,1,2,2Z"/>
       </svg>
-      <span>分类</span>
+      分类
     </div>
-    <div class="tree">
+    <div class="sidebar-list">
       <div
         v-for="cat in categories"
         :key="cat.key"
-        class="tree-item"
+        class="sidebar-item"
         :class="{ active: store.filter === cat.key }"
         @click="store.setFilter(cat.key)"
       >
-        <div class="tree-item-dot" :class="cat.key"></div>
-        <span class="tree-item-label">{{ cat.label }}</span>
-        <span class="tree-item-count">{{ getCount(cat) }}</span>
+        <div class="sidebar-item-left">
+          <span class="sidebar-dot" :class="cat.key"></span>
+          <span>{{ cat.label }}</span>
+        </div>
+        <span class="sidebar-count">{{ getCount(cat) }}</span>
       </div>
     </div>
   </div>
@@ -42,84 +44,78 @@ function getCount(cat: { key: string }) {
 
 <style scoped>
 .sidebar {
-  width: var(--sidebar-width);
   height: 100%;
-  border-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
-  padding: var(--spacing-3);
+  padding: 16px;
 }
 .sidebar-header {
-  padding: var(--spacing-2) var(--spacing-2) var(--spacing-3);
-  font-size: var(--font-size-xxs);
+  padding: 4px 4px 12px;
+  font-size: 10px;
   font-weight: 600;
-  color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.4);
   display: flex;
   align-items: center;
-  gap: var(--spacing-1);
+  gap: 6px;
 }
-.sidebar-header-icon {
-  width: 14px;
-  height: 14px;
+.sidebar-header svg {
+  width: 12px;
+  height: 12px;
 }
-.tree {
-  padding: var(--spacing-1) 0;
+.sidebar-list {
+  padding: 4px 0;
   flex: 1;
   overflow-y: auto;
 }
-.tree-item {
+.sidebar-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   padding: 10px 12px;
+  border-radius: 10px;
   cursor: pointer;
-  gap: var(--spacing-2);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.6);
   transition: all 0.15s ease;
-  border-radius: var(--radius-sm);
   margin-bottom: 2px;
 }
-.tree-item:hover {
+.sidebar-item:hover {
   background: rgba(255, 255, 255, 0.08);
-  color: var(--color-text);
+  color: #ffffff;
 }
-.tree-item.active {
-  background: linear-gradient(135deg, rgba(255, 138, 61, 0.15), rgba(139, 92, 246, 0.1));
-  color: var(--color-text);
+.sidebar-item.active {
+  background: linear-gradient(135deg, rgba(255, 138, 61, 0.2), rgba(139, 92, 246, 0.15));
+  color: #ffffff;
   border: 1px solid rgba(255, 138, 61, 0.2);
-  font-weight: 500;
 }
-.tree-item-dot {
+.sidebar-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sidebar-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  flex-shrink: 0;
 }
-.tree-item-dot.all { background: var(--color-text-muted); }
-.tree-item-dot.downloading { background: var(--color-info); box-shadow: 0 0 8px var(--color-info-glow); }
-.tree-item-dot.completed { background: var(--color-success); box-shadow: 0 0 8px var(--color-success-glow); }
-.tree-item-dot.paused { background: var(--color-warning); box-shadow: 0 0 8px var(--color-warning-glow); }
-.tree-item-dot.failed { background: var(--color-error); box-shadow: 0 0 8px var(--color-error-glow); }
-.tree-item-label {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tree-item-count {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  min-width: 16px;
-  text-align: right;
+.sidebar-dot.all { background: rgba(255, 255, 255, 0.3); }
+.sidebar-dot.downloading { background: #3b82f6; box-shadow: 0 0 8px rgba(59, 130, 246, 0.6); }
+.sidebar-dot.completed { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+.sidebar-dot.paused { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+.sidebar-dot.failed { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+.sidebar-count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.06);
-  padding: 2px 6px;
+  padding: 2px 8px;
   border-radius: 10px;
 }
-.tree-item.active .tree-item-count {
-  color: var(--color-text);
+.sidebar-item.active .sidebar-count {
   background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
 }
 </style>
