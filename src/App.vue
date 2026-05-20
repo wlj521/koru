@@ -38,8 +38,8 @@ onMounted(() => {
   min-width: 860px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px 18px 18px;
+  gap: 8px;
+  padding: 8px 8px 8px;
 }
 
 .toolbar {
