@@ -133,9 +133,9 @@ async function createTask() {
     <div class="overlay" @click.self="emit('close')">
       <section v-if="step === 'url'" class="dialog url-dialog" role="dialog" aria-modal="true" aria-label="新建任务">
         <form class="url-body" @submit.prevent="confirmUrl">
+          <h3 class="dialog-title">输入新任务地址</h3>
           <label class="url-field">
-            <span>URL</span>
-            <input v-model="url" class="text-input" placeholder="https://www.bilibili.com/video/BV..." autofocus />
+            <input v-model="url" class="text-input" placeholder="输入链接" autofocus />
           </label>
 
           <div v-if="error" class="dialog-error">{{ error }}</div>
@@ -235,6 +235,14 @@ async function createTask() {
   width: min(560px, 100%);
 }
 
+.dialog-title {
+  font-size: 11px;
+  font-weight: 400;
+  color: white;
+  margin: 0 0 12px 0;
+  padding: 0 4px 8px;
+}
+
 .file-dialog {
   width: min(900px, 100%);
 }
@@ -261,22 +269,21 @@ async function createTask() {
 }
 
 .url-body {
-  padding: 18px;
+  padding: 8px;
 }
 
 .url-field {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(10, 1fr);
   align-items: center;
-  gap: 10px;
 }
 
 .url-field span,
 .form-label {
   color: white;
-  font-size: 15px;
-  font-weight: 750;
-  text-align: right;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
 }
 
 .text-input {
@@ -288,7 +295,8 @@ async function createTask() {
   outline: none;
   color: white;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 14px;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .text-input:focus {
@@ -309,15 +317,15 @@ async function createTask() {
 }
 
 .btn {
-  min-width: 132px;
-  height: 38px;
+  min-width: 90px;
+  height: 30px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 4px;
   color: var(--color-text-secondary);
   background: rgba(255, 255, 255, 0.07);
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 750;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .btn:hover:not(:disabled) {
