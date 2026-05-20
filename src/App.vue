@@ -44,7 +44,7 @@ onMounted(() => {
 
 .toolbar {
   min-height: var(--toolbar-height);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: visible;
 }
 
@@ -58,7 +58,7 @@ onMounted(() => {
 
 .sidebar {
   min-height: 0;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
