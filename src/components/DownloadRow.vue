@@ -221,8 +221,8 @@ function formatRemaining(): string {
   min-width: 0;
   overflow: hidden;
   color: white;
-  font-size: 14px;
-  font-weight: 850;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -233,14 +233,15 @@ function formatRemaining(): string {
 .col-remaining {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 400;
   text-align: right;
   white-space: nowrap;
 }
 
 .col-speed {
   color: var(--color-primary);
-  font-weight: 900;
+  font-weight: 400;
 }
 
 .status-badge {
@@ -255,7 +256,7 @@ function formatRemaining(): string {
   color: var(--color-text-secondary);
   background: rgba(255, 255, 255, 0.06);
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 400;
 }
 
 .status-badge.downloading {
