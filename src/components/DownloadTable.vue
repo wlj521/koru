@@ -80,16 +80,16 @@ const subtitle = computed(() => {
 
 .content-header h1 {
   color: white;
-  font-size: 22px;
-  font-weight: 900;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.15;
 }
 
 .content-header p {
   margin-top: 8px;
   color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .table-header {
@@ -99,7 +99,7 @@ const subtitle = computed(() => {
   padding: 0 20px 12px;
   color: var(--color-text-muted);
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 400;
 }
 
 .th-size,
@@ -121,7 +121,7 @@ const subtitle = computed(() => {
   align-items: center;
   justify-content: center;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: 11px;
 }
 
 @media (max-width: 1180px) {

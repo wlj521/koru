@@ -58,7 +58,6 @@ function toggleNode(key: string) {
   <nav class="category-panel">
     <div class="panel-title">
       <span>分类</span>
-      <button type="button" class="panel-close" title="隐藏分类">×</button>
     </div>
 
     <ul class="tree-list">
@@ -116,8 +115,8 @@ function toggleNode(key: string) {
   justify-content: space-between;
   padding: 0 5px 7px;
   color: white;
-  font-size: 15px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 400;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -261,8 +260,8 @@ function toggleNode(key: string) {
 .node-label {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;

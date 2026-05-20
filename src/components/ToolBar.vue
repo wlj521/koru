@@ -21,11 +21,26 @@ async function deleteSelected() {
   }
 }
 
+const busyDeletingAll = ref(false)
+
+async function deleteAll() {
+  if (store.tasks.length === 0 || busyDeletingAll.value) return
+  busyDeletingAll.value = true
+  try {
+    const taskIds = store.tasks.map(task => task.id)
+    for (const id of taskIds) {
+      await store.deleteTask(id)
+    }
+  } finally {
+    busyDeletingAll.value = false
+  }
+}
+
 </script>
 
 <template>
   <div class="toolbar-inner">
-    <button class="tool-btn primary" type="button" title="新建下载任务" @click="showAddDialog = true">
+    <button class="tool-btn" type="button" title="新建下载任务" @click="showAddDialog = true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
         <path d="M7 10l5 5 5-5"/>
@@ -75,6 +90,26 @@ async function deleteSelected() {
       <span>删除</span>
     </button>
 
+    <button
+      class="tool-btn danger"
+      type="button"
+      :disabled="store.tasks.length === 0 || busyDeletingAll"
+      title="删除所有下载任务"
+      @click="deleteAll"
+    >
+      <svg v-if="!busyDeletingAll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"/>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        <path d="M10 11v6"/>
+        <path d="M14 11v6"/>
+      </svg>
+      <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12a9 9 0 1 1-6.22-8.56"/>
+      </svg>
+      <span>全部删除</span>
+    </button>
+
     <button class="tool-btn" type="button" title="选项" @click="showOptionsDialog = true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3"/>
@@ -96,7 +131,7 @@ async function deleteSelected() {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 18px;
+  padding: 1px 10px;
 }
 
 .tool-btn {
@@ -106,21 +141,22 @@ async function deleteSelected() {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 8px 10px;
+  gap: 1px;
+  padding: 3px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   background: transparent;
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 400;
   transition: transform 0.16s ease, color 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .tool-btn svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
 .tool-btn:hover:not(:disabled) {
