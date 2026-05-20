@@ -149,7 +149,6 @@ async function createTask() {
 
       <section v-else class="dialog file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-info-title">
         <header class="dialog-titlebar">
-          <img :src="appIcon" alt="" />
           <h2 id="file-info-title">下载文件信息</h2>
         </header>
 
@@ -181,17 +180,7 @@ async function createTask() {
 
             <input v-model="categoryPath" class="text-input path-input" :disabled="!useCategoryPath" />
 
-            <label class="form-row">
-              <span class="form-label">描述</span>
-              <input v-model="description" class="text-input" />
-            </label>
           </div>
-
-          <aside class="file-preview">
-            <img :src="appIcon" alt="" />
-            <strong>{{ displaySize }}</strong>
-            <span>{{ mimeType || category }}</span>
-          </aside>
         </div>
 
         <div v-if="error" class="dialog-error info-error">{{ error }}</div>
@@ -244,7 +233,7 @@ async function createTask() {
 }
 
 .file-dialog {
-  width: min(900px, 100%);
+  width: min(600px, 100%);
 }
 
 .dialog-titlebar {
@@ -264,8 +253,8 @@ async function createTask() {
 }
 
 .dialog-titlebar h2 {
-  font-size: 18px;
-  font-weight: 850;
+  font-size: 11px;
+  font-weight: 450;
 }
 
 .url-body {
@@ -346,8 +335,6 @@ async function createTask() {
 }
 
 .file-info-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px;
   gap: 18px;
   padding: 18px;
 }
@@ -384,8 +371,8 @@ async function createTask() {
   color: white;
   background: rgba(255, 255, 255, 0.08);
   cursor: pointer;
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .square-btn:hover {
@@ -399,7 +386,7 @@ async function createTask() {
   gap: 8px;
   margin-left: 80px;
   color: var(--color-text-secondary);
-  font-size: 14px;
+  font-size: 11px;
 }
 
 .checkbox-row input {
