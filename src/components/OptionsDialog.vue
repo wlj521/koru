@@ -121,14 +121,14 @@ function openExtensionPage() {
 
 .dialog-header h2 {
   color: white;
-  font-size: 17px;
+  font-size: 11px;
   line-height: 1.2;
 }
 
 .dialog-header p {
   margin-top: 4px;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .dialog-body {
@@ -147,7 +147,7 @@ function openExtensionPage() {
 .option-label {
   color: var(--color-text-muted);
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 400;
   letter-spacing: 0.7px;
   text-transform: uppercase;
 }
@@ -168,7 +168,7 @@ function openExtensionPage() {
   color: white;
   background: rgba(255, 255, 255, 0.07);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .dialog-footer {

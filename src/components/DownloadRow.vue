@@ -128,7 +128,7 @@ function formatRemaining(): string {
 <style scoped>
 .table-row {
   position: relative;
-  min-height: 66px;
+  min-height: 46px;
   display: grid;
   grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
   gap: 14px;
@@ -171,8 +171,8 @@ function formatRemaining(): string {
 }
 
 .file-icon {
-  width: 38px;
-  height: 38px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;

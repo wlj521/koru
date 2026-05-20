@@ -1,45 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import DownloadRow from './DownloadRow.vue'
 
 const store = useDownloadStore()
 
-const filterLabel = computed(() => {
-  const labels: Record<string, string> = {
-    all: '全部任务',
-    archive: '压缩文件',
-    document: '文档',
-    music: '音乐',
-    program: '程序',
-    video: '视频',
-    image: '图片',
-    unfinished: '未完成',
-    completed: '已完成',
-    site: '站点抓取方案',
-    queue: '队列',
-    failed: '失败',
-    paused: '已暂停',
-    downloading: '下载中',
-  }
-  return labels[store.filter] || '全部任务'
-})
-
-const subtitle = computed(() => {
-  const parts = [`${store.stats.total} 个下载任务`]
-  if (store.stats.downloading) parts.push(`${store.stats.downloading} 个下载中`)
-  if (store.stats.completed) parts.push(`${store.stats.completed} 个已完成`)
-  return parts.join(' · ')
-})
 </script>
 
 <template>
   <div class="download-table">
-    <header class="content-header">
-      <h1>{{ filterLabel }}</h1>
-      <p>{{ subtitle }}</p>
-    </header>
-
     <div class="table-header" aria-hidden="true">
       <span class="th-name">文件名</span>
       <span class="th-size">大小</span>
@@ -75,6 +43,10 @@ const subtitle = computed(() => {
 }
 
 .content-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
   padding: 2px 0 24px;
 }
 
