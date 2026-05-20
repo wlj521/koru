@@ -8,113 +8,130 @@ const store = useDownloadStore()
 const filterLabel = computed(() => {
   const labels: Record<string, string> = {
     all: '全部任务',
-    downloading: '下载中',
+    archive: '压缩文件',
+    document: '文档',
+    music: '音乐',
+    program: '程序',
+    video: '视频',
+    image: '图片',
+    unfinished: '未完成',
     completed: '已完成',
-    paused: '已暂停',
+    site: '站点抓取方案',
+    queue: '队列',
     failed: '失败',
+    paused: '已暂停',
+    downloading: '下载中',
   }
   return labels[store.filter] || '全部任务'
 })
 
 const subtitle = computed(() => {
-  const total = store.tasks.length
-  const downloading = store.tasks.filter(t => t.status.toLowerCase() === 'downloading').length
-  const completed = store.tasks.filter(t => t.status.toLowerCase() === 'completed').length
-  const parts = [`${total} 个下载任务`]
-  if (downloading) parts.push(`${downloading} 个下载中`)
-  if (completed) parts.push(`${completed} 个已完成`)
+  const parts = [`${store.stats.total} 个下载任务`]
+  if (store.stats.downloading) parts.push(`${store.stats.downloading} 个下载中`)
+  if (store.stats.completed) parts.push(`${store.stats.completed} 个已完成`)
   return parts.join(' · ')
 })
 </script>
 
 <template>
-  <div class="content">
-    <div class="content-header">
-      <div>
-        <div class="content-title">{{ filterLabel }}</div>
-        <div class="content-subtitle">{{ subtitle }}</div>
-      </div>
+  <div class="download-table">
+    <header class="content-header">
+      <h1>{{ filterLabel }}</h1>
+      <p>{{ subtitle }}</p>
+    </header>
+
+    <div class="table-header" aria-hidden="true">
+      <span class="th-name">文件名</span>
+      <span class="th-size">大小</span>
+      <span class="th-status">状态</span>
+      <span class="th-speed">速度</span>
+      <span class="th-remaining">剩余</span>
     </div>
 
-    <div class="table-container">
-      <div class="table-header">
-        <span class="th-name">文件名</span>
-        <span class="th-size">大小</span>
-        <span class="th-status">状态</span>
-        <span class="th-speed">速度</span>
-        <span class="th-remaining">剩余</span>
-      </div>
-
-      <DownloadRow v-for="(task, i) in store.filteredTasks" :key="task.id" :task="task" :index="i" />
+    <div class="table-body">
+      <DownloadRow
+        v-for="(task, i) in store.filteredTasks"
+        :key="task.id"
+        :task="task"
+        :index="i"
+        :selected="store.selectedTaskId === task.id"
+        @select="store.selectTask(task.id)"
+      />
 
       <div v-if="store.filteredTasks.length === 0" class="empty">
-        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
-          <polyline points="7,10 12,15 17,10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        <span>暂无下载任务</span>
+        <span>当前分类没有任务</span>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.content {
+.download-table {
+  min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  padding: 4px 4px 0;
 }
+
 .content-header {
-  padding: 4px 4px 16px;
+  padding: 2px 0 24px;
 }
-.content-title {
-  font-size: 20px;
+
+.content-header h1 {
+  color: white;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.content-header p {
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: 13px;
   font-weight: 700;
-  color: #ffffff;
-  letter-spacing: -0.3px;
 }
-.content-subtitle {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
-  margin-top: 2px;
+
+.table-header {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
+  gap: 14px;
+  padding: 0 20px 12px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 900;
 }
-.table-container {
+
+.th-size,
+.th-speed,
+.th-remaining {
+  text-align: right;
+}
+
+.table-body {
+  min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 0 4px 4px;
+  padding: 0 4px 8px 0;
 }
-.table-header {
-  display: flex;
-  padding: 10px 14px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: rgba(255, 255, 255, 0.35);
-  gap: 14px;
-}
-.th-name { flex: 1; min-width: 200px; }
-.th-size { width: 60px; text-align: right; }
-.th-status { width: 80px; }
-.th-speed { width: 80px; }
-.th-remaining { width: 70px; }
+
 .empty {
+  min-height: 260px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  color: rgba(255, 255, 255, 0.3);
-  gap: 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
-.empty-icon {
-  width: 48px;
-  height: 48px;
-  opacity: 0.3;
-}
-.empty span {
-  font-size: 12px;
+
+@media (max-width: 1180px) {
+  .table-header {
+    grid-template-columns: minmax(260px, 1fr) 76px 92px;
+  }
+
+  .th-speed,
+  .th-remaining {
+    display: none;
+  }
 }
 </style>

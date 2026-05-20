@@ -1,26 +1,45 @@
 <script setup lang="ts">
-import { useDownloadStore } from '../stores/download'
+import { onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import { ref, onMounted } from 'vue'
+import { useDownloadStore } from '../stores/download'
 
 const store = useDownloadStore()
-const ffmpegOk = ref(false)
+const ffmpegStatus = ref<'checking' | 'ok' | 'missing' | 'preview'>('checking')
 
 onMounted(async () => {
-  try { ffmpegOk.value = await invoke<boolean>('check_ffmpeg') } catch {}
+  if (store.isPreviewMode) {
+    ffmpegStatus.value = 'preview'
+    return
+  }
+
+  try {
+    ffmpegStatus.value = await invoke<boolean>('check_ffmpeg') ? 'ok' : 'missing'
+  } catch {
+    ffmpegStatus.value = 'missing'
+  }
 })
 
-function countByStatus(status: string) {
-  return store.tasks.filter(t => t.status.toLowerCase() === status).length
+function ffmpegText() {
+  if (ffmpegStatus.value === 'ok') return 'ffmpeg 可用'
+  if (ffmpegStatus.value === 'preview') return '前端预览'
+  if (ffmpegStatus.value === 'missing') return 'ffmpeg 未找到'
+  return 'ffmpeg 检测中'
 }
 </script>
 
 <template>
-  <span>{{ store.tasks.length }} 个任务</span>
-  <span v-if="countByStatus('downloading')" class="stat">/ {{ countByStatus('downloading') }} 个下载中</span>
-  <span v-if="countByStatus('completed')" class="stat">/ {{ countByStatus('completed') }} 个完成</span>
-  <span class="spacer"></span>
-  <span class="ffmpeg-ok" :class="{ ok: ffmpegOk }">&#10003; ffmpeg {{ ffmpegOk ? '可用' : '未找到' }}</span>
+  <div class="statusbar">
+    <span class="status-item strong">{{ store.stats.total }} 个任务</span>
+    <span v-if="store.stats.downloading" class="status-item">{{ store.stats.downloading }} 个下载中</span>
+    <span v-if="store.stats.paused" class="status-item">{{ store.stats.paused }} 个暂停</span>
+    <span v-if="store.stats.failed" class="status-item danger">{{ store.stats.failed }} 个失败</span>
+    <span class="spacer"></span>
+    <span class="status-item selected">{{ store.selectedTask ? store.selectedTask.filename : '未选择任务' }}</span>
+    <span class="ffmpeg" :class="ffmpegStatus">
+      <span class="ffmpeg-dot"></span>
+      {{ ffmpegText() }}
+    </span>
+  </div>
 </template>
 
 <style scoped>
@@ -28,18 +47,77 @@ function countByStatus(status: string) {
   height: 100%;
   display: flex;
   align-items: center;
-  padding: 0 20px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
   gap: 12px;
+  padding: 0 15px;
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
-.spacer { flex: 1; }
-.stat { color: rgba(255, 255, 255, 0.35); }
-.ffmpeg-ok {
-  color: rgba(255, 255, 255, 0.5);
+
+.status-item {
+  white-space: nowrap;
 }
-.ffmpeg-ok.ok {
-  color: #10b981;
-  font-weight: 500;
+
+.status-item.strong {
+  color: var(--color-text-secondary);
+  font-weight: 800;
+}
+
+.status-item.danger {
+  color: #fca5a5;
+}
+
+.status-item.selected {
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-muted);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.ffmpeg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.ffmpeg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+}
+
+.ffmpeg.ok {
+  color: #86efac;
+}
+
+.ffmpeg.ok .ffmpeg-dot {
+  background: var(--color-success);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.68);
+}
+
+.ffmpeg.missing {
+  color: #fca5a5;
+}
+
+.ffmpeg.missing .ffmpeg-dot {
+  background: var(--color-error);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.68);
+}
+
+.ffmpeg.preview {
+  color: var(--color-accent-teal);
+}
+
+.ffmpeg.preview .ffmpeg-dot {
+  background: var(--color-accent-teal);
+  box-shadow: 0 0 12px rgba(45, 212, 191, 0.68);
 }
 </style>

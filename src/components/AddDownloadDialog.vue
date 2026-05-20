@@ -1,227 +1,457 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
+import appIcon from '../../src-tauri/icons/32x32.png'
 
 const store = useDownloadStore()
 const emit = defineEmits<{ close: [] }>()
 
+const step = ref<'url' | 'info'>('url')
 const url = ref('')
-const filename = ref('')
-const savePath = ref('')
+const category = ref('常规')
+const saveAs = ref('')
+const categoryPath = ref('下载\\')
+const useCategoryPath = ref(true)
+const description = ref('')
 const loading = ref(false)
 const error = ref('')
+const fileSize = ref(0)
+const mimeType = ref<string | null>(null)
 
-function detectName() {
-  if (!filename.value) {
-    const parts = url.value.split('/').pop()?.split('?')[0]
-    if (parts) filename.value = parts
+const categories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
+
+const displaySize = computed(() => formatSize(fileSize.value))
+const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value)
+const canCreateTask = computed(() => saveAs.value.trim().length > 0 && !loading.value)
+
+function fileNameFromUrl(rawUrl: string) {
+  try {
+    const parsed = new URL(rawUrl)
+    const last = parsed.pathname.split('/').filter(Boolean).pop()
+    if (!last) return 'download.html'
+    const decoded = decodeURIComponent(last)
+    return decoded.includes('.') ? decoded : `${decoded}.html`
+  } catch {
+    const last = rawUrl.split('/').pop()?.split('?')[0] || 'download'
+    const decoded = decodeURIComponent(last)
+    return decoded.includes('.') ? decoded : `${decoded}.html`
   }
 }
 
-async function submit() {
-  if (!url.value) return
-  loading.value = true; error.value = ''
+function fileNameFromSaveAs(path: string) {
+  return path.split(/[\\/]/).filter(Boolean).pop() || 'download'
+}
+
+function inferCategory(name: string) {
+  const ext = name.split('.').pop()?.toLowerCase() || ''
+  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(ext)) return '视频'
+  if (['mp3', 'wav', 'flac', 'aac', 'ogg'].includes(ext)) return '音乐'
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '压缩文件'
+  if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return '程序'
+  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'html'].includes(ext)) return '文档'
+  return '常规'
+}
+
+function detectPlatform(rawUrl: string) {
+  const lower = rawUrl.toLowerCase()
+  if (lower.includes('bilibili.com')) return 'bilibili'
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'youtube'
+  if (lower.includes('douyin.com')) return 'douyin'
+  if (lower.includes('xiaohongshu.com')) return 'xiaohongshu'
+  return 'generic'
+}
+
+function estimatePreviewSize(name: string) {
+  const ext = name.split('.').pop()?.toLowerCase()
+  if (ext === 'html') return 71_762
+  if (['mp4', 'mkv', 'webm'].includes(ext || '')) return 48_234_496
+  return 0
+}
+
+function formatSize(bytes: number) {
+  if (bytes <= 0) return '未知'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let size = bytes
+  let unitIndex = 0
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024
+    unitIndex += 1
+  }
+  return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
+}
+
+async function confirmUrl() {
+  if (!canConfirmUrl.value) return
+  loading.value = true
+  error.value = ''
+
   try {
-    await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value })
-    if (!filename.value) {
-      const parts = url.value.split('/').pop()?.split('?')[0] || 'download'
-      filename.value = parts
+    const name = fileNameFromUrl(url.value.trim())
+    if (!store.isPreviewMode) {
+      const info = await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value.trim() })
+      fileSize.value = info.size
+      mimeType.value = info.mime_type
+    } else {
+      fileSize.value = estimatePreviewSize(name)
+      mimeType.value = name.endsWith('.html') ? 'text/html' : null
     }
-    await store.addTask(url.value, filename.value, savePath.value || '.')
-    emit('close')
-  } catch (e: any) {
+
+    category.value = inferCategory(name)
+    saveAs.value = `${categoryPath.value}${name}`
+    step.value = 'info'
+  } catch (e) {
     error.value = String(e)
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function createTask() {
+  if (!canCreateTask.value) return
+  loading.value = true
+  error.value = ''
+
+  try {
+    await store.addTask(
+      url.value.trim(),
+      fileNameFromSaveAs(saveAs.value.trim()),
+      saveAs.value.trim(),
+      detectPlatform(url.value),
+    )
+    emit('close')
+  } catch (e) {
+    error.value = String(e)
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
-    <div class="dialog">
-      <div class="dialog-header">
-        <svg class="dialog-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
-          <polyline points="7,10 12,15 17,10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        <span>新建下载</span>
-      </div>
-      <div class="dialog-body">
-        <div class="form-group">
-          <label class="form-label">下载地址</label>
-          <input v-model="url" class="form-input" placeholder="https://example.com/file.mp4" @input="detectName" autofocus />
+  <Teleport to="body">
+    <div class="overlay" @click.self="emit('close')">
+      <section v-if="step === 'url'" class="dialog url-dialog" role="dialog" aria-modal="true" aria-label="新建任务">
+        <form class="url-body" @submit.prevent="confirmUrl">
+          <label class="url-field">
+            <span>URL</span>
+            <input v-model="url" class="text-input" placeholder="https://www.bilibili.com/video/BV..." autofocus />
+          </label>
+
+          <div v-if="error" class="dialog-error">{{ error }}</div>
+
+          <footer class="url-footer">
+            <button class="btn" type="button" @click="emit('close')">取消</button>
+            <button class="btn primary" type="submit" :disabled="!canConfirmUrl">{{ loading ? '获取中...' : '确定' }}</button>
+          </footer>
+        </form>
+      </section>
+
+      <section v-else class="dialog file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-info-title">
+        <header class="dialog-titlebar">
+          <img :src="appIcon" alt="" />
+          <h2 id="file-info-title">下载文件信息</h2>
+        </header>
+
+        <div class="file-info-body">
+          <div class="form-area">
+            <label class="form-row">
+              <span class="form-label">URL</span>
+              <input v-model="url" class="text-input" />
+            </label>
+
+            <div class="form-row compact">
+              <span class="form-label">分类</span>
+              <select v-model="category" class="text-input select-input">
+                <option v-for="item in categories" :key="item" :value="item">{{ item }}</option>
+              </select>
+              <button class="square-btn" type="button" title="添加分类">+</button>
+            </div>
+
+            <div class="form-row save-row">
+              <span class="form-label">另存为</span>
+              <input v-model="saveAs" class="text-input" />
+              <button class="square-btn" type="button" title="浏览路径">...</button>
+            </div>
+
+            <label class="checkbox-row">
+              <input v-model="useCategoryPath" type="checkbox" />
+              <span>让“{{ category }}”分类使用该路径</span>
+            </label>
+
+            <input v-model="categoryPath" class="text-input path-input" :disabled="!useCategoryPath" />
+
+            <label class="form-row">
+              <span class="form-label">描述</span>
+              <input v-model="description" class="text-input" />
+            </label>
+          </div>
+
+          <aside class="file-preview">
+            <img :src="appIcon" alt="" />
+            <strong>{{ displaySize }}</strong>
+            <span>{{ mimeType || category }}</span>
+          </aside>
         </div>
-        <div class="form-group">
-          <label class="form-label">文件名</label>
-          <input v-model="filename" class="form-input" placeholder="自动识别或手动输入" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">保存路径</label>
-          <input v-model="savePath" class="form-input" placeholder="默认保存到当前目录" />
-        </div>
-      </div>
-      <div v-if="error" class="dialog-error">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-        {{ error }}
-      </div>
-      <div class="dialog-footer">
-        <button class="btn btn-cancel" @click="emit('close')">取消</button>
-        <button class="btn btn-primary" :disabled="loading || !url" @click="submit">
-          <svg v-if="!loading" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
-            <polyline points="7,10 12,15 17,10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <svg v-else class="spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21,12a9,9,0,1,1-6.219-8.56"/>
-          </svg>
-          {{ loading ? '获取中...' : '开始下载' }}
-        </button>
-      </div>
+
+        <div v-if="error" class="dialog-error info-error">{{ error }}</div>
+
+        <footer class="file-footer">
+          <button class="btn" type="button" :disabled="loading" @click="createTask">稍后下载(L)</button>
+          <button class="btn primary" type="button" :disabled="!canCreateTask" @click="createTask">
+            {{ loading ? '创建中...' : '开始下载(S)' }}
+          </button>
+          <button class="btn" type="button" @click="emit('close')">取消</button>
+        </footer>
+      </section>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  padding: 22px;
+  background: rgba(4, 6, 16, 0.58);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
+
 .dialog {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 25px 50px -12px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  width: 520px;
   overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.075));
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-.dialog-header {
-  padding: var(--spacing-4) var(--spacing-5);
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+.url-dialog {
+  width: min(560px, 100%);
+}
+
+.file-dialog {
+  width: min(900px, 100%);
+}
+
+.dialog-titlebar {
+  height: 48px;
   display: flex;
   align-items: center;
-  gap: var(--spacing-2);
-  color: var(--color-text);
+  gap: 10px;
+  padding: 0 16px;
+  color: white;
+  background: rgba(255, 255, 255, 0.055);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
-.dialog-header-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--color-primary);
+
+.dialog-titlebar img {
+  width: 26px;
+  height: 26px;
 }
-.dialog-body {
-  padding: var(--spacing-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-4);
+
+.dialog-titlebar h2 {
+  font-size: 18px;
+  font-weight: 850;
 }
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
+
+.url-body {
+  padding: 18px;
 }
+
+.url-field {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.url-field span,
 .form-label {
-  font-size: var(--font-size-xxs);
-  font-weight: 600;
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
+  color: white;
+  font-size: 15px;
+  font-weight: 750;
+  text-align: right;
 }
-.form-input {
-  padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--color-text);
-  transition: all 0.2s ease;
-}
-.form-input::placeholder {
-  color: var(--color-text-muted);
-}
-.form-input:focus {
+
+.text-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.15);
+  color: white;
   background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
 }
-.dialog-error {
-  margin: 0 var(--spacing-5);
-  padding: var(--spacing-2) var(--spacing-3);
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: var(--radius-sm);
-  color: #f87171;
-  font-size: var(--font-size-sm);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
+
+.text-input:focus {
+  border-color: rgba(255, 138, 61, 0.62);
+  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.14);
 }
-.dialog-footer {
-  padding: var(--spacing-4) var(--spacing-5);
+
+.text-input:disabled {
+  opacity: 0.55;
+}
+
+.url-footer,
+.file-footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--spacing-2);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  gap: 10px;
+  margin-top: 18px;
 }
+
 .btn {
-  padding: var(--spacing-2) var(--spacing-4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
+  min-width: 132px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
   color: var(--color-text-secondary);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  transition: all 0.2s ease;
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 750;
 }
-.btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--color-text);
+
+.btn:hover:not(:disabled) {
+  color: white;
+  background: rgba(255, 255, 255, 0.12);
 }
+
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.52;
   cursor: not-allowed;
 }
-.btn-cancel {
-  border-color: transparent;
-}
-.btn-cancel:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-.btn-primary {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+
+.btn.primary {
   color: white;
-  border-color: transparent;
-  box-shadow: 0 4px 16px var(--color-primary-glow);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  box-shadow: var(--shadow-glow-primary);
 }
-.btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--color-primary-hover), #ea580c);
-  box-shadow: 0 6px 24px var(--color-primary-glow);
+
+.file-info-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 18px;
+  padding: 18px;
 }
-.spinner {
-  animation: spin 1s linear infinite;
+
+.form-area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+
+.form-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.form-row.compact {
+  grid-template-columns: 70px minmax(180px, 1fr) 46px;
+}
+
+.save-row {
+  grid-template-columns: 70px minmax(0, 1fr) 46px;
+}
+
+.select-input option {
+  color: #10111d;
+}
+
+.square-btn {
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  color: white;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.square-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.checkbox-row {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 80px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.checkbox-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+.path-input {
+  margin-left: 80px;
+  width: calc(100% - 80px);
+}
+
+.file-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 190px;
+  color: white;
+}
+
+.file-preview img {
+  width: 56px;
+  height: 56px;
+}
+
+.file-preview strong {
+  font-family: var(--font-mono);
+  font-size: 18px;
+}
+
+.file-preview span {
+  max-width: 130px;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialog-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(239, 68, 68, 0.24);
+  border-radius: 4px;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.12);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.info-error {
+  margin: 0 18px;
+}
+
+.file-footer {
+  justify-content: center;
+  margin: 0;
+  padding: 0 18px 18px;
 }
 </style>

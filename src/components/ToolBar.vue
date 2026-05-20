@@ -1,94 +1,169 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useDownloadStore } from '../stores/download'
 import AddDownloadDialog from './AddDownloadDialog.vue'
+import OptionsDialog from './OptionsDialog.vue'
 
+const store = useDownloadStore()
 const showAddDialog = ref(false)
+const showOptionsDialog = ref(false)
+const busyDeleting = ref(false)
+
+const hasSelection = computed(() => Boolean(store.selectedTask))
+
+async function deleteSelected() {
+  if (!store.selectedTask || busyDeleting.value) return
+  busyDeleting.value = true
+  try {
+    await store.deleteSelectedTask()
+  } finally {
+    busyDeleting.value = false
+  }
+}
+
 </script>
 
 <template>
-  <div class="toolbar-left">
-    <button class="tool-btn primary" @click="showAddDialog = true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
-        <polyline points="7,10 12,15 17,10"/>
-        <line x1="12" y1="15" x2="12" y2="3"/>
+  <div class="toolbar-inner">
+    <button class="tool-btn primary" type="button" title="新建下载任务" @click="showAddDialog = true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <path d="M7 10l5 5 5-5"/>
+        <path d="M12 15V3"/>
       </svg>
       <span>新建任务</span>
     </button>
-    <div class="toolbar-divider"></div>
-    <button class="tool-btn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polygon points="5,3 19,12 5,21"/>
+
+    <button class="tool-btn" type="button" disabled title="继续下载命令待下载引擎接入">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 4l12 8-12 8V4z"/>
       </svg>
       <span>继续</span>
     </button>
-    <button class="tool-btn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
+
+    <button class="tool-btn" type="button" disabled title="暂停下载命令待下载引擎接入">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="5" width="4" height="14" rx="1"/>
+        <rect x="14" y="5" width="4" height="14" rx="1"/>
       </svg>
       <span>停止</span>
     </button>
-    <button class="tool-btn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
-        <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+
+    <button class="tool-btn" type="button" disabled title="全部停止命令待下载引擎接入">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 5h14v14H5z"/>
+        <path d="M9 9h6v6H9z"/>
       </svg>
       <span>全部停止</span>
     </button>
-    <div class="toolbar-divider"></div>
-    <button class="tool-btn">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="3,6 5,6 21,6"/><path d="M19,6v14a2,2,0,0,1-2,2H7a2,2,0,0,1-2-2V6m3,0V4a2,2,0,0,1,2-2h4a2,2,0,0,1,2,2v2"/>
+
+    <button
+      class="tool-btn danger"
+      type="button"
+      :disabled="!hasSelection || busyDeleting"
+      title="删除选中的下载任务"
+      @click="deleteSelected"
+    >
+      <svg v-if="!busyDeleting" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"/>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+      </svg>
+      <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12a9 9 0 1 1-6.22-8.56"/>
       </svg>
       <span>删除</span>
     </button>
+
+    <button class="tool-btn" type="button" title="选项" @click="showOptionsDialog = true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/>
+      </svg>
+      <span>选项</span>
+    </button>
+
+    <div class="toolbar-spacer"></div>
   </div>
+
   <AddDownloadDialog v-if="showAddDialog" @close="showAddDialog = false" />
+  <OptionsDialog v-if="showOptionsDialog" @close="showOptionsDialog = false" />
 </template>
 
 <style scoped>
-.toolbar-left {
+.toolbar-inner {
+  height: 100%;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+  padding: 7px 18px;
 }
+
 .tool-btn {
+  min-width: 72px;
+  height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 16px;
-  border: none;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
   background: transparent;
-  border-radius: 10px;
   cursor: pointer;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 11px;
-  font-weight: 500;
-  gap: 4px;
-  transition: all 0.2s ease;
+  font-size: 12px;
+  font-weight: 700;
+  transition: transform 0.16s ease, color 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.tool-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-}
+
 .tool-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
-.tool-btn.primary {
-  background: linear-gradient(135deg, #ff8a3d, #f97316);
-  color: white;
-  box-shadow: 0 4px 16px rgba(255, 138, 61, 0.3);
-}
-.tool-btn.primary:hover {
-  background: linear-gradient(135deg, #f97316, #ea580c);
-  box-shadow: 0 6px 24px rgba(255, 138, 61, 0.4);
-}
-.toolbar-divider {
-  width: 1px;
-  height: 32px;
+
+.tool-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
-  margin: 0 6px;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: white;
+  transform: translateY(-1px);
+}
+
+.tool-btn:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.tool-btn.primary {
+  color: white;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.2), transparent 42%),
+    linear-gradient(135deg, #ff8a3d, #f97316);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 28px rgba(255, 138, 61, 0.36);
+}
+
+.tool-btn.danger:not(:disabled):hover {
+  color: #fecaca;
+}
+
+.tool-btn.danger:not(:disabled):hover {
+  border-color: rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.13);
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

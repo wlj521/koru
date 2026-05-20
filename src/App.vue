@@ -4,122 +4,77 @@ import { useDownloadStore } from './stores/download'
 import ToolBar from './components/ToolBar.vue'
 import CategoryTree from './components/CategoryTree.vue'
 import DownloadTable from './components/DownloadTable.vue'
-import StatusBar from './components/StatusBar.vue'
 
 const store = useDownloadStore()
-onMounted(() => { store.loadTasks() })
+
+onMounted(() => {
+  store.loadTasks()
+})
 </script>
 
 <template>
-  <div class="orb orb-1"></div>
-  <div class="orb orb-2"></div>
-  <div class="orb orb-3"></div>
-
-  <div class="title-bar" data-tauri-drag-region>
-    <div class="title-bar-left">
-      <div class="logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21,15v4a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V15"/>
-          <polyline points="7,10 12,15 17,10"/>
-        </svg>
-      </div>
-      <span class="title-text">VideoTool</span>
-    </div>
-  </div>
-
-  <div class="app">
-    <div class="toolbar glass">
+  <main class="app-shell">
+    <section class="toolbar glass" aria-label="下载工具栏">
       <ToolBar />
-    </div>
+    </section>
 
-    <div class="main-area">
-      <div class="sidebar glass">
+    <section class="main-area">
+      <aside class="sidebar glass" aria-label="任务分类">
         <CategoryTree />
-      </div>
+      </aside>
 
-      <div class="content">
+      <section class="content" aria-label="下载任务列表">
         <DownloadTable />
-      </div>
-    </div>
-
-    <div class="status-bar glass">
-      <StatusBar />
-    </div>
-  </div>
+      </section>
+    </section>
+  </main>
 </template>
 
 <style scoped>
-.title-bar {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 20px;
+.app-shell {
   position: relative;
-  z-index: 10;
-}
-.title-bar-left {
-  display: flex;
-  align-items: center;
-}
-.logo {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #ff8a3d, #8b5cf6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 10px;
-}
-.logo svg {
-  width: 12px;
-  height: 12px;
-  color: white;
-}
-.title-text {
-  font-size: 13px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.7);
-  letter-spacing: 0.3px;
-}
-
-.app {
+  z-index: 2;
+  height: 100vh;
+  min-width: 860px;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 40px);
-  padding: 16px;
   gap: 16px;
-  position: relative;
-  z-index: 10;
+  padding: 16px 18px 18px;
 }
 
 .toolbar {
-  height: 56px;
-  border-radius: 16px;
+  min-height: var(--toolbar-height);
+  border-radius: var(--radius-lg);
+  overflow: visible;
 }
 
 .main-area {
-  display: flex;
+  min-height: 0;
   flex: 1;
-  gap: 16px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(540px, 1fr);
+  gap: 22px;
 }
 
 .sidebar {
-  width: 180px;
-  border-radius: 16px;
-}
-
-.content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
-.status-bar {
-  height: 40px;
-  border-radius: 12px;
+.content {
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+@media (max-width: 980px) {
+  .app-shell {
+    min-width: 760px;
+  }
+
+  .main-area {
+    grid-template-columns: 190px minmax(520px, 1fr);
+  }
 }
 </style>

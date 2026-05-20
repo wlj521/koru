@@ -1,56 +1,183 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 
 export interface TaskRow {
-  id: number; url: string; filename: string; save_path: string;
-  total_size: number; downloaded_size: number;
-  status: string; segments: number;
-  mime_type: string | null; platform: string | null;
-  created_at: string; completed_at: string | null; error_message: string | null;
+  id: number
+  url: string
+  filename: string
+  save_path: string
+  total_size: number
+  downloaded_size: number
+  status: string
+  segments: number
+  mime_type: string | null
+  platform: string | null
+  created_at: string
+  completed_at: string | null
+  error_message: string | null
 }
 
 const DEMO_TASKS: TaskRow[] = [
-  { id: 1, url: 'https://example.com/doc4k.mp4', filename: '2026 年度纪录片_4K 超清版.mp4', save_path: '', total_size: 2_576_980_377, downloaded_size: 1_881_196_675, status: 'downloading', segments: 4, mime_type: 'video/mp4', platform: 'youtube', created_at: '2026-05-19T10:00:00Z', completed_at: null, error_message: null },
-  { id: 2, url: 'https://example.com/podcast127.mp3', filename: '播客_第127期_人工智能与未来.mp3', save_path: '', total_size: 163_577_856, downloaded_size: 73_610_035, status: 'downloading', segments: 2, mime_type: 'audio/mpeg', platform: 'bilibili', created_at: '2026-05-19T09:45:00Z', completed_at: null, error_message: null },
-  { id: 3, url: 'https://example.com/vue3-ch3.mkv', filename: 'B 站教程_Vue3 从入门到精通_第 3 章.mkv', save_path: '', total_size: 933_232_640, downloaded_size: 933_232_640, status: 'completed', segments: 6, mime_type: 'video/x-matroska', platform: 'bilibili', created_at: '2026-05-18T14:00:00Z', completed_at: '2026-05-18T14:45:00Z', error_message: null },
-  { id: 4, url: 'https://example.com/assets.zip', filename: 'project-assets-v2.1.0.zip', save_path: '', total_size: 5_046_325_248, downloaded_size: 605_559_030, status: 'downloading', segments: 8, mime_type: 'application/zip', platform: 'generic', created_at: '2026-05-19T08:30:00Z', completed_at: null, error_message: null },
-  { id: 5, url: 'https://example.com/design-spec-v3.pdf', filename: '产品设计规范_v3.pdf', save_path: '', total_size: 12_582_912, downloaded_size: 12_582_912, status: 'completed', segments: 1, mime_type: 'application/pdf', platform: 'generic', created_at: '2026-05-17T16:00:00Z', completed_at: '2026-05-17T16:00:12Z', error_message: null },
-  { id: 6, url: 'https://example.com/ui-mockup.png', filename: 'UI 设计稿_首页_桌面端.png', save_path: '', total_size: 3_355_443, downloaded_size: 2_248_147, status: 'paused', segments: 1, mime_type: 'image/png', platform: 'xiaohongshu', created_at: '2026-05-16T11:00:00Z', completed_at: null, error_message: null },
+  { id: 1, url: 'https://example.com/doc4k.mp4', filename: '2026 年度纪录片_4K 超清版.mp4', save_path: 'D:\\Downloads', total_size: 2_576_980_377, downloaded_size: 1_881_196_675, status: 'downloading', segments: 4, mime_type: 'video/mp4', platform: 'youtube', created_at: '2026-05-19T10:00:00Z', completed_at: null, error_message: null },
+  { id: 2, url: 'https://example.com/podcast127.mp3', filename: '播客_第127期_人工智能与未来.mp3', save_path: 'D:\\Downloads\\Audio', total_size: 163_577_856, downloaded_size: 73_610_035, status: 'downloading', segments: 2, mime_type: 'audio/mpeg', platform: 'bilibili', created_at: '2026-05-19T09:45:00Z', completed_at: null, error_message: null },
+  { id: 3, url: 'https://example.com/vue3-ch3.mkv', filename: 'B 站教程_Vue3 从入门到精通_第 3 章.mkv', save_path: 'D:\\Downloads\\Video', total_size: 933_232_640, downloaded_size: 933_232_640, status: 'completed', segments: 6, mime_type: 'video/x-matroska', platform: 'bilibili', created_at: '2026-05-18T14:00:00Z', completed_at: '2026-05-18T14:45:00Z', error_message: null },
+  { id: 4, url: 'https://example.com/assets.zip', filename: 'project-assets-v2.1.0.zip', save_path: 'D:\\Downloads\\Archives', total_size: 5_046_325_248, downloaded_size: 605_559_030, status: 'downloading', segments: 8, mime_type: 'application/zip', platform: 'generic', created_at: '2026-05-19T08:30:00Z', completed_at: null, error_message: null },
+  { id: 5, url: 'https://example.com/design-spec-v3.pdf', filename: '产品设计规范_v3.pdf', save_path: 'D:\\Downloads\\Docs', total_size: 12_582_912, downloaded_size: 12_582_912, status: 'completed', segments: 1, mime_type: 'application/pdf', platform: 'generic', created_at: '2026-05-17T16:00:00Z', completed_at: '2026-05-17T16:00:12Z', error_message: null },
+  { id: 6, url: 'https://example.com/ui-mockup.png', filename: 'UI 设计稿_首页_桌面端.png', save_path: 'D:\\Downloads\\Images', total_size: 3_355_443, downloaded_size: 2_248_147, status: 'paused', segments: 1, mime_type: 'image/png', platform: 'xiaohongshu', created_at: '2026-05-16T11:00:00Z', completed_at: null, error_message: null },
 ]
+
+function hasTauriRuntime() {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+function normalizeStatus(status: string) {
+  return status.toLowerCase()
+}
+
+function taskKind(task: TaskRow) {
+  const ext = task.filename.split('.').pop()?.toLowerCase() || ''
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
+  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return 'document'
+  if (['mp3', 'wav', 'flac', 'aac', 'ogg'].includes(ext)) return 'music'
+  if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return 'program'
+  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(ext)) return 'video'
+  if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) return 'image'
+  return 'file'
+}
+
+function matchesFilter(task: TaskRow, activeFilter: string) {
+  const status = normalizeStatus(task.status)
+  if (activeFilter === 'all') return true
+  if (activeFilter === 'unfinished') return status !== 'completed'
+  if (activeFilter === 'queue') return ['pending', 'paused'].includes(status)
+  if (activeFilter === 'site') return task.platform !== null && task.platform !== 'generic'
+  if (['archive', 'document', 'music', 'program', 'video', 'image'].includes(activeFilter)) {
+    return taskKind(task) === activeFilter
+  }
+  return status === activeFilter
+}
+
+function createLocalTask(url: string, filename: string, savePath: string, platform?: string): TaskRow {
+  const now = new Date().toISOString()
+  const maxId = Math.max(0, ...DEMO_TASKS.map(task => task.id))
+  return {
+    id: Date.now() + maxId,
+    url,
+    filename,
+    save_path: savePath,
+    total_size: 0,
+    downloaded_size: 0,
+    status: 'pending',
+    segments: 1,
+    mime_type: null,
+    platform: platform || 'generic',
+    created_at: now,
+    completed_at: null,
+    error_message: null,
+  }
+}
 
 export const useDownloadStore = defineStore('download', () => {
   const tasks = ref<TaskRow[]>([])
   const filter = ref('all')
+  const selectedTaskId = ref<number | null>(null)
+  const isPreviewMode = ref(!hasTauriRuntime())
 
   const filteredTasks = computed(() => {
-    if (filter.value === 'all') return tasks.value
-    return tasks.value.filter(t => t.status.toLowerCase() === filter.value)
+    return tasks.value.filter(task => matchesFilter(task, filter.value))
+  })
+
+  const selectedTask = computed(() => {
+    return tasks.value.find(task => task.id === selectedTaskId.value) || null
+  })
+
+  const stats = computed(() => {
+    const total = tasks.value.length
+    const downloading = tasks.value.filter(task => normalizeStatus(task.status) === 'downloading').length
+    const completed = tasks.value.filter(task => normalizeStatus(task.status) === 'completed').length
+    const paused = tasks.value.filter(task => normalizeStatus(task.status) === 'paused').length
+    const failed = tasks.value.filter(task => normalizeStatus(task.status) === 'failed').length
+    const downloadedBytes = tasks.value.reduce((sum, task) => sum + task.downloaded_size, 0)
+    const totalBytes = tasks.value.reduce((sum, task) => sum + task.total_size, 0)
+    const overallProgress = totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 0
+
+    return { total, downloading, completed, paused, failed, downloadedBytes, totalBytes, overallProgress }
   })
 
   async function loadTasks() {
-    try {
-      tasks.value = await invoke<TaskRow[]>('list_tasks')
-    } catch {
-      // 开发模式下使用演示数据
+    if (!hasTauriRuntime()) {
+      isPreviewMode.value = true
+      if (tasks.value.length === 0) tasks.value = DEMO_TASKS.map(task => ({ ...task }))
+      if (!selectedTaskId.value && tasks.value.length > 0) selectedTaskId.value = tasks.value[0].id
+      return
     }
-    if (tasks.value.length === 0) {
-      tasks.value = DEMO_TASKS
+
+    isPreviewMode.value = false
+    tasks.value = await invoke<TaskRow[]>('list_tasks')
+    if (selectedTaskId.value && !tasks.value.some(task => task.id === selectedTaskId.value)) {
+      selectedTaskId.value = null
     }
   }
 
   async function addTask(url: string, filename: string, savePath: string, platform?: string) {
+    if (isPreviewMode.value || !hasTauriRuntime()) {
+      const task = createLocalTask(url, filename, savePath, platform)
+      tasks.value = [task, ...tasks.value]
+      selectedTaskId.value = task.id
+      return task.id
+    }
+
     const id = await invoke<number>('create_task', { url, filename, savePath, platform })
     await loadTasks()
+    selectedTaskId.value = id
     return id
   }
 
   async function deleteTask(taskId: number) {
-    await invoke('delete_task', { taskId })
-    tasks.value = tasks.value.filter(t => t.id !== taskId)
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('delete_task', { taskId })
+    }
+
+    tasks.value = tasks.value.filter(task => task.id !== taskId)
+    if (selectedTaskId.value === taskId) {
+      selectedTaskId.value = filteredTasks.value[0]?.id ?? tasks.value[0]?.id ?? null
+    }
   }
 
-  function setFilter(f: string) { filter.value = f }
+  async function deleteSelectedTask() {
+    if (!selectedTaskId.value) return
+    await deleteTask(selectedTaskId.value)
+  }
 
-  return { tasks, filter, filteredTasks, loadTasks, addTask, deleteTask, setFilter }
+  function setFilter(nextFilter: string) {
+    filter.value = nextFilter
+    if (selectedTask.value && filteredTasks.value.some(task => task.id === selectedTask.value?.id)) return
+    selectedTaskId.value = filteredTasks.value[0]?.id ?? null
+  }
+
+  function selectTask(taskId: number) {
+    selectedTaskId.value = taskId
+  }
+
+  function countByFilter(nextFilter: string) {
+    return tasks.value.filter(task => matchesFilter(task, nextFilter)).length
+  }
+
+  return {
+    tasks,
+    filter,
+    selectedTaskId,
+    selectedTask,
+    filteredTasks,
+    stats,
+    isPreviewMode,
+    loadTasks,
+    addTask,
+    deleteTask,
+    deleteSelectedTask,
+    setFilter,
+    selectTask,
+    countByFilter,
+  }
 })

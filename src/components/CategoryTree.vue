@@ -1,121 +1,286 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 
 const store = useDownloadStore()
-const categories = [
-  { key: 'all', label: '全部任务' },
-  { key: 'downloading', label: '下载中' },
-  { key: 'completed', label: '已完成' },
-  { key: 'paused', label: '已暂停' },
-  { key: 'failed', label: '失败' },
+const expandedKeys = ref<Set<string>>(new Set(['all']))
+
+type TreeNode = {
+  key: string
+  label: string
+  icon: string
+  children?: TreeNode[]
+}
+
+const tree: TreeNode[] = [
+  {
+    key: 'all',
+    label: '全部任务',
+    icon: 'folder',
+    children: [
+      { key: 'archive', label: '压缩文件', icon: 'archive' },
+      { key: 'document', label: '文档', icon: 'document' },
+      { key: 'music', label: '音乐', icon: 'music' },
+      { key: 'program', label: '程序', icon: 'program' },
+      { key: 'video', label: '视频', icon: 'video' },
+    ],
+  },
+  { key: 'unfinished', label: '未完成', icon: 'download' },
+  { key: 'completed', label: '已完成', icon: 'done' },
+  { key: 'site', label: '站点抓取方案', icon: 'site' },
+  { key: 'queue', label: '队列', icon: 'queue' },
 ]
 
-function getCount(cat: { key: string }) {
-  if (cat.key === 'all') return store.tasks.length
-  return store.tasks.filter(t => t.status.toLowerCase() === cat.key).length
+function isActive(key: string) {
+  return store.filter === key
+}
+
+function setFilter(key: string) {
+  store.setFilter(key)
+}
+
+function isExpanded(key: string) {
+  return expandedKeys.value.has(key)
+}
+
+function toggleNode(key: string) {
+  const next = new Set(expandedKeys.value)
+  if (next.has(key)) {
+    next.delete(key)
+  } else {
+    next.add(key)
+  }
+  expandedKeys.value = next
 }
 </script>
 
 <template>
-  <div class="sidebar">
-    <div class="sidebar-header">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22,19a2,2,0,0,1-2,2H4a2,2,0,0,1-2-2V5A2,2,0,0,1,4,3H9l2,3h9a2,2,0,0,1,2,2Z"/>
-      </svg>
-      分类
+  <nav class="category-panel">
+    <div class="panel-title">
+      <span>分类</span>
+      <button type="button" class="panel-close" title="隐藏分类">×</button>
     </div>
-    <div class="sidebar-list">
-      <div
-        v-for="cat in categories"
-        :key="cat.key"
-        class="sidebar-item"
-        :class="{ active: store.filter === cat.key }"
-        @click="store.setFilter(cat.key)"
-      >
-        <div class="sidebar-item-left">
-          <span class="sidebar-dot" :class="cat.key"></span>
-          <span>{{ cat.label }}</span>
+
+    <ul class="tree-list">
+      <li v-for="node in tree" :key="node.key" class="tree-node">
+        <div
+          class="tree-item"
+          :class="{ active: isActive(node.key) }"
+          @click="setFilter(node.key)"
+        >
+          <button
+            v-if="node.children"
+            type="button"
+            class="expander"
+            :title="isExpanded(node.key) ? '收起' : '展开'"
+            @click.stop="toggleNode(node.key)"
+          >
+            {{ isExpanded(node.key) ? '−' : '+' }}
+          </button>
+          <span v-else class="expander-placeholder"></span>
+          <span class="node-icon" :class="node.icon" aria-hidden="true"></span>
+          <span class="node-label">{{ node.label }}</span>
+          <span class="node-count">{{ store.countByFilter(node.key) }}</span>
         </div>
-        <span class="sidebar-count">{{ getCount(cat) }}</span>
-      </div>
-    </div>
-  </div>
+
+        <ul v-if="node.children && isExpanded(node.key)" class="tree-children">
+          <li v-for="child in node.children" :key="child.key" class="tree-node child">
+            <div
+              class="tree-item child-item"
+              :class="{ active: isActive(child.key) }"
+              @click="setFilter(child.key)"
+            >
+              <span class="branch"></span>
+              <span class="node-icon" :class="child.icon" aria-hidden="true"></span>
+              <span class="node-label">{{ child.label }}</span>
+              <span class="node-count">{{ store.countByFilter(child.key) }}</span>
+            </div>
+          </li>
+        </ul>
+      </li>
+    </ul>
+  </nav>
 </template>
 
 <style scoped>
-.sidebar {
+.category-panel {
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 16px;
+  padding: 10px 8px;
+  color: var(--color-text-secondary);
 }
-.sidebar-header {
-  padding: 4px 4px 12px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.4);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sidebar-header svg {
-  width: 12px;
-  height: 12px;
-}
-.sidebar-list {
-  padding: 4px 0;
-  flex: 1;
-  overflow-y: auto;
-}
-.sidebar-item {
+
+.panel-title {
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 0 5px 7px;
+  color: white;
+  font-size: 15px;
+  font-weight: 800;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.panel-close {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.6);
-  transition: all 0.15s ease;
-  margin-bottom: 2px;
+  font-size: 18px;
+  line-height: 1;
 }
-.sidebar-item:hover {
+
+.panel-close:hover {
+  color: white;
   background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
 }
-.sidebar-item.active {
-  background: linear-gradient(135deg, rgba(255, 138, 61, 0.2), rgba(139, 92, 246, 0.15));
-  color: #ffffff;
-  border: 1px solid rgba(255, 138, 61, 0.2);
+
+.tree-list,
+.tree-children {
+  list-style: none;
 }
-.sidebar-item-left {
-  display: flex;
+
+.tree-list {
+  padding-top: 10px;
+}
+
+.tree-node {
+  position: relative;
+}
+
+.tree-children {
+  position: relative;
+  margin-left: 18px;
+  padding-left: 10px;
+}
+
+.tree-children::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 11px;
+  left: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.tree-item {
+  width: 100%;
+  height: 28px;
+  display: grid;
+  grid-template-columns: 18px 22px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
-.sidebar-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+
+.tree-item:hover {
+  color: white;
+  background: rgba(255, 255, 255, 0.075);
 }
-.sidebar-dot.all { background: rgba(255, 255, 255, 0.3); }
-.sidebar-dot.downloading { background: #3b82f6; box-shadow: 0 0 8px rgba(59, 130, 246, 0.6); }
-.sidebar-dot.completed { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
-.sidebar-dot.paused { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
-.sidebar-dot.failed { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
-.sidebar-count {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.35);
+
+.tree-item.active {
+  color: white;
+  background:
+    linear-gradient(135deg, rgba(255, 138, 61, 0.24), rgba(45, 212, 191, 0.11)),
+    rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 138, 61, 0.34);
+}
+
+.child-item {
+  grid-template-columns: 14px 22px minmax(0, 1fr) auto;
+}
+
+.expander {
+  width: 14px;
+  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  justify-self: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 2px;
+  color: rgba(255, 255, 255, 0.72);
   background: rgba(255, 255, 255, 0.06);
-  padding: 2px 8px;
-  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
 }
-.sidebar-item.active .sidebar-count {
+
+.expander:hover {
+  color: white;
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.expander-placeholder {
+  width: 14px;
+  height: 14px;
+  justify-self: center;
+}
+
+.branch {
+  width: 13px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.node-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.node-icon::before {
+  display: block;
+}
+
+.node-icon.folder::before { content: '▰'; color: #fcd34d; }
+.node-icon.archive::before { content: '▦'; color: #fbbf24; }
+.node-icon.document::before { content: '□'; color: #c4b5fd; }
+.node-icon.music::before { content: '♪'; color: #60a5fa; }
+.node-icon.program::before { content: '▣'; color: #34d399; }
+.node-icon.video::before { content: '▤'; color: #67e8f9; }
+.node-icon.download::before { content: '⬇'; color: var(--color-primary); }
+.node-icon.done::before { content: '✓'; color: var(--color-success); }
+.node-icon.site::before { content: '◎'; color: var(--color-accent-violet); }
+.node-icon.queue::before { content: '▥'; color: #fde68a; }
+
+.node-label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-count {
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  background: rgba(255, 255, 255, 0.075);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+.active .node-count {
+  color: white;
   background: rgba(255, 255, 255, 0.15);
-  color: #ffffff;
 }
 </style>

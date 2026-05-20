@@ -3,9 +3,14 @@ import { ref } from 'vue'
 
 const emit = defineEmits<{ close: [] }>()
 const extensionPath = ref('extension/dist')
+const copied = ref(false)
 
-function copyPath() {
-  navigator.clipboard.writeText(extensionPath.value)
+async function copyPath() {
+  await navigator.clipboard.writeText(extensionPath.value)
+  copied.value = true
+  window.setTimeout(() => {
+    copied.value = false
+  }, 1400)
 }
 
 function openExtensionPage() {
@@ -14,168 +19,205 @@ function openExtensionPage() {
 </script>
 
 <template>
-  <div class="overlay" @click.self="emit('close')">
-    <div class="dialog">
-      <div class="dialog-header">
-        <svg class="dialog-header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4,15a1.65,1.65,0,0,0,.33,1.82l.06.06a2,2,0,1,1-2.83,2.83l-.06-.06a1.65,1.65,0,0,0-1.82-.33,1.65,1.65,0,0,0-1,1.51V21a2,2,0,0,1-4,0v-.09A1.65,1.65,0,0,0,9,19.4a1.65,1.65,0,0,0-1.82.33l-.06.06a2,2,0,1,1-2.83-2.83l.06-.06A1.65,1.65,0,0,0,4.68,15a1.65,1.65,0,0,0-1.51-1H3a2,2,0,0,1,0-4h.09A1.65,1.65,0,0,0,4.6,9a1.65,1.65,0,0,0-.33-1.82l-.06-.06a2,2,0,1,1,2.83-2.83l.06.06A1.65,1.65,0,0,0,9,4.68a1.65,1.65,0,0,0,1-1.51V3a2,2,0,0,1,4,0v.09a1.65,1.65,0,0,0,1,1.51,1.65,1.65,0,0,0,1.82-.33l.06-.06a2,2,0,1,1,2.83,2.83l-.06.06A1.65,1.65,0,0,0,19.4,9a1.65,1.65,0,0,0,1.51,1H21a2,2,0,0,1,0,4h-.09a1.65,1.65,0,0,0-1.51,1z"/>
-        </svg>
-        <span>选项</span>
-      </div>
-      <div class="dialog-body">
-        <div class="option-section">
-          <label class="option-label">浏览器扩展路径</label>
-          <div class="option-input-row">
-            <input v-model="extensionPath" readonly class="option-input" />
-            <button class="btn btn-copy" @click="copyPath">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5,15H4a2,2,0,0,1-2-2V4a2,2,0,0,1,2-2H9a2,2,0,0,1,2,2v1"/>
-              </svg>
-              复制
-            </button>
-          </div>
-        </div>
-        <div class="option-section">
-          <label class="option-label">浏览器扩展管理</label>
-          <button class="btn btn-link" @click="openExtensionPage">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18,13v6a2,2,0,0,1-2,2H5a2,2,0,0,1-2-2V8a2,2,0,0,1,2-2H11"/>
-              <polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/>
+  <Teleport to="body">
+    <div class="overlay" @click.self="emit('close')">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="options-title">
+        <header class="dialog-header">
+          <div class="dialog-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/>
             </svg>
-            打开扩展管理页面
-          </button>
+          </div>
+          <div>
+            <h2 id="options-title">选项</h2>
+            <p>浏览器扩展与本地消息宿主配置</p>
+          </div>
+        </header>
+
+        <div class="dialog-body">
+          <section class="option-section">
+            <label class="option-label" for="extension-path">浏览器扩展路径</label>
+            <div class="option-input-row">
+              <input id="extension-path" v-model="extensionPath" readonly class="option-input" />
+              <button class="btn btn-copy" type="button" @click="copyPath">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                {{ copied ? '已复制' : '复制' }}
+              </button>
+            </div>
+          </section>
+
+          <section class="option-section">
+            <span class="option-label">扩展管理</span>
+            <button class="btn btn-link" type="button" @click="openExtensionPage">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                <path d="M15 3h6v6"/>
+                <path d="M10 14L21 3"/>
+              </svg>
+              打开扩展管理页面
+            </button>
+          </section>
         </div>
-      </div>
-      <div class="dialog-footer">
-        <button class="btn btn-close" @click="emit('close')">关闭</button>
-      </div>
+
+        <footer class="dialog-footer">
+          <button class="btn btn-close" type="button" @click="emit('close')">关闭</button>
+        </footer>
+      </section>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  padding: 22px;
+  background: rgba(4, 6, 16, 0.58);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
+
 .dialog {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow:
-    0 25px 50px -12px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  width: 480px;
+  width: min(500px, 100%);
   overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.065));
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
+
 .dialog-header {
-  padding: var(--spacing-4) var(--spacing-5);
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
-  gap: var(--spacing-2);
-  color: var(--color-text);
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
-.dialog-header-icon {
-  width: 18px;
-  height: 18px;
+
+.dialog-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  color: var(--color-accent-teal);
+  background: rgba(45, 212, 191, 0.12);
+  border: 1px solid rgba(45, 212, 191, 0.22);
+}
+
+.dialog-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.dialog-header h2 {
+  color: white;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.dialog-header p {
+  margin-top: 4px;
   color: var(--color-text-muted);
+  font-size: 12px;
 }
+
 .dialog-body {
-  padding: var(--spacing-5);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-5);
+  gap: 17px;
+  padding: 18px 20px;
 }
+
 .option-section {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2);
+  gap: 8px;
 }
+
 .option-label {
-  font-size: var(--font-size-xxs);
-  font-weight: 600;
   color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
 }
+
 .option-input-row {
   display: flex;
-  gap: var(--spacing-2);
+  gap: 9px;
 }
+
 .option-input {
+  min-width: 0;
   flex: 1;
-  padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--color-text);
-  font-family: var(--font-mono);
-  transition: all 0.2s ease;
-}
-.option-input:focus {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-md);
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.15);
-  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  background: rgba(255, 255, 255, 0.07);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
+
 .dialog-footer {
-  padding: var(--spacing-4) var(--spacing-5);
   display: flex;
   justify-content: flex-end;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  padding: 16px 20px 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
+
 .btn {
-  padding: var(--spacing-2) var(--spacing-4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  display: flex;
+  height: 36px;
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-1);
-  transition: all 0.2s ease;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
+
+.btn svg {
+  width: 15px;
+  height: 15px;
+}
+
 .btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--color-text);
-}
-.btn-copy {
-  white-space: nowrap;
-}
-.btn-link {
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-primary);
-  padding-left: 0;
-}
-.btn-link:hover {
-  background: transparent;
-  color: var(--color-primary-hover);
-}
-.btn-close {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
   color: white;
-  border-color: transparent;
-  box-shadow: 0 4px 16px var(--color-primary-glow);
+  background: rgba(255, 255, 255, 0.11);
 }
-.btn-close:hover {
-  background: linear-gradient(135deg, var(--color-primary-hover), #ea580c);
-  box-shadow: 0 6px 24px var(--color-primary-glow);
+
+.btn-link {
+  width: fit-content;
+  color: var(--color-accent-teal);
+  border-color: rgba(45, 212, 191, 0.2);
+  background: rgba(45, 212, 191, 0.09);
+}
+
+.btn-copy {
+  min-width: 84px;
+}
+
+.btn-close {
+  color: white;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  box-shadow: var(--shadow-glow-primary);
 }
 </style>
