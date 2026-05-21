@@ -6,7 +6,7 @@ interface Candidate {
 }
 
 chrome.storage.local.get(['candidates'], (result) => {
-  const candidates: Candidate[] = result.candidates || []
+  const candidates = Array.isArray(result.candidates) ? result.candidates as Candidate[] : []
   const container = document.getElementById('candidates')
   const tabCount = document.getElementById('tabCount')
   if (!container) return
@@ -45,7 +45,7 @@ chrome.storage.local.get(['candidates'], (result) => {
 
 document.getElementById('downloadAll')?.addEventListener('click', () => {
   chrome.storage.local.get(['candidates'], (result) => {
-    const candidates: Candidate[] = result.candidates || []
+    const candidates = Array.isArray(result.candidates) ? result.candidates as Candidate[] : []
     candidates.forEach(c => {
       chrome.runtime.sendMessage({ type: 'DOWNLOAD_NOW', url: c.url, filename: c.filename })
     })

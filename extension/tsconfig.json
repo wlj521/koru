@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "types": ["chrome"],
     "outDir": "dist",
     "rootDir": "src",
     "sourceMap": false,

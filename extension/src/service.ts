@@ -1,38 +1,156 @@
 let nativePort: chrome.runtime.Port | null = null
+let nativeHostUnavailable = false
+const NATIVE_HOST = 'com.videotool.native'
+const DESKTOP_API = 'http://127.0.0.1:17320'
+
+interface Candidate {
+  url: string
+  filename: string
+  mimeType: string
+  source: string
+}
+
+const tabCandidates = new Map<number, Candidate[]>()
+
+function detectSource(url: string) {
+  const lower = url.toLowerCase()
+  if (lower.includes('youtube.com') || lower.includes('googlevideo.com')) return 'youtube'
+  if (lower.includes('bilibili.com') || lower.includes('bilivideo.com')) return 'bilibili'
+  if (lower.includes('douyin.com') || lower.includes('douyinvod.com')) return 'douyin'
+  if (lower.includes('xiaohongshu.com') || lower.includes('xhscdn.com')) return 'xiaohongshu'
+  return 'video'
+}
+
+function mediaMimeType(url: string) {
+  const lower = url.toLowerCase()
+  if (lower.includes('.m3u8')) return 'application/vnd.apple.mpegurl'
+  if (lower.includes('.mpd')) return 'application/dash+xml'
+  if (lower.includes('.m4a')) return 'audio/mp4'
+  return 'video/mp4'
+}
+
+function mediaFilename(url: string, source: string) {
+  try {
+    const parsed = new URL(url)
+    const name = parsed.pathname.split('/').filter(Boolean).pop() || `${source}_${Date.now()}.mp4`
+    if (/\.(mp4|m4s|m4a|m3u8|mpd|webm)(\?|$)/i.test(name)) return name.replace(/[<>:"/\\|?*]/g, '_')
+  } catch {
+    // fall through
+  }
+  return `${source}_${Date.now()}.mp4`
+}
+
+function isMediaRequest(url: string) {
+  const lower = url.toLowerCase()
+  return /\.(mp4|m4s|m4a|m3u8|mpd|webm)(\?|$)/i.test(lower)
+    || lower.includes('mime=video')
+    || lower.includes('mime=audio')
+    || lower.includes('videoplayback')
+    || lower.includes('bilivideo.com')
+    || lower.includes('douyinvod.com')
+    || lower.includes('sns-video')
+    || lower.includes('xhscdn.com')
+}
+
+function mergeCandidates(first: Candidate[], second: Candidate[]) {
+  const merged = new Map<string, Candidate>()
+  for (const candidate of [...first, ...second]) {
+    merged.set(`${candidate.source}:${candidate.url}`, candidate)
+  }
+  return [...merged.values()].slice(-30)
+}
+
+function rememberTabCandidate(tabId: number, candidate: Candidate) {
+  const next = mergeCandidates(tabCandidates.get(tabId) || [], [candidate])
+  tabCandidates.set(tabId, next)
+  chrome.storage.local.set({ candidates: next })
+}
 
 function connectNative() {
+  if (nativePort || nativeHostUnavailable) return nativePort
+
   try {
-    nativePort = chrome.runtime.connectNative('com.videotool.native')
-    nativePort.onMessage.addListener((msg) => console.log('NMH:', msg))
-    nativePort.onDisconnect.addListener(() => {
-      nativePort = null
-      setTimeout(connectNative, 3000)
+    const port = chrome.runtime.connectNative(NATIVE_HOST)
+    nativePort = port
+    port.onMessage.addListener((msg) => console.log('NMH:', msg))
+    port.onDisconnect.addListener(() => {
+      const lastError = chrome.runtime.lastError
+      if (lastError?.message) {
+        nativeHostUnavailable = true
+        console.info(`Video Tool native host unavailable: ${lastError.message}. Using desktop HTTP API fallback.`)
+      }
+      if (nativePort === port) {
+        nativePort = null
+      }
     })
-  } catch {
-    setTimeout(connectNative, 5000)
+    return port
+  } catch (error) {
+    nativeHostUnavailable = true
+    console.info('Video Tool native host unavailable. Using desktop HTTP API fallback.', error)
+    return null
   }
 }
 
+function postNativeMessage(message: unknown) {
+  const port = nativePort || connectNative()
+  if (!port) return false
+
+  try {
+    port.postMessage(message)
+    return true
+  } catch (error) {
+    nativePort = null
+    console.warn('Video Tool native messaging failed:', error)
+    return false
+  }
+}
+
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string }) {
+  fetch(`${DESKTOP_API}/download`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      url: msg.url,
+      filename: msg.filename,
+      platform: msg.platform,
+    }),
+  }).then((response) => {
+    if (!response.ok) {
+      throw new Error(`desktop API returned ${response.status}`)
+    }
+  }).catch((error) => {
+    console.warn('Video Tool desktop API unavailable, trying native host fallback:', error)
+    postNativeMessage({
+      type: 'download',
+      url: msg.url,
+      filename: msg.filename,
+    })
+  })
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === 'GET_TAB_CANDIDATES') {
+    sendResponse({ candidates: tabCandidates.get(sender.tab?.id ?? -1) || [] })
+    return true
+  }
+
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
+    const merged = mergeCandidates(tabCandidates.get(sender.tab?.id ?? -1) || [], msg.candidates || [])
+    if (sender.tab?.id !== undefined) {
+      tabCandidates.set(sender.tab.id, merged)
+    }
     if (nativePort) {
-      nativePort.postMessage({
+      postNativeMessage({
         type: 'candidates',
-        candidates: msg.candidates,
+        candidates: merged,
         tabId: sender.tab?.id,
       })
     }
-    chrome.storage.local.set({ candidates: msg.candidates })
+    chrome.storage.local.set({ candidates: merged })
   }
 
   if (msg.type === 'DOWNLOAD_NOW') {
-    if (nativePort) {
-      nativePort.postMessage({
-        type: 'download',
-        url: msg.url,
-        filename: msg.filename,
-      })
-    }
+    postDownloadToDesktopApi(msg)
     chrome.storage.local.set({ lastDownload: { url: msg.url, filename: msg.filename } })
   }
 
@@ -49,6 +167,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true
 })
 
-chrome.runtime.onStartup.addListener(connectNative)
-chrome.runtime.onInstalled.addListener(connectNative)
-connectNative()
+chrome.runtime.onInstalled.addListener(() => {
+  nativeHostUnavailable = false
+})
+
+chrome.webRequest.onCompleted.addListener((details) => {
+  if (details.tabId < 0 || !isMediaRequest(details.url)) return
+  const source = detectSource(details.url)
+  rememberTabCandidate(details.tabId, {
+    url: details.url,
+    filename: mediaFilename(details.url, source),
+    mimeType: mediaMimeType(details.url),
+    source,
+  })
+}, { urls: ['<all_urls>'] })
