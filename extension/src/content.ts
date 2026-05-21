@@ -1,5 +1,9 @@
-import { detectCandidates, detectPlatform } from './detectors/index'
-import { Candidate } from './detectors/types'
+interface Candidate {
+  url: string
+  filename: string
+  mimeType: string
+  source: string
+}
 
 const BUTTON_CLASS = 'video-tool-download-button'
 const MIN_VIDEO_WIDTH = 180
@@ -10,6 +14,197 @@ let capturedCandidates: Candidate[] = []
 let refreshTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
+
+function detectPlatform(): string {
+  const host = window.location.hostname
+  if (host.includes('youtube.com') || host.includes('youtu.be')) return 'youtube'
+  if (host.includes('bilibili.com')) return 'bilibili'
+  if (host.includes('douyin.com')) return 'douyin'
+  if (host.includes('xiaohongshu.com')) return 'xiaohongshu'
+  return 'generic'
+}
+
+function uniqueCandidates(items: Candidate[]) {
+  const seen = new Set<string>()
+  return items.filter(candidate => {
+    if (seen.has(candidate.url)) return false
+    seen.add(candidate.url)
+    return true
+  })
+}
+
+function detectGeneric(): Candidate[] {
+  const items: Candidate[] = []
+  const dlExtensions = ['.mp4', '.mkv', '.mp3', '.zip', '.pdf', '.m3u8', '.mpd', '.webm']
+
+  document.querySelectorAll<HTMLSourceElement>('video > source').forEach(source => {
+    if (!source.src) return
+    items.push({
+      url: source.src,
+      filename: source.src.split('/').pop() || 'video.mp4',
+      mimeType: source.type || 'video/mp4',
+      source: 'video',
+    })
+  })
+
+  document.querySelectorAll<HTMLVideoElement>('video[src]').forEach(video => {
+    if (!video.src) return
+    items.push({
+      url: video.src,
+      filename: video.src.split('/').pop() || 'video.mp4',
+      mimeType: 'video/mp4',
+      source: 'video',
+    })
+  })
+
+  document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(anchor => {
+    const href = anchor.href.split('?')[0].toLowerCase()
+    const ext = `.${href.split('.').pop() || ''}`
+    if (!dlExtensions.includes(ext)) return
+    items.push({
+      url: anchor.href,
+      filename: anchor.download || anchor.href.split('/').pop() || 'download',
+      mimeType: 'application/octet-stream',
+      source: 'link',
+    })
+  })
+
+  return uniqueCandidates(items)
+}
+
+function detectYouTube(): Candidate[] {
+  const items: Candidate[] = []
+
+  const initialMatch = /var\s+ytInitialPlayerResponse\s*=\s*({.+?});/.exec(document.documentElement.innerHTML)
+  if (initialMatch) {
+    try {
+      const player = JSON.parse(initialMatch[1])
+      const details = player?.videoDetails
+      if (details?.videoId) {
+        const title = sanitizeFilename(details.title || details.videoId)
+        items.push({
+          url: `https://www.youtube.com/watch?v=${details.videoId}`,
+          filename: `${title}.mp4`,
+          mimeType: 'video/mp4',
+          source: 'youtube',
+        })
+      }
+    } catch {
+      // ignore page parser misses
+    }
+  }
+
+  const urlMatch = /\/watch\?v=([\w-]{11})/.exec(window.location.href)
+  if (urlMatch) {
+    const titleEl = document.querySelector('h1 yt-formatted-string')
+    const title = sanitizeFilename(titleEl?.textContent?.trim() || urlMatch[1])
+    items.push({
+      url: window.location.href,
+      filename: `${title}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'youtube',
+    })
+  }
+
+  return uniqueCandidates(items)
+}
+
+function detectBilibili(): Candidate[] {
+  const items: Candidate[] = []
+  const meta = document.querySelector('meta[name="title"]')
+  const title = sanitizeFilename(meta?.getAttribute('content')?.trim() || document.title.replace(/ - bilibili.*$/i, '') || 'bilibili_video')
+  const video = document.querySelector<HTMLVideoElement>('video')
+
+  if (video?.src) {
+    items.push({
+      url: video.src,
+      filename: `${title}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'bilibili',
+    })
+  }
+
+  const aidMatch = /aid=(\d+)/.exec(document.documentElement.innerHTML)
+  const bvidMatch = /bvid["']:\s*["'](BV[\w]+)["']/.exec(document.documentElement.innerHTML)
+  if (aidMatch || bvidMatch) {
+    const pageUrl = window.location.href.replace(/\?.*$/, '') + (bvidMatch ? `?bvid=${bvidMatch[1]}` : `?aid=${aidMatch![1]}`)
+    items.push({
+      url: pageUrl,
+      filename: `${title}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'bilibili',
+    })
+  }
+
+  return uniqueCandidates(items)
+}
+
+function detectDouyin(): Candidate[] {
+  const items: Candidate[] = []
+  const video = document.querySelector<HTMLVideoElement>('video')
+
+  if (video?.src) {
+    items.push({
+      url: video.src,
+      filename: `douyin_${Date.now()}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'douyin',
+    })
+  }
+
+  const awemeMatch = /aweme_id["']:\s*["'](\d+)["']/.exec(document.documentElement.innerHTML)
+  if (awemeMatch) {
+    items.push({
+      url: window.location.href,
+      filename: `douyin_${awemeMatch[1]}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'douyin',
+    })
+  }
+
+  return uniqueCandidates(items)
+}
+
+function detectXiaohongshu(): Candidate[] {
+  const items: Candidate[] = []
+  const video = document.querySelector<HTMLVideoElement>('video')
+
+  if (video?.src) {
+    items.push({
+      url: video.src,
+      filename: `xiaohongshu_${Date.now()}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'xiaohongshu',
+    })
+  }
+
+  const noteMatch = /\/explore\/([a-f0-9]+)/.exec(window.location.pathname)
+  if (noteMatch) {
+    items.push({
+      url: window.location.href,
+      filename: `xiaohongshu_${noteMatch[1]}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'xiaohongshu',
+    })
+  }
+
+  return uniqueCandidates(items)
+}
+
+function detectCandidates(): Candidate[] {
+  switch (detectPlatform()) {
+    case 'youtube':
+      return detectYouTube()
+    case 'bilibili':
+      return detectBilibili()
+    case 'douyin':
+      return detectDouyin()
+    case 'xiaohongshu':
+      return detectXiaohongshu()
+    default:
+      return detectGeneric()
+  }
+}
 
 function sanitizeFilename(value: string) {
   const cleaned = value.trim().replace(/[<>:"/\\|?*]/g, '_')

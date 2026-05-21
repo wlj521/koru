@@ -16,6 +16,10 @@ src-tauri/target/
 # NMH
 nmh/target/
 
+# Generated Tauri bundle resources
+src-tauri/resources/extension/
+src-tauri/resources/nmh/
+
 # IDE
 .idea/
 .vscode/
