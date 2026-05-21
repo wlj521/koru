@@ -10,6 +10,9 @@ const showOptionsDialog = ref(false)
 const busyDeleting = ref(false)
 
 const hasSelection = computed(() => Boolean(store.selectedTask))
+const selectedStatus = computed(() => store.selectedTask?.status.toLowerCase() || '')
+const canResume = computed(() => hasSelection.value && ['pending', 'paused', 'failed'].includes(selectedStatus.value))
+const canPause = computed(() => hasSelection.value && selectedStatus.value === 'downloading')
 
 async function deleteSelected() {
   if (!store.selectedTask || busyDeleting.value) return
@@ -49,14 +52,26 @@ async function deleteAll() {
       <span>新建任务</span>
     </button>
 
-    <button class="tool-btn" type="button" disabled title="继续下载命令待下载引擎接入">
+    <button
+      class="tool-btn"
+      type="button"
+      :disabled="!canResume"
+      title="继续下载选中的任务"
+      @click="store.resumeSelectedTask"
+    >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="M7 4l12 8-12 8V4z"/>
       </svg>
       <span>继续</span>
     </button>
 
-    <button class="tool-btn" type="button" disabled title="暂停下载命令待下载引擎接入">
+    <button
+      class="tool-btn"
+      type="button"
+      :disabled="!canPause"
+      title="暂停选中的下载任务"
+      @click="store.pauseSelectedTask"
+    >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <rect x="6" y="5" width="4" height="14" rx="1"/>
         <rect x="14" y="5" width="4" height="14" rx="1"/>
@@ -64,7 +79,7 @@ async function deleteAll() {
       <span>停止</span>
     </button>
 
-    <button class="tool-btn" type="button" disabled title="全部停止命令待下载引擎接入">
+    <button class="tool-btn" type="button" :disabled="!store.stats.downloading" title="暂停全部下载任务" @click="store.pauseAllTasks">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="M5 5h14v14H5z"/>
         <path d="M9 9h6v6H9z"/>

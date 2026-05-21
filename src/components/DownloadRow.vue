@@ -2,7 +2,7 @@
 import type { TaskRow } from '../stores/download'
 
 const props = defineProps<{ task: TaskRow; index: number; selected: boolean }>()
-const emit = defineEmits<{ select: [] }>()
+const emit = defineEmits<{ select: []; context: [event: MouseEvent]; open: [] }>()
 
 const statusLabels: Record<string, string> = {
   pending: '等待中',
@@ -78,6 +78,8 @@ function formatRemaining(): string {
     tabindex="0"
     :aria-selected="selected"
     @click="emit('select')"
+    @dblclick="emit('open')"
+    @contextmenu.prevent.stop="emit('context', $event)"
     @keydown.enter.prevent="emit('select')"
     @keydown.space.prevent="emit('select')"
   >

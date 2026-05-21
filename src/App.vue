@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { useDownloadStore } from './stores/download'
 import ToolBar from './components/ToolBar.vue'
 import CategoryTree from './components/CategoryTree.vue'
 import DownloadTable from './components/DownloadTable.vue'
+import DetailPanel from './components/DetailPanel.vue'
 
 const store = useDownloadStore()
 
-onMounted(() => {
-  store.loadTasks()
+onMounted(async () => {
+  await store.loadTasks()
+  store.startAutoRefresh()
+})
+
+onBeforeUnmount(() => {
+  store.stopAutoRefresh()
 })
 </script>
 
@@ -26,6 +32,10 @@ onMounted(() => {
       <section class="content" aria-label="下载任务列表">
         <DownloadTable />
       </section>
+
+      <aside class="details glass" aria-label="任务详情">
+        <DetailPanel />
+      </aside>
     </section>
   </main>
 </template>
@@ -52,7 +62,7 @@ onMounted(() => {
   min-height: 0;
   flex: 1;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(540px, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(540px, 1fr) minmax(260px, 320px);
   gap: 22px;
 }
 
@@ -68,13 +78,23 @@ onMounted(() => {
   overflow: hidden;
 }
 
-@media (max-width: 980px) {
+.details {
+  min-height: 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+@media (max-width: 1220px) {
   .app-shell {
     min-width: 760px;
   }
 
   .main-area {
     grid-template-columns: 190px minmax(520px, 1fr);
+  }
+
+  .details {
+    display: none;
   }
 }
 </style>

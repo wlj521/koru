@@ -1,9 +1,77 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import DownloadRow from './DownloadRow.vue'
+import type { TaskRow } from '../stores/download'
 
 const store = useDownloadStore()
+const contextMenu = ref<{ visible: boolean; x: number; y: number; task: TaskRow | null; error: string }>({
+  visible: false,
+  x: 0,
+  y: 0,
+  task: null,
+  error: '',
+})
 
+const contextMenuStyle = computed(() => ({
+  left: `${contextMenu.value.x}px`,
+  top: `${contextMenu.value.y}px`,
+}))
+
+function showContextMenu(task: TaskRow, event: MouseEvent) {
+  store.selectTask(task.id)
+  contextMenu.value = {
+    visible: true,
+    x: Math.min(event.clientX, window.innerWidth - 228),
+    y: Math.min(event.clientY, window.innerHeight - 260),
+    task,
+    error: '',
+  }
+}
+
+function closeContextMenu() {
+  contextMenu.value.visible = false
+}
+
+async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy') {
+  const task = contextMenu.value.task
+  if (!task) return
+  contextMenu.value.error = ''
+
+  try {
+    if (action === 'open') await store.openTaskFile(task.id)
+    if (action === 'reveal') await store.revealTaskFile(task.id)
+    if (action === 'resume') await store.resumeTask(task.id)
+    if (action === 'pause') await store.pauseTask(task.id)
+    if (action === 'restart') await store.restartTask(task.id)
+    if (action === 'delete') await store.deleteTask(task.id)
+    if (action === 'copy') await navigator.clipboard.writeText(task.url)
+    closeContextMenu()
+  } catch (error) {
+    contextMenu.value.error = String(error)
+  }
+}
+
+async function openRow(task: TaskRow) {
+  try {
+    if (task.status.toLowerCase() === 'completed') {
+      await store.openTaskFile(task.id)
+    } else {
+      await store.revealTaskFile(task.id)
+    }
+  } catch {
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeContextMenu)
+  window.addEventListener('blur', closeContextMenu)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeContextMenu)
+  window.removeEventListener('blur', closeContextMenu)
+})
 </script>
 
 <template>
@@ -24,12 +92,63 @@ const store = useDownloadStore()
         :index="i"
         :selected="store.selectedTaskId === task.id"
         @select="store.selectTask(task.id)"
+        @open="openRow(task)"
+        @context="showContextMenu(task, $event)"
       />
 
       <div v-if="store.filteredTasks.length === 0" class="empty">
         <span>当前分类没有任务</span>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="contextMenu.visible && contextMenu.task"
+        class="task-menu"
+        :style="contextMenuStyle"
+        role="menu"
+        @click.stop
+      >
+        <button
+          type="button"
+          role="menuitem"
+          :disabled="contextMenu.task.status.toLowerCase() !== 'completed'"
+          @click="runAction('open')"
+        >
+          打开文件
+        </button>
+        <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
+        <span class="menu-separator"></span>
+        <button
+          type="button"
+          role="menuitem"
+          :disabled="contextMenu.task.status.toLowerCase() === 'downloading'"
+          @click="runAction('resume')"
+        >
+          继续下载
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          :disabled="contextMenu.task.status.toLowerCase() !== 'downloading'"
+          @click="runAction('pause')"
+        >
+          暂停下载
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          :disabled="contextMenu.task.status.toLowerCase() === 'downloading'"
+          @click="runAction('restart')"
+        >
+          重新下载
+        </button>
+        <span class="menu-separator"></span>
+        <button type="button" role="menuitem" @click="runAction('copy')">复制下载地址</button>
+        <button type="button" role="menuitem" class="danger" @click="runAction('delete')">删除记录</button>
+        <div v-if="contextMenu.error" class="menu-error">{{ contextMenu.error }}</div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -94,6 +213,67 @@ const store = useDownloadStore()
   justify-content: center;
   color: var(--color-text-muted);
   font-size: 11px;
+}
+
+.task-menu {
+  position: fixed;
+  z-index: 220;
+  width: 214px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(24, 24, 34, 0.96);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.task-menu button {
+  width: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--color-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.task-menu button:hover:not(:disabled) {
+  color: white;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.task-menu button:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.task-menu button.danger:hover {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.menu-separator {
+  display: block;
+  height: 1px;
+  margin: 5px 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.menu-error {
+  margin: 6px 4px 2px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.13);
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 @media (max-width: 1180px) {

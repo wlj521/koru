@@ -3,6 +3,7 @@ use std::process::Stdio;
 
 use tokio::process::Command;
 
+#[derive(Clone)]
 pub struct Ffmpeg {
     bin: String,
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
 import appIcon from '../../src-tauri/icons/32x32.png'
@@ -41,6 +41,11 @@ function fileNameFromUrl(rawUrl: string) {
 
 function fileNameFromSaveAs(path: string) {
   return path.split(/[\\/]/).filter(Boolean).pop() || 'download'
+}
+
+function withTrailingSeparator(path: string) {
+  if (!path) return ''
+  return /[\\/]$/.test(path) ? path : `${path}\\`
 }
 
 function inferCategory(name: string) {
@@ -89,9 +94,15 @@ async function confirmUrl() {
   try {
     const name = fileNameFromUrl(url.value.trim())
     if (!store.isPreviewMode) {
-      const info = await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value.trim() })
-      fileSize.value = info.size
-      mimeType.value = info.mime_type
+      try {
+        const info = await invoke<{ size: number; mime_type: string | null }>('fetch_file_info', { url: url.value.trim() })
+        fileSize.value = info.size
+        mimeType.value = info.mime_type
+      } catch (e) {
+        fileSize.value = 0
+        mimeType.value = null
+        error.value = `无法预取文件信息，将在下载时重试：${String(e)}`
+      }
     } else {
       fileSize.value = estimatePreviewSize(name)
       mimeType.value = name.endsWith('.html') ? 'text/html' : null
@@ -107,7 +118,7 @@ async function confirmUrl() {
   }
 }
 
-async function createTask() {
+async function createTask(startImmediately: boolean) {
   if (!canCreateTask.value) return
   loading.value = true
   error.value = ''
@@ -118,6 +129,7 @@ async function createTask() {
       fileNameFromSaveAs(saveAs.value.trim()),
       saveAs.value.trim(),
       detectPlatform(url.value),
+      startImmediately,
     )
     emit('close')
   } catch (e) {
@@ -126,6 +138,15 @@ async function createTask() {
     loading.value = false
   }
 }
+
+onMounted(async () => {
+  if (store.isPreviewMode) return
+  try {
+    categoryPath.value = withTrailingSeparator(await invoke<string>('default_download_dir'))
+  } catch {
+    categoryPath.value = '下载\\'
+  }
+})
 </script>
 
 <template>
@@ -186,8 +207,8 @@ async function createTask() {
         <div v-if="error" class="dialog-error info-error">{{ error }}</div>
 
         <footer class="file-footer">
-          <button class="btn" type="button" :disabled="loading" @click="createTask">稍后下载(L)</button>
-          <button class="btn primary" type="button" :disabled="!canCreateTask" @click="createTask">
+          <button class="btn" type="button" :disabled="loading" @click="createTask(false)">稍后下载(L)</button>
+          <button class="btn primary" type="button" :disabled="!canCreateTask" @click="createTask(true)">
             {{ loading ? '创建中...' : '开始下载(S)' }}
           </button>
           <button class="btn" type="button" @click="emit('close')">取消</button>

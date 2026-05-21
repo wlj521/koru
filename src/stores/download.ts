@@ -83,6 +83,7 @@ export const useDownloadStore = defineStore('download', () => {
   const filter = ref('all')
   const selectedTaskId = ref<number | null>(null)
   const isPreviewMode = ref(!hasTauriRuntime())
+  let refreshTimer: number | null = null
 
   const filteredTasks = computed(() => {
     return tasks.value.filter(task => matchesFilter(task, filter.value))
@@ -120,15 +121,16 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
-  async function addTask(url: string, filename: string, savePath: string, platform?: string) {
+  async function addTask(url: string, filename: string, savePath: string, platform?: string, startImmediately = true) {
     if (isPreviewMode.value || !hasTauriRuntime()) {
       const task = createLocalTask(url, filename, savePath, platform)
+      if (startImmediately) task.status = 'downloading'
       tasks.value = [task, ...tasks.value]
       selectedTaskId.value = task.id
       return task.id
     }
 
-    const id = await invoke<number>('create_task', { url, filename, savePath, platform })
+    const id = await invoke<number>('create_task', { url, filename, savePath, platform, startImmediately })
     await loadTasks()
     selectedTaskId.value = id
     return id
@@ -145,9 +147,90 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  async function pauseTask(taskId: number) {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('pause_task', { taskId })
+      await loadTasks()
+      return
+    }
+    const task = tasks.value.find(item => item.id === taskId)
+    if (task) task.status = 'paused'
+  }
+
+  async function resumeTask(taskId: number) {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('resume_task', { taskId })
+      await loadTasks()
+      return
+    }
+    const task = tasks.value.find(item => item.id === taskId)
+    if (task) task.status = 'downloading'
+  }
+
+  async function restartTask(taskId: number) {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('restart_task', { taskId })
+      await loadTasks()
+      return
+    }
+    const task = tasks.value.find(item => item.id === taskId)
+    if (task) {
+      task.downloaded_size = 0
+      task.completed_at = null
+      task.error_message = null
+      task.status = 'downloading'
+    }
+  }
+
+  async function pauseAllTasks() {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('pause_all')
+      await loadTasks()
+      return
+    }
+    tasks.value.forEach(task => {
+      if (normalizeStatus(task.status) === 'downloading') task.status = 'paused'
+    })
+  }
+
+  async function openTaskFile(taskId: number) {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('open_task_file', { taskId })
+    }
+  }
+
+  async function revealTaskFile(taskId: number) {
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      await invoke('reveal_task_file', { taskId })
+    }
+  }
+
   async function deleteSelectedTask() {
     if (!selectedTaskId.value) return
     await deleteTask(selectedTaskId.value)
+  }
+
+  async function pauseSelectedTask() {
+    if (!selectedTaskId.value) return
+    await pauseTask(selectedTaskId.value)
+  }
+
+  async function resumeSelectedTask() {
+    if (!selectedTaskId.value) return
+    await resumeTask(selectedTaskId.value)
+  }
+
+  function startAutoRefresh() {
+    if (refreshTimer !== null || !hasTauriRuntime()) return
+    refreshTimer = window.setInterval(() => {
+      void loadTasks()
+    }, 1000)
+  }
+
+  function stopAutoRefresh() {
+    if (refreshTimer === null) return
+    window.clearInterval(refreshTimer)
+    refreshTimer = null
   }
 
   function setFilter(nextFilter: string) {
@@ -176,6 +259,16 @@ export const useDownloadStore = defineStore('download', () => {
     addTask,
     deleteTask,
     deleteSelectedTask,
+    pauseTask,
+    resumeTask,
+    restartTask,
+    pauseAllTasks,
+    pauseSelectedTask,
+    resumeSelectedTask,
+    openTaskFile,
+    revealTaskFile,
+    startAutoRefresh,
+    stopAutoRefresh,
     setFilter,
     selectTask,
     countByFilter,

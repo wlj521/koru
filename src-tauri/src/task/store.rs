@@ -109,6 +109,39 @@ impl TaskStore {
         Ok(result)
     }
 
+    pub fn get_task(&self, task_id: i64) -> Result<Option<TaskRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message FROM tasks WHERE id = ?1")
+            .map_err(|e| format!("prepare get task: {e}"))?;
+
+        let mut rows = stmt
+            .query_map(params![task_id], |row| {
+                let status_str: String = row.get(6)?;
+                Ok(TaskRow {
+                    id: row.get(0)?,
+                    url: row.get(1)?,
+                    filename: row.get(2)?,
+                    save_path: row.get(3)?,
+                    total_size: row.get::<_, i64>(4)? as u64,
+                    downloaded_size: row.get::<_, i64>(5)? as u64,
+                    status: status_str.parse().unwrap_or(TaskStatus::Pending),
+                    segments: row.get(7)?,
+                    mime_type: row.get(8)?,
+                    platform: row.get(9)?,
+                    created_at: row.get(10)?,
+                    completed_at: row.get(11)?,
+                    error_message: row.get(12)?,
+                })
+            })
+            .map_err(|e| format!("query get task: {e}"))?;
+
+        match rows.next() {
+            Some(row) => Ok(Some(row.map_err(|e| format!("read task: {e}"))?)),
+            None => Ok(None),
+        }
+    }
+
     #[allow(dead_code)]
     pub fn update_status(&self, task_id: i64, status: &TaskStatus) -> Result<(), String> {
         let status_str = format!("{:?}", status).to_lowercase();
@@ -121,6 +154,46 @@ impl TaskStore {
         Ok(())
     }
 
+    pub fn mark_downloading(&self, task_id: i64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'downloading', completed_at = NULL, error_message = NULL WHERE id = ?1",
+                params![task_id],
+            )
+            .map_err(|e| format!("mark downloading: {e}"))?;
+        Ok(())
+    }
+
+    pub fn mark_paused(&self, task_id: i64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'paused' WHERE id = ?1",
+                params![task_id],
+            )
+            .map_err(|e| format!("mark paused: {e}"))?;
+        Ok(())
+    }
+
+    pub fn mark_completed(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'completed', downloaded_size = ?1, completed_at = datetime('now'), error_message = NULL WHERE id = ?2",
+                params![downloaded_size as i64, task_id],
+            )
+            .map_err(|e| format!("mark completed: {e}"))?;
+        Ok(())
+    }
+
+    pub fn mark_failed(&self, task_id: i64, error_message: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'failed', error_message = ?1 WHERE id = ?2",
+                params![error_message, task_id],
+            )
+            .map_err(|e| format!("mark failed: {e}"))?;
+        Ok(())
+    }
+
     #[allow(dead_code)]
     pub fn update_progress(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
         self.conn
@@ -129,6 +202,16 @@ impl TaskStore {
                 params![downloaded_size as i64, task_id],
             )
             .map_err(|e| format!("update progress: {e}"))?;
+        Ok(())
+    }
+
+    pub fn update_total_size(&self, task_id: i64, total_size: u64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET total_size = ?1 WHERE id = ?2",
+                params![total_size as i64, task_id],
+            )
+            .map_err(|e| format!("update total size: {e}"))?;
         Ok(())
     }
 
@@ -182,7 +265,15 @@ mod tests {
 
         let store = TaskStore::open(&tmp).unwrap();
         let id = store
-            .insert_task("https://example.com/video.mp4", "video.mp4", "/downloads", 1000, 4, Some("video/mp4"), Some("generic"))
+            .insert_task(
+                "https://example.com/video.mp4",
+                "video.mp4",
+                "/downloads",
+                1000,
+                4,
+                Some("video/mp4"),
+                Some("generic"),
+            )
             .unwrap();
         assert!(id > 0);
 
