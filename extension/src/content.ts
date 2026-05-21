@@ -19,6 +19,7 @@ interface PlatformFormat {
   width?: number
   bandwidth?: number
   bitrate?: number
+  contentLength?: number
   format?: string
 }
 
@@ -31,6 +32,7 @@ interface PlatformVideoDetail {
 }
 
 const BUTTON_CLASS = 'video-tool-download-button'
+const MENU_CLASS = 'video-tool-candidate-menu'
 const MIN_VIDEO_WIDTH = 180
 const MIN_VIDEO_HEIGHT = 120
 
@@ -42,6 +44,7 @@ let periodicTimer: number | null = null
 let scrollFrame: number | null = null
 let fastScanTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
+let activeMenu: HTMLDivElement | null = null
 let contextAlive = true
 let extensionEnabled = true
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
@@ -183,11 +186,12 @@ function detectBilibili(): Candidate[] {
 function detectDouyin(): Candidate[] {
   const items: Candidate[] = []
   const video = document.querySelector<HTMLVideoElement>('video')
+  const filename = filenameFromPage('douyin')
 
   if (video?.src) {
     items.push({
       url: video.src,
-      filename: `douyin_${Date.now()}.mp4`,
+      filename,
       mimeType: 'video/mp4',
       source: 'douyin',
     })
@@ -197,7 +201,7 @@ function detectDouyin(): Candidate[] {
   if (awemeMatch) {
     items.push({
       url: window.location.href,
-      filename: `douyin_${awemeMatch[1]}.mp4`,
+      filename,
       mimeType: 'video/mp4',
       source: 'douyin',
     })
@@ -278,6 +282,7 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         referer: window.location.href,
         height: format.height || 0,
         bitrate: format.bandwidth || format.bitrate || 0,
+        contentLength: format.contentLength || 0,
         qualityLabel: format.qualityLabel,
       }))
   }
@@ -300,9 +305,48 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
 function mergeCandidateList(items: Candidate[]) {
   const byKey = new Map<string, Candidate>()
   for (const candidate of items) {
-    byKey.set(`${candidate.source}:${candidate.url}:${candidate.audioUrl || ''}`, candidate)
+    addCandidateToMap(byKey, candidate)
   }
   return [...byKey.values()]
+}
+
+function addCandidateToMap(byKey: Map<string, Candidate>, candidate: Candidate) {
+  const key = `${candidate.source}:${candidate.url}`
+  const existing = byKey.get(key)
+  byKey.set(key, existing ? mergeCandidateMetadata(existing, candidate) : candidate)
+}
+
+function mergeCandidateMetadata(existing: Candidate, incoming: Candidate): Candidate {
+  return {
+    ...incoming,
+    ...existing,
+    filename: chooseFilename(existing, incoming),
+    mimeType: existing.mimeType || incoming.mimeType,
+    source: existing.source || incoming.source,
+    audioUrl: existing.audioUrl || incoming.audioUrl,
+    pageUrl: existing.pageUrl || incoming.pageUrl,
+    referer: existing.referer || incoming.referer,
+    height: existing.height || incoming.height,
+    bitrate: existing.bitrate || incoming.bitrate,
+    qualityLabel: existing.qualityLabel || incoming.qualityLabel,
+    contentLength: existing.contentLength || incoming.contentLength,
+  }
+}
+
+function chooseFilename(current: Candidate, next: Candidate) {
+  const nextHasPlatformMetadata = Boolean(next.qualityLabel || next.height || next.bitrate || next.audioUrl)
+  if (nextHasPlatformMetadata && !isGenericFilename(next.filename)) return next.filename
+  if (isGenericFilename(current.filename) && !isGenericFilename(next.filename)) return next.filename
+  return current.filename || next.filename || filenameFromPage(detectPlatform())
+}
+
+function isGenericFilename(filename?: string) {
+  const lower = (filename || '').toLowerCase()
+  return !lower
+    || /^video(\.\w+)?$/.test(lower)
+    || /^(douyin|bilibili|xiaohongshu|youtube|video)_\d+\.\w+$/.test(lower)
+    || /\.(m4s|m4a)(\?|$)/.test(lower)
+    || (filename || '').includes('抖音-记录美好生活')
 }
 
 function isLikelyAudioUrl(url: string) {
@@ -378,8 +422,9 @@ function setExtensionEnabled(enabled: boolean) {
   if (!enabled) {
     teardown()
   } else {
+    contextAlive = true
     startObservers()
-    scheduleRefresh(100)
+    scheduleRefresh(0)
   }
 }
 
@@ -405,13 +450,17 @@ function handlePlatformDetail(detail?: PlatformVideoDetail) {
 }
 
 function bestCandidate(video?: HTMLVideoElement) {
+  return candidatesForVideo(video)[0] || null
+}
+
+function candidatesForVideo(video?: HTMLVideoElement) {
   const direct = video ? candidateFromVideo(video) : null
-  const sorted = direct
+  const items = direct
     ? [direct, ...platformCandidates, ...capturedCandidates, ...candidates]
     : [...platformCandidates, ...capturedCandidates, ...candidates]
+  const merged = mergeCandidateList(items.filter(candidate => !isLikelyAudioUrl(candidate.url)))
   const platform = detectPlatform()
-  sorted.sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
-  return sorted[0] || null
+  return merged.sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
 }
 
 function candidateScore(candidate: Candidate, platform: string) {
@@ -439,6 +488,169 @@ function candidateScore(candidate: Candidate, platform: string) {
   }
 
   return score
+}
+
+function formatBytes(bytes?: number) {
+  if (!bytes || bytes <= 0) return ''
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let index = 0
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024
+    index += 1
+  }
+  return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
+}
+
+function formatBitrate(bitrate?: number) {
+  if (!bitrate || bitrate <= 0) return ''
+  return `${Math.round(bitrate / 1000)} kbps`
+}
+
+function candidateExtension(candidate: Candidate) {
+  const lower = candidate.url.toLowerCase().split('?')[0]
+  const match = /\.([a-z0-9]{2,5})$/i.exec(lower)
+  if (candidate.audioUrl) return 'MP4'
+  if (match) return match[1].toUpperCase()
+  if (candidate.mimeType.includes('mpegurl')) return 'M3U8'
+  return 'MP4'
+}
+
+function shortenText(value: string, max = 42) {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value
+}
+
+function candidatePrimaryLabel(candidate: Candidate, index: number) {
+  return candidate.qualityLabel
+    || (candidate.height ? `${candidate.height}P` : '')
+    || `候选 ${index + 1}`
+}
+
+function candidateSecondaryLabel(candidate: Candidate) {
+  return [
+    formatBytes(candidate.contentLength),
+    formatBitrate(candidate.bitrate),
+    candidateExtension(candidate),
+  ].filter(Boolean).join(' · ')
+}
+
+function candidateTitleLabel(candidate: Candidate) {
+  return shortenText(candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video')
+}
+
+function closeCandidateMenu() {
+  activeMenu?.remove()
+  activeMenu = null
+  document.removeEventListener('pointerdown', closeCandidateMenuOnOutside, true)
+}
+
+function closeCandidateMenuOnOutside(event: PointerEvent) {
+  if (!activeMenu) return
+  const target = event.target as Node | null
+  if (target && activeMenu.contains(target)) return
+  closeCandidateMenu()
+}
+
+function sendDownloadCandidate(candidate: Candidate) {
+  closeCandidateMenu()
+  void safeSendMessage({
+    type: 'DOWNLOAD_NOW',
+    url: candidate.url,
+    filename: candidate.filename,
+    platform: candidate.source,
+    audioUrl: candidate.audioUrl,
+    pageUrl: candidate.pageUrl || window.location.href,
+    referer: candidate.referer || window.location.href,
+  })
+}
+
+function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
+  closeCandidateMenu()
+
+  const menu = document.createElement('div')
+  menu.className = MENU_CLASS
+  menu.style.cssText = `
+    position: fixed;
+    z-index: 2147483647;
+    width: 292px;
+    max-height: 360px;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid rgba(17, 24, 39, 0.14);
+    border-radius: 6px;
+    color: #111827;
+    background: rgba(255, 255, 255, 0.98);
+    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
+    font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  `
+
+  options.slice(0, 12).forEach((candidate, index) => {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.style.cssText = `
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      gap: 8px;
+      width: 100%;
+      min-height: 42px;
+      padding: 7px 8px;
+      border: 0;
+      border-radius: 4px;
+      color: #111827;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+      letter-spacing: 0;
+    `
+
+    const quality = document.createElement('span')
+    quality.textContent = candidatePrimaryLabel(candidate, index)
+    quality.style.cssText = `
+      align-self: center;
+      min-width: 0;
+      overflow: hidden;
+      color: #dc2626;
+      font-weight: 700;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    `
+
+    const detail = document.createElement('span')
+    detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
+
+    const title = document.createElement('span')
+    title.textContent = candidateTitleLabel(candidate)
+    title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
+
+    const meta = document.createElement('span')
+    meta.textContent = candidateSecondaryLabel(candidate)
+    meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
+
+    detail.append(title, meta)
+    item.append(quality, detail)
+    item.addEventListener('mouseenter', () => {
+      item.style.background = 'rgba(220, 38, 38, 0.08)'
+    })
+    item.addEventListener('mouseleave', () => {
+      item.style.background = 'transparent'
+    })
+    item.addEventListener('click', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      sendDownloadCandidate(candidate)
+    })
+    menu.appendChild(item)
+  })
+
+  document.documentElement.appendChild(menu)
+  activeMenu = menu
+
+  const rect = button.getBoundingClientRect()
+  const menuWidth = menu.offsetWidth || 292
+  const menuHeight = Math.min(menu.offsetHeight || 0, 360)
+  menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
+  menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
+  window.setTimeout(() => document.addEventListener('pointerdown', closeCandidateMenuOnOutside, true), 0)
 }
 
 function visibleVideos() {
@@ -473,11 +685,11 @@ async function refreshCandidates() {
 
   for (const candidate of [...platformCandidates, ...capturedCandidates, ...detected]) {
     if (isLikelyAudioUrl(candidate.url)) continue
-    byKey.set(`${candidate.source}:${candidate.url}`, candidate)
+    addCandidateToMap(byKey, candidate)
   }
   for (const video of visibleVideos()) {
     const candidate = candidateFromVideo(video)
-    if (candidate) byKey.set(`${candidate.source}:${candidate.url}`, candidate)
+    if (candidate) addCandidateToMap(byKey, candidate)
   }
 
   candidates = [...byKey.values()]
@@ -515,7 +727,7 @@ function createButton(video: HTMLVideoElement) {
   button.addEventListener('click', event => {
     event.preventDefault()
     event.stopPropagation()
-    void downloadVideo(video)
+    void downloadVideo(video, button)
   })
 
   document.documentElement.appendChild(button)
@@ -523,21 +735,16 @@ function createButton(video: HTMLVideoElement) {
   return button
 }
 
-async function downloadVideo(video: HTMLVideoElement) {
+async function downloadVideo(video: HTMLVideoElement, button: HTMLButtonElement) {
   if (!extensionEnabled || !contextAlive) return
   await refreshCandidates()
-  const candidate = bestCandidate(video)
-    if (!candidate) return
-
-    void safeSendMessage({
-      type: 'DOWNLOAD_NOW',
-      url: candidate.url,
-      filename: candidate.filename,
-      platform: candidate.source,
-      audioUrl: candidate.audioUrl,
-      pageUrl: window.location.href,
-      referer: candidate.referer || window.location.href,
-    })
+  const options = candidatesForVideo(video)
+  if (options.length === 0) return
+  if (options.length === 1) {
+    sendDownloadCandidate(options[0])
+    return
+  }
+  showCandidateMenu(button, options)
 }
 
 function positionButton(video: HTMLVideoElement, button: HTMLButtonElement) {
@@ -592,7 +799,13 @@ function scheduleButtonSync() {
   })
 }
 
+function handleViewportChange() {
+  closeCandidateMenu()
+  scheduleButtonSync()
+}
+
 function removeAllButtons() {
+  closeCandidateMenu()
   document.querySelectorAll<HTMLButtonElement>(`.${BUTTON_CLASS}`).forEach(button => button.remove())
 }
 
@@ -620,8 +833,12 @@ function teardown() {
 
 function startObservers() {
   if (!extensionEnabled || !contextAlive) return
+  syncVideoButtons()
   if (!mutationObserver && document.documentElement) {
-    mutationObserver = new MutationObserver(() => scheduleRefresh(700))
+    mutationObserver = new MutationObserver(() => {
+      scheduleButtonSync()
+      scheduleRefresh(700)
+    })
     mutationObserver.observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -632,17 +849,35 @@ function startObservers() {
       void refreshCandidates()
     }, detectPlatform() === 'xiaohongshu' ? 12000 : 6000)
   }
+  startFastButtonScan()
+}
+
+function startFastButtonScan() {
+  if (fastScanTimer !== null) return
+
+  const startedAt = Date.now()
+  fastScanTimer = window.setInterval(() => {
+    if (!extensionEnabled || !contextAlive || Date.now() - startedAt > 8000) {
+      if (fastScanTimer !== null) {
+        window.clearInterval(fastScanTimer)
+        fastScanTimer = null
+      }
+      return
+    }
+    syncVideoButtons()
+  }, 200)
 }
 
 async function init() {
-  const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
-  setExtensionEnabled(state?.enabled !== false)
-  if (!extensionEnabled || !contextAlive) return
-
-  window.addEventListener('scroll', scheduleButtonSync, true)
-  window.addEventListener('resize', scheduleButtonSync)
+  window.addEventListener('scroll', handleViewportChange, true)
+  window.addEventListener('resize', handleViewportChange)
   startObservers()
-  scheduleRefresh(100)
+  scheduleRefresh(0)
+
+  const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
+  if (state?.enabled === false) {
+    setExtensionEnabled(false)
+  }
 }
 
 if (chrome?.runtime?.onMessage) {
@@ -657,4 +892,10 @@ if (chrome?.runtime?.onMessage) {
 }
 
 window.addEventListener('beforeunload', teardown)
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    syncVideoButtons()
+    scheduleRefresh(0)
+  }, { once: true })
+}
 void init()
