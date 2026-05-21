@@ -2,6 +2,7 @@ let nativePort: chrome.runtime.Port | null = null
 let nativeHostUnavailable = false
 const NATIVE_HOST = 'com.videotool.native'
 const DESKTOP_API = 'http://127.0.0.1:17320'
+const DISABLED_HOSTS_KEY = 'disabledHosts'
 
 interface Candidate {
   url: string
@@ -15,6 +16,40 @@ interface Candidate {
 }
 
 const tabCandidates = new Map<number, Candidate[]>()
+let disabledHosts = new Set<string>()
+
+chrome.storage.local.get([DISABLED_HOSTS_KEY], (result) => {
+  disabledHosts = new Set(Array.isArray(result[DISABLED_HOSTS_KEY]) ? result[DISABLED_HOSTS_KEY] as string[] : [])
+})
+
+function hostFromUrl(url?: string) {
+  if (!url) return ''
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+function isHostDisabled(url?: string) {
+  const host = hostFromUrl(url)
+  return Boolean(host && disabledHosts.has(host))
+}
+
+function persistDisabledHosts() {
+  chrome.storage.local.set({ [DISABLED_HOSTS_KEY]: [...disabledHosts] })
+}
+
+function setActionState(tabId: number | undefined, url: string | undefined) {
+  if (tabId === undefined) return
+  const disabled = isHostDisabled(url)
+  chrome.action.setBadgeText({ tabId, text: disabled ? 'OFF' : '' })
+  chrome.action.setBadgeBackgroundColor({ tabId, color: disabled ? '#6b7280' : '#16a34a' })
+  chrome.action.setTitle({
+    tabId,
+    title: disabled ? 'Video Tool 已在此网站禁用，点击启用' : 'Video Tool 已启用，点击在此网站禁用',
+  })
+}
 
 function detectSource(url: string) {
   const lower = url.toLowerCase()
@@ -149,12 +184,22 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === 'GET_HOST_STATE') {
+    sendResponse({ enabled: !isHostDisabled(sender.tab?.url), disabledHosts: [...disabledHosts] })
+    return true
+  }
+
   if (msg.type === 'GET_TAB_CANDIDATES') {
+    if (isHostDisabled(sender.tab?.url)) {
+      sendResponse({ candidates: [] })
+      return true
+    }
     sendResponse({ candidates: tabCandidates.get(sender.tab?.id ?? -1) || [] })
     return true
   }
 
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
+    if (isHostDisabled(sender.tab?.url)) return true
     const merged = mergeCandidates(tabCandidates.get(sender.tab?.id ?? -1) || [], msg.candidates || [])
     if (sender.tab?.id !== undefined) {
       tabCandidates.set(sender.tab.id, merged)
@@ -170,6 +215,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'DOWNLOAD_NOW') {
+    if (isHostDisabled(sender.tab?.url)) return true
     postDownloadToDesktopApi(msg)
     chrome.storage.local.set({ lastDownload: { url: msg.url, filename: msg.filename } })
   }
@@ -189,6 +235,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.runtime.onInstalled.addListener(() => {
   nativeHostUnavailable = false
+})
+
+chrome.action.onClicked.addListener((tab) => {
+  const host = hostFromUrl(tab.url)
+  if (!host || tab.id === undefined) return
+
+  if (disabledHosts.has(host)) {
+    disabledHosts.delete(host)
+  } else {
+    disabledHosts.add(host)
+    tabCandidates.delete(tab.id)
+  }
+  persistDisabledHosts()
+  setActionState(tab.id, tab.url)
+  chrome.tabs.sendMessage(tab.id, {
+    type: 'SET_HOST_ENABLED',
+    enabled: !disabledHosts.has(host),
+  }).catch(() => {})
+})
+
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  chrome.tabs.get(tabId, (tab) => {
+    if (chrome.runtime.lastError) return
+    setActionState(tabId, tab.url)
+  })
+})
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'loading' || changeInfo.url) {
+    setActionState(tabId, changeInfo.url || tab.url)
+  }
 })
 
 chrome.webRequest.onHeadersReceived.addListener((details) => {

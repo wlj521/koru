@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9Xgyhnt7BQMM/cQAHWnozapbc/tN/3p3HP+S+bxpz7PBLklZoGMqHUBl/2lo79t9dfxoijWsONBKin8mfuia5ZM15rMVUrrH53fIKNvfe5POr0XqVEKq5GU9c4rb+GCxsQQtx5z5IW2UGD2WueIikLFc7t3wDHHTDsrsno38bOLEezIWscEghaBjRBf+2VAOnPlFrfgH4ViQuX4pGU88aybrEEArCqFf8brQ+WoT0trQcbXiCeua/1Qdc97tyFzWxM433nyrkSUhDRKYeWVvIediV/lacTr8GQZPYYDYpp6jT3Djf8Zqm+hSW8dQo/sq39LjBr9J63kAmFm78UmcQwIDAQAB",
   "description": "Capture video downloads from YouTube, Bilibili, Douyin, Xiaohongshu",
-  "permissions": ["storage", "nativeMessaging", "webRequest"],
+  "permissions": ["storage", "nativeMessaging", "webRequest", "tabs"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "dist/service.js",
@@ -30,7 +30,6 @@
     }
   ],
   "action": {
-    "default_popup": "dist/popup.html",
     "default_title": "Video Tool",
     "default_icon": {
       "16": "icon16.png",

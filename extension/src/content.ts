@@ -38,7 +38,12 @@ let candidates: Candidate[] = []
 let capturedCandidates: Candidate[] = []
 let platformCandidates: Candidate[] = []
 let refreshTimer: number | null = null
+let periodicTimer: number | null = null
+let scrollFrame: number | null = null
+let fastScanTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
+let contextAlive = true
+let extensionEnabled = true
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
 
 function detectPlatform(): string {
@@ -204,7 +209,6 @@ function detectDouyin(): Candidate[] {
 function detectXiaohongshu(): Candidate[] {
   const items: Candidate[] = []
   const video = document.querySelector<HTMLVideoElement>('video')
-  const html = document.documentElement.innerHTML
 
   if (video?.src) {
     items.push({
@@ -214,26 +218,6 @@ function detectXiaohongshu(): Candidate[] {
       source: 'xiaohongshu',
     })
   }
-
-  const noteMatch = /\/explore\/([a-f0-9]+)/.exec(window.location.pathname)
-  if (noteMatch) {
-    items.push({
-      url: window.location.href,
-      filename: `xiaohongshu_${noteMatch[1]}.mp4`,
-      mimeType: 'video/mp4',
-      source: 'xiaohongshu',
-    })
-  }
-
-  extractUrlsFromText(html).forEach(url => {
-    if (!/xhscdn\.com|sns-video/i.test(url)) return
-    items.push({
-      url,
-      filename: `xiaohongshu_${Date.now()}.mp4`,
-      mimeType: 'video/mp4',
-      source: 'xiaohongshu',
-    })
-  })
 
   return uniqueCandidates(items)
 }
@@ -358,10 +342,44 @@ function candidateFromVideo(video: HTMLVideoElement): Candidate | null {
 
 async function loadCapturedCandidates() {
   try {
-    const response = await chrome.runtime.sendMessage({ type: 'GET_TAB_CANDIDATES' })
+    const response = await safeSendMessage<{ candidates?: Candidate[] }>({ type: 'GET_TAB_CANDIDATES' })
     capturedCandidates = Array.isArray(response?.candidates) ? response.candidates as Candidate[] : []
   } catch {
     capturedCandidates = []
+  }
+}
+
+async function safeSendMessage<T = unknown>(message: unknown): Promise<T | null> {
+  if (!contextAlive) return null
+
+  try {
+    if (!chrome?.runtime?.id) {
+      invalidateContext()
+      return null
+    }
+
+    return await chrome.runtime.sendMessage(message) as T
+  } catch (error) {
+    const text = String(error)
+    if (text.includes('Extension context invalidated') || text.includes('message port closed')) {
+      invalidateContext()
+    }
+    return null
+  }
+}
+
+function invalidateContext() {
+  contextAlive = false
+  teardown()
+}
+
+function setExtensionEnabled(enabled: boolean) {
+  extensionEnabled = enabled
+  if (!enabled) {
+    teardown()
+  } else {
+    startObservers()
+    scheduleRefresh(100)
   }
 }
 
@@ -424,6 +442,7 @@ function candidateScore(candidate: Candidate, platform: string) {
 }
 
 function visibleVideos() {
+  if (!extensionEnabled || !contextAlive) return []
   return [...document.querySelectorAll<HTMLVideoElement>('video')]
     .filter(video => {
       const rect = video.getBoundingClientRect()
@@ -439,13 +458,16 @@ function visibleVideos() {
 }
 
 function sendCandidates() {
-  if (candidates.length > 0) {
-    chrome.runtime.sendMessage({ type: 'DOWNLOAD_CANDIDATES', candidates })
+  if (extensionEnabled && candidates.length > 0) {
+    void safeSendMessage({ type: 'DOWNLOAD_CANDIDATES', candidates })
   }
 }
 
 async function refreshCandidates() {
+  if (!extensionEnabled || !contextAlive) return
+  syncVideoButtons()
   await loadCapturedCandidates()
+  if (!extensionEnabled || !contextAlive) return
   const detected = detectCandidates()
   const byKey = new Map<string, Candidate>()
 
@@ -502,11 +524,12 @@ function createButton(video: HTMLVideoElement) {
 }
 
 async function downloadVideo(video: HTMLVideoElement) {
+  if (!extensionEnabled || !contextAlive) return
   await refreshCandidates()
   const candidate = bestCandidate(video)
     if (!candidate) return
 
-    chrome.runtime.sendMessage({
+    void safeSendMessage({
       type: 'DOWNLOAD_NOW',
       url: candidate.url,
       filename: candidate.filename,
@@ -538,6 +561,10 @@ function positionButton(video: HTMLVideoElement, button: HTMLButtonElement) {
 }
 
 function syncVideoButtons() {
+  if (!extensionEnabled || !contextAlive) {
+    removeAllButtons()
+    return
+  }
   const activeVideos = new Set(visibleVideos())
 
   activeVideos.forEach(video => {
@@ -551,33 +578,83 @@ function syncVideoButtons() {
   })
 }
 
-function scheduleRefresh() {
+function scheduleRefresh(delay = 350) {
+  if (!extensionEnabled || !contextAlive) return
   if (refreshTimer !== null) window.clearTimeout(refreshTimer)
-  refreshTimer = window.setTimeout(refreshCandidates, 250)
+  refreshTimer = window.setTimeout(refreshCandidates, delay)
 }
 
-refreshCandidates()
+function scheduleButtonSync() {
+  if (scrollFrame !== null) return
+  scrollFrame = window.requestAnimationFrame(() => {
+    scrollFrame = null
+    syncVideoButtons()
+  })
+}
 
-window.addEventListener('scroll', syncVideoButtons, true)
-window.addEventListener('resize', syncVideoButtons)
-window.setInterval(() => {
-  refreshCandidates()
-}, 2500)
+function removeAllButtons() {
+  document.querySelectorAll<HTMLButtonElement>(`.${BUTTON_CLASS}`).forEach(button => button.remove())
+}
 
-mutationObserver = new MutationObserver(scheduleRefresh)
-mutationObserver.observe(document.documentElement, {
-  childList: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['src', 'style', 'class'],
-})
-
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg.type === 'REFRESH_CANDIDATES') {
-    void refreshCandidates()
+function teardown() {
+  if (refreshTimer !== null) {
+    window.clearTimeout(refreshTimer)
+    refreshTimer = null
   }
-})
-
-window.addEventListener('beforeunload', () => {
+  if (periodicTimer !== null) {
+    window.clearInterval(periodicTimer)
+    periodicTimer = null
+  }
+  if (fastScanTimer !== null) {
+    window.clearInterval(fastScanTimer)
+    fastScanTimer = null
+  }
+  if (scrollFrame !== null) {
+    window.cancelAnimationFrame(scrollFrame)
+    scrollFrame = null
+  }
   mutationObserver?.disconnect()
-})
+  mutationObserver = null
+  removeAllButtons()
+}
+
+function startObservers() {
+  if (!extensionEnabled || !contextAlive) return
+  if (!mutationObserver && document.documentElement) {
+    mutationObserver = new MutationObserver(() => scheduleRefresh(700))
+    mutationObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    })
+  }
+  if (periodicTimer === null) {
+    periodicTimer = window.setInterval(() => {
+      void refreshCandidates()
+    }, detectPlatform() === 'xiaohongshu' ? 12000 : 6000)
+  }
+}
+
+async function init() {
+  const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
+  setExtensionEnabled(state?.enabled !== false)
+  if (!extensionEnabled || !contextAlive) return
+
+  window.addEventListener('scroll', scheduleButtonSync, true)
+  window.addEventListener('resize', scheduleButtonSync)
+  startObservers()
+  scheduleRefresh(100)
+}
+
+if (chrome?.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'REFRESH_CANDIDATES') {
+      void refreshCandidates()
+    }
+    if (msg.type === 'SET_HOST_ENABLED') {
+      setExtensionEnabled(Boolean(msg.enabled))
+    }
+  })
+}
+
+window.addEventListener('beforeunload', teardown)
+void init()
