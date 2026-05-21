@@ -9,6 +9,12 @@ struct BrowserMessage {
     msg_type: String,
     url: Option<String>,
     filename: Option<String>,
+    platform: Option<String>,
+    #[serde(rename = "pageUrl")]
+    page_url: Option<String>,
+    #[serde(rename = "audioUrl")]
+    audio_url: Option<String>,
+    referer: Option<String>,
     candidates: Option<Vec<Candidate>>,
     tab_id: Option<u64>,
 }
@@ -57,6 +63,10 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
     let body = serde_json::json!({
         "url": msg.url,
         "filename": msg.filename,
+        "platform": msg.platform,
+        "pageUrl": msg.page_url,
+        "audioUrl": msg.audio_url,
+        "referer": msg.referer,
     });
 
     let _response = ureq::post(&format!("http://127.0.0.1:{}/download", port))

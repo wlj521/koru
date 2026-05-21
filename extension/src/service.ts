@@ -8,6 +8,10 @@ interface Candidate {
   filename: string
   mimeType: string
   source: string
+  audioUrl?: string
+  pageUrl?: string
+  referer?: string
+  contentLength?: number
 }
 
 const tabCandidates = new Map<number, Candidate[]>()
@@ -25,7 +29,6 @@ function mediaMimeType(url: string) {
   const lower = url.toLowerCase()
   if (lower.includes('.m3u8')) return 'application/vnd.apple.mpegurl'
   if (lower.includes('.mpd')) return 'application/dash+xml'
-  if (lower.includes('.m4a')) return 'audio/mp4'
   return 'video/mp4'
 }
 
@@ -42,14 +45,24 @@ function mediaFilename(url: string, source: string) {
 
 function isMediaRequest(url: string) {
   const lower = url.toLowerCase()
-  return /\.(mp4|m4s|m4a|m3u8|mpd|webm)(\?|$)/i.test(lower)
+  if (isAudioRequest(url)) return false
+  return /\.(mp4|m4s|m3u8|mpd|webm)(\?|$)/i.test(lower)
     || lower.includes('mime=video')
-    || lower.includes('mime=audio')
     || lower.includes('videoplayback')
     || lower.includes('bilivideo.com')
     || lower.includes('douyinvod.com')
     || lower.includes('sns-video')
     || lower.includes('xhscdn.com')
+}
+
+function isAudioRequest(url: string) {
+  const lower = url.toLowerCase()
+  return /\.(m4a|mp3|aac|ogg)(\?|$)/i.test(lower)
+    || lower.includes('mime=audio')
+    || lower.includes('mime_type=audio')
+    || /\/audio[/?&._-]/i.test(url)
+    || /[?&]audio=/i.test(url)
+    || lower.includes('audioonly')
 }
 
 function mergeCandidates(first: Candidate[], second: Candidate[]) {
@@ -105,7 +118,7 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string }) {
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -113,6 +126,9 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       url: msg.url,
       filename: msg.filename,
       platform: msg.platform,
+      pageUrl: msg.pageUrl,
+      audioUrl: msg.audioUrl,
+      referer: msg.referer,
     }),
   }).then((response) => {
     if (!response.ok) {
@@ -124,6 +140,10 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       type: 'download',
       url: msg.url,
       filename: msg.filename,
+      platform: msg.platform,
+      pageUrl: msg.pageUrl,
+      audioUrl: msg.audioUrl,
+      referer: msg.referer,
     })
   })
 }
@@ -171,13 +191,26 @@ chrome.runtime.onInstalled.addListener(() => {
   nativeHostUnavailable = false
 })
 
-chrome.webRequest.onCompleted.addListener((details) => {
-  if (details.tabId < 0 || !isMediaRequest(details.url)) return
+chrome.webRequest.onHeadersReceived.addListener((details) => {
+  if (details.tabId < 0 || details.method !== 'GET') return
+  const contentType = details.responseHeaders
+    ?.find(header => header.name.toLowerCase() === 'content-type')
+    ?.value
+    ?.toLowerCase() || ''
+  const contentLength = Number(details.responseHeaders
+    ?.find(header => header.name.toLowerCase() === 'content-length')
+    ?.value || 0)
+
+  if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
+  if (!isMediaRequest(details.url) && !contentType.startsWith('video/')) return
+  if (contentLength > 0 && contentLength < 100_000) return
+
   const source = detectSource(details.url)
   rememberTabCandidate(details.tabId, {
     url: details.url,
     filename: mediaFilename(details.url, source),
-    mimeType: mediaMimeType(details.url),
+    mimeType: contentType || mediaMimeType(details.url),
     source,
+    contentLength,
   })
-}, { urls: ['<all_urls>'] })
+}, { urls: ['<all_urls>'] }, ['responseHeaders'])

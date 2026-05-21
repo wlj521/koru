@@ -12,9 +12,21 @@
   },
   "content_scripts": [
     {
+      "matches": ["*://*.bilibili.com/video/*", "*://*.bilibili.com/bangumi/*"],
+      "js": ["dist/platforms/bilibili-main.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.xiaohongshu.com/*"],
+      "js": ["dist/platforms/xiaohongshu-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
       "matches": ["<all_urls>"],
       "js": ["dist/content.js"],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "action": {

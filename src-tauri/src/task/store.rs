@@ -52,6 +52,28 @@ impl TaskStore {
                 );",
             )
             .map_err(|e| format!("migrate: {e}"))?;
+        self.ensure_column("tasks", "audio_url", "TEXT")?;
+        self.ensure_column("tasks", "referer", "TEXT")?;
+        Ok(())
+    }
+
+    fn ensure_column(&self, table: &str, column: &str, definition: &str) -> Result<(), String> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .map_err(|e| format!("prepare table info: {e}"))?;
+        let exists = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| format!("query table info: {e}"))?
+            .filter_map(Result::ok)
+            .any(|name| name == column);
+
+        if !exists {
+            self.conn
+                .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition};"))
+                .map_err(|e| format!("add column {column}: {e}"))?;
+        }
+
         Ok(())
     }
 
@@ -64,12 +86,14 @@ impl TaskStore {
         segments: u32,
         mime_type: Option<&str>,
         platform: Option<&str>,
+        audio_url: Option<&str>,
+        referer: Option<&str>,
     ) -> Result<i64, String> {
         self.conn
             .execute(
-                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform],
+                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform, audio_url, referer],
             )
             .map_err(|e| format!("insert task: {e}"))?;
         Ok(self.conn.last_insert_rowid())
@@ -78,7 +102,7 @@ impl TaskStore {
     pub fn list_tasks(&self) -> Result<Vec<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message FROM tasks ORDER BY created_at DESC")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer FROM tasks ORDER BY created_at DESC")
             .map_err(|e| format!("prepare: {e}"))?;
 
         let rows = stmt
@@ -98,6 +122,8 @@ impl TaskStore {
                     created_at: row.get(10)?,
                     completed_at: row.get(11)?,
                     error_message: row.get(12)?,
+                    audio_url: row.get(13)?,
+                    referer: row.get(14)?,
                 })
             })
             .map_err(|e| format!("query: {e}"))?;
@@ -112,7 +138,7 @@ impl TaskStore {
     pub fn get_task(&self, task_id: i64) -> Result<Option<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message FROM tasks WHERE id = ?1")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer FROM tasks WHERE id = ?1")
             .map_err(|e| format!("prepare get task: {e}"))?;
 
         let mut rows = stmt
@@ -132,6 +158,8 @@ impl TaskStore {
                     created_at: row.get(10)?,
                     completed_at: row.get(11)?,
                     error_message: row.get(12)?,
+                    audio_url: row.get(13)?,
+                    referer: row.get(14)?,
                 })
             })
             .map_err(|e| format!("query get task: {e}"))?;
@@ -238,6 +266,8 @@ pub struct TaskRow {
     pub created_at: String,
     pub completed_at: Option<String>,
     pub error_message: Option<String>,
+    pub audio_url: Option<String>,
+    pub referer: Option<String>,
 }
 
 impl std::str::FromStr for TaskStatus {
@@ -273,6 +303,8 @@ mod tests {
                 4,
                 Some("video/mp4"),
                 Some("generic"),
+                None,
+                None,
             )
             .unwrap();
         assert!(id > 0);

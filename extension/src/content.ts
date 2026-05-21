@@ -3,6 +3,31 @@ interface Candidate {
   filename: string
   mimeType: string
   source: string
+  audioUrl?: string
+  pageUrl?: string
+  referer?: string
+  height?: number
+  bitrate?: number
+  qualityLabel?: string
+  contentLength?: number
+}
+
+interface PlatformFormat {
+  url?: string
+  qualityLabel?: string
+  height?: number
+  width?: number
+  bandwidth?: number
+  bitrate?: number
+  format?: string
+}
+
+interface PlatformVideoDetail {
+  platform?: string
+  title?: string
+  url?: string
+  audioUrl?: string
+  formats?: PlatformFormat[]
 }
 
 const BUTTON_CLASS = 'video-tool-download-button'
@@ -11,6 +36,7 @@ const MIN_VIDEO_HEIGHT = 120
 
 let candidates: Candidate[] = []
 let capturedCandidates: Candidate[] = []
+let platformCandidates: Candidate[] = []
 let refreshTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
@@ -114,6 +140,16 @@ function detectBilibili(): Candidate[] {
   const meta = document.querySelector('meta[name="title"]')
   const title = sanitizeFilename(meta?.getAttribute('content')?.trim() || document.title.replace(/ - bilibili.*$/i, '') || 'bilibili_video')
   const video = document.querySelector<HTMLVideoElement>('video')
+  const isPlayablePage = /\/video\/|\/bangumi\/play\//.test(window.location.pathname)
+
+  if (isPlayablePage) {
+    items.push({
+      url: window.location.href,
+      filename: `${title}.mp4`,
+      mimeType: 'text/html',
+      source: 'bilibili',
+    })
+  }
 
   if (video?.src) {
     items.push({
@@ -168,6 +204,7 @@ function detectDouyin(): Candidate[] {
 function detectXiaohongshu(): Candidate[] {
   const items: Candidate[] = []
   const video = document.querySelector<HTMLVideoElement>('video')
+  const html = document.documentElement.innerHTML
 
   if (video?.src) {
     items.push({
@@ -188,7 +225,39 @@ function detectXiaohongshu(): Candidate[] {
     })
   }
 
+  extractUrlsFromText(html).forEach(url => {
+    if (!/xhscdn\.com|sns-video/i.test(url)) return
+    items.push({
+      url,
+      filename: `xiaohongshu_${Date.now()}.mp4`,
+      mimeType: 'video/mp4',
+      source: 'xiaohongshu',
+    })
+  })
+
   return uniqueCandidates(items)
+}
+
+function extractUrlsFromText(text: string) {
+  const urls = new Set<string>()
+  const normalized = text
+    .replace(/\\u002F/g, '/')
+    .replace(/\\u0026/g, '&')
+    .replace(/\\\//g, '/')
+  const re = /https?:\/\/[^"'<>\s\\]+/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(normalized))) {
+    urls.add(decodeEscapedUrl(match[0]))
+  }
+  return [...urls]
+}
+
+function decodeEscapedUrl(value: string) {
+  return value
+    .replace(/\\u002F/g, '/')
+    .replace(/\\u0026/g, '&')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/g, '&')
 }
 
 function detectCandidates(): Candidate[] {
@@ -204,6 +273,62 @@ function detectCandidates(): Candidate[] {
     default:
       return detectGeneric()
   }
+}
+
+function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] {
+  const platform = detail.platform || detectPlatform()
+  const title = sanitizeFilename(detail.title || document.title || `${platform}_${Date.now()}`)
+  const formats = Array.isArray(detail.formats) ? detail.formats : []
+
+  if (formats.length > 0) {
+    return formats
+      .filter(format => Boolean(format?.url))
+      .filter(format => !isLikelyAudioUrl(format.url || ''))
+      .map(format => ({
+        url: format.url!,
+        filename: `${title}.mp4`,
+        mimeType: 'video/mp4',
+        source: platform,
+        audioUrl: detail.audioUrl,
+        pageUrl: window.location.href,
+        referer: window.location.href,
+        height: format.height || 0,
+        bitrate: format.bandwidth || format.bitrate || 0,
+        qualityLabel: format.qualityLabel,
+      }))
+  }
+
+  if (detail.url && !isLikelyAudioUrl(detail.url)) {
+    return [{
+      url: detail.url,
+      filename: `${title}.mp4`,
+      mimeType: 'video/mp4',
+      source: platform,
+      audioUrl: detail.audioUrl,
+      pageUrl: window.location.href,
+      referer: window.location.href,
+    }]
+  }
+
+  return []
+}
+
+function mergeCandidateList(items: Candidate[]) {
+  const byKey = new Map<string, Candidate>()
+  for (const candidate of items) {
+    byKey.set(`${candidate.source}:${candidate.url}:${candidate.audioUrl || ''}`, candidate)
+  }
+  return [...byKey.values()]
+}
+
+function isLikelyAudioUrl(url: string) {
+  const lower = url.toLowerCase()
+  return /\.(m4a|mp3|aac|ogg)(\?|$)/.test(lower)
+    || lower.includes('mime=audio')
+    || lower.includes('mime_type=audio')
+    || /\/audio[/?&._-]/i.test(url)
+    || /[?&]audio=/i.test(url)
+    || lower.includes('audioonly')
 }
 
 function sanitizeFilename(value: string) {
@@ -240,16 +365,62 @@ async function loadCapturedCandidates() {
   }
 }
 
+window.addEventListener('__video_tool_platform_video', (event) => {
+  const detail = (event as CustomEvent<PlatformVideoDetail>).detail
+  handlePlatformDetail(detail)
+})
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window) return
+  if (event.data?.source !== 'video-tool-platform-video') return
+  handlePlatformDetail(event.data.detail)
+})
+
+function handlePlatformDetail(detail?: PlatformVideoDetail) {
+  if (!detail) return
+
+  platformCandidates = mergeCandidateList([
+    ...platformCandidates,
+    ...candidatesFromPlatformDetail(detail),
+  ])
+  scheduleRefresh()
+}
+
 function bestCandidate(video?: HTMLVideoElement) {
   const direct = video ? candidateFromVideo(video) : null
-  if (direct) return direct
-
-  const sorted = [...capturedCandidates, ...candidates]
+  const sorted = direct
+    ? [direct, ...platformCandidates, ...capturedCandidates, ...candidates]
+    : [...platformCandidates, ...capturedCandidates, ...candidates]
   const platform = detectPlatform()
-  if (platform !== 'generic' && platform !== '') {
-    sorted.sort((a, b) => Number(b.source === platform) - Number(a.source === platform))
-  }
+  sorted.sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
   return sorted[0] || null
+}
+
+function candidateScore(candidate: Candidate, platform: string) {
+  const lower = candidate.url.toLowerCase()
+  let score = 0
+
+  if (candidate.source === platform) score += 80
+  if (candidate.audioUrl) score += 360
+  if (/\.(mp4|webm)(\?|$)/.test(lower)) score += 70
+  if (/\.(m3u8|mpd)(\?|$)/.test(lower)) score += 45
+  if (/\.(m4s|m4a)(\?|$)/.test(lower)) score -= 120
+  if (isLikelyAudioUrl(candidate.url)) score -= 1000
+  if (candidate.height) score += Math.min(80, Math.floor(candidate.height / 20))
+  if (candidate.bitrate) score += Math.min(60, Math.floor(candidate.bitrate / 100000))
+  if (lower.startsWith('blob:')) score -= 500
+
+  if (platform === 'bilibili') {
+    if (/bilibili\.com\/(video|bangumi)\//.test(lower)) score += 140
+    if (lower.includes('bilivideo.com') && !candidate.audioUrl) score -= 80
+  }
+
+  if (platform === 'xiaohongshu') {
+    if (lower.includes('xhscdn.com') || lower.includes('sns-video')) score += 140
+    if (lower.includes('xiaohongshu.com/explore/')) score += 30
+  }
+
+  return score
 }
 
 function visibleVideos() {
@@ -278,7 +449,8 @@ async function refreshCandidates() {
   const detected = detectCandidates()
   const byKey = new Map<string, Candidate>()
 
-  for (const candidate of [...capturedCandidates, ...detected]) {
+  for (const candidate of [...platformCandidates, ...capturedCandidates, ...detected]) {
+    if (isLikelyAudioUrl(candidate.url)) continue
     byKey.set(`${candidate.source}:${candidate.url}`, candidate)
   }
   for (const video of visibleVideos()) {
@@ -339,6 +511,9 @@ async function downloadVideo(video: HTMLVideoElement) {
       url: candidate.url,
       filename: candidate.filename,
       platform: candidate.source,
+      audioUrl: candidate.audioUrl,
+      pageUrl: window.location.href,
+      referer: candidate.referer || window.location.href,
     })
 }
 

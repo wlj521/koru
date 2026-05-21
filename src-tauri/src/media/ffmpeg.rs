@@ -64,6 +64,29 @@ impl Ffmpeg {
         Ok(())
     }
 
+    pub async fn remux_to_mp4(
+        &self,
+        input: &Path,
+        output: &Path,
+    ) -> Result<(), String> {
+        let status = Command::new(&self.bin)
+            .args([
+                "-i", &input.to_string_lossy(),
+                "-c", "copy",
+                &output.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(|e| format!("ffmpeg remux: {e}"))?;
+
+        if !status.success() {
+            return Err(format!("ffmpeg remux failed with exit code {:?}", status.code()));
+        }
+        Ok(())
+    }
+
     pub async fn convert_m3u8_to_mp4(
         &self,
         m3u8: &str,

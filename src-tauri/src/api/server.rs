@@ -8,7 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
-use crate::{create_download_task, AppState};
+use crate::{create_download_task, AppState, DownloadExtras};
 
 #[derive(Debug, Deserialize)]
 struct DownloadRequest {
@@ -16,6 +16,11 @@ struct DownloadRequest {
     filename: Option<String>,
     save_path: Option<String>,
     platform: Option<String>,
+    #[serde(rename = "pageUrl")]
+    page_url: Option<String>,
+    #[serde(rename = "audioUrl")]
+    audio_url: Option<String>,
+    referer: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -54,12 +59,28 @@ async fn create_download(
     State(state): State<AppState>,
     Json(payload): Json<DownloadRequest>,
 ) -> impl IntoResponse {
+    let has_bilibili_pair = matches!(payload.platform.as_deref(), Some("bilibili"))
+        && payload.audio_url.as_ref().is_some_and(|value| !value.trim().is_empty());
+    let referer = payload.referer.or_else(|| payload.page_url.clone());
+    let url = if matches!(payload.platform.as_deref(), Some("bilibili")) && !has_bilibili_pair {
+        payload
+            .page_url
+            .filter(|value| value.contains("bilibili.com/video/") || value.contains("bilibili.com/bangumi/play/"))
+            .unwrap_or(payload.url)
+    } else {
+        payload.url
+    };
+
     match create_download_task(
         state,
-        payload.url,
+        url,
         payload.filename,
         payload.save_path,
         payload.platform,
+        DownloadExtras {
+            audio_url: payload.audio_url,
+            referer,
+        },
         true,
     )
     .await

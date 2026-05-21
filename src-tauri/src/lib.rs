@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use reqwest::header::RANGE;
+use reqwest::header::{ACCEPT, RANGE, REFERER, USER_AGENT};
 use serde::Serialize;
 use tauri::Manager;
 use tokio::io::AsyncWriteExt;
@@ -33,6 +33,7 @@ pub(crate) struct AppState {
 const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
 const NATIVE_HOST_NAME: &str = "com.videotool.native";
 const NATIVE_HOST_EXE: &str = "video-tool-nmh.exe";
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +72,12 @@ enum DownloadResult {
     Paused,
 }
 
+#[derive(Default)]
+pub(crate) struct DownloadExtras {
+    audio_url: Option<String>,
+    referer: Option<String>,
+}
+
 #[tauri::command]
 async fn fetch_file_info(url: String) -> Result<FileInfo, String> {
     let client = reqwest::Client::new();
@@ -102,6 +109,7 @@ async fn create_task(
         Some(filename),
         Some(save_path),
         platform,
+        DownloadExtras::default(),
         start_immediately.unwrap_or(true),
     )
     .await
@@ -113,10 +121,14 @@ pub(crate) async fn create_download_task(
     filename: Option<String>,
     save_path: Option<String>,
     platform: Option<String>,
+    extras: DownloadExtras,
     start_immediately: bool,
 ) -> Result<i64, String> {
+    let platform = platform.or_else(|| infer_platform_from_url(&url));
     let client = reqwest::Client::new();
-    let info = get_file_info(&client, &url).await.unwrap_or(FileInfo {
+    let info = get_file_info_with_headers(&client, &url, platform.as_deref(), extras.referer.as_deref())
+        .await
+        .unwrap_or(FileInfo {
         size: 0,
         accept_ranges: false,
         mime_type: None,
@@ -124,7 +136,7 @@ pub(crate) async fn create_download_task(
     let filename = filename
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| infer_filename_from_url(&url));
-    let filename = sanitize_filename(&filename);
+    let filename = normalize_download_filename(&sanitize_filename(&filename), &url, platform.as_deref());
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
 
@@ -136,6 +148,8 @@ pub(crate) async fn create_download_task(
         choose_segment_count(info.size),
         info.mime_type.as_deref(),
         platform.as_deref(),
+        extras.audio_url.as_deref(),
+        extras.referer.as_deref(),
     )?;
 
     if start_immediately {
@@ -318,7 +332,13 @@ async fn run_download_task(
     state.store.lock().unwrap().mark_downloading(task.id)?;
 
     let destination = task_file_path(&task);
-    let result = download_direct_file(&state, &task, &destination, cancel).await?;
+    let result = if is_bilibili_stream_pair_task(&task) {
+        download_bilibili_stream_pair(&state, &task, &destination, cancel).await?
+    } else if is_bilibili_page_task(&task) {
+        download_bilibili_dash(&state, &task, &destination, cancel).await?
+    } else {
+        download_direct_file(&state, &task, &destination, cancel).await?
+    };
     match result {
         DownloadResult::Completed(downloaded_size) => state
             .store
@@ -344,11 +364,18 @@ async fn download_direct_file(
     }
 
     let client = reqwest::Client::new();
-    let info = get_file_info(&client, &task.url).await.unwrap_or(FileInfo {
-        size: task.total_size,
-        accept_ranges: false,
-        mime_type: task.mime_type.clone(),
-    });
+    let info = get_file_info_with_headers(
+        &client,
+        &task.url,
+        task.platform.as_deref(),
+        task.referer.as_deref(),
+    )
+    .await
+    .unwrap_or(FileInfo {
+            size: task.total_size,
+            accept_ranges: false,
+            mime_type: task.mime_type.clone(),
+        });
     let known_total = if info.size > 0 {
         info.size
     } else {
@@ -378,7 +405,12 @@ async fn download_direct_file(
         return Ok(DownloadResult::Completed(known_total));
     }
 
-    let mut request = client.get(&task.url);
+    let mut request = apply_media_headers(
+        client.get(&task.url),
+        &task.url,
+        task.platform.as_deref(),
+        task.referer.as_deref(),
+    );
     if resume_from > 0 {
         request = request.header(RANGE, format!("bytes={resume_from}-"));
     }
@@ -470,6 +502,272 @@ async fn download_direct_file(
     }
 
     finalize_part_file(&part_path, destination).await?;
+    Ok(DownloadResult::Completed(downloaded))
+}
+
+async fn download_bilibili_stream_pair(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let audio_url = task
+        .audio_url
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "B站音频流缺失".to_string())?;
+    let referer = task.referer.as_deref();
+    let video_temp = sidecar_path(destination, "video.m4s");
+    let audio_temp = sidecar_path(destination, "audio.m4s");
+
+    let video_download = download_media_to_file(
+        state,
+        task,
+        &task.url,
+        &video_temp,
+        Some("bilibili"),
+        referer,
+        0,
+        Arc::clone(&cancel),
+    )
+    .await?;
+    let DownloadResult::Completed(video_size) = video_download else {
+        return Ok(DownloadResult::Paused);
+    };
+
+    let audio_download = download_media_to_file(
+        state,
+        task,
+        audio_url,
+        &audio_temp,
+        Some("bilibili"),
+        referer,
+        video_size,
+        cancel,
+    )
+    .await?;
+    if matches!(audio_download, DownloadResult::Paused) {
+        return Ok(DownloadResult::Paused);
+    }
+
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    state
+        .ffmpeg
+        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .await?;
+
+    let _ = tokio::fs::remove_file(&audio_temp).await;
+    let _ = tokio::fs::remove_file(&video_temp).await;
+
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, final_size)?;
+
+    Ok(DownloadResult::Completed(final_size))
+}
+
+async fn download_bilibili_dash(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+
+    let client = reqwest::Client::new();
+    let response = apply_media_headers(
+        client.get(&task.url),
+        &task.url,
+        Some("bilibili"),
+        Some(&task.url),
+    )
+    .send()
+    .await
+    .map_err(|e| format!("fetch bilibili page: {e}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!("fetch bilibili page got HTTP {}", response.status()));
+    }
+
+    let html = response
+        .text()
+        .await
+        .map_err(|e| format!("read bilibili page: {e}"))?;
+    let playinfo = extract_bilibili_playinfo(&html)
+        .ok_or_else(|| "B站页面里没有找到 DASH 播放信息".to_string())?;
+    let (videos, audios) = extractor::bilibili::parse_dash_streams(&playinfo);
+    let video = extractor::bilibili::select_best_video(&videos)
+        .cloned()
+        .ok_or_else(|| "B站播放信息里没有可下载的视频流".to_string())?;
+    let audio = extractor::bilibili::select_best_audio(&audios).cloned();
+
+    let video_temp = sidecar_path(destination, "video.m4s");
+    let audio_temp = sidecar_path(destination, "audio.m4s");
+
+    let video_download = download_media_to_file(
+        state,
+        task,
+        &video.url,
+        &video_temp,
+        Some("bilibili"),
+        Some(&task.url),
+        0,
+        Arc::clone(&cancel),
+    )
+    .await?;
+    let DownloadResult::Completed(video_size) = video_download else {
+        return Ok(DownloadResult::Paused);
+    };
+
+    let has_audio = audio.is_some();
+    if let Some(audio) = audio {
+        let audio_download = download_media_to_file(
+            state,
+            task,
+            &audio.url,
+            &audio_temp,
+            Some("bilibili"),
+            Some(&task.url),
+            video_size,
+            cancel,
+        )
+        .await?;
+        if matches!(audio_download, DownloadResult::Paused) {
+            return Ok(DownloadResult::Paused);
+        }
+    }
+
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    if has_audio {
+        state
+            .ffmpeg
+            .merge_audio_video(&audio_temp, &video_temp, destination)
+            .await?;
+        let _ = tokio::fs::remove_file(&audio_temp).await;
+    } else {
+        state.ffmpeg.remux_to_mp4(&video_temp, destination).await?;
+    }
+    let _ = tokio::fs::remove_file(&video_temp).await;
+
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, final_size)?;
+
+    Ok(DownloadResult::Completed(final_size))
+}
+
+async fn download_media_to_file(
+    state: &AppState,
+    task: &TaskRow,
+    url: &str,
+    destination: &Path,
+    platform: Option<&str>,
+    referer: Option<&str>,
+    progress_offset: u64,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create media directory: {e}"))?;
+    }
+
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace media temp file: {e}"))?;
+    }
+
+    let client = reqwest::Client::new();
+    let mut request = apply_media_headers(client.get(url), url, platform, referer);
+    if is_bilibili_media_url(url) {
+        request = request.header(RANGE, "bytes=0-");
+    }
+
+    let response = request
+        .send()
+        .await
+        .map_err(|e| format!("media request failed: {e}"))?;
+    let status = response.status();
+    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("media request got HTTP {status}"));
+    }
+
+    let response_len = response.content_length().unwrap_or(0);
+    if response_len > 0 {
+        state
+            .store
+            .lock()
+            .unwrap()
+            .update_total_size(task.id, progress_offset + response_len)?;
+    }
+
+    let mut file = tokio::fs::File::create(destination)
+        .await
+        .map_err(|e| format!("create media temp file: {e}"))?;
+    let mut downloaded = 0u64;
+    let mut last_update = Instant::now();
+    let mut stream = response.bytes_stream();
+
+    while let Some(chunk) = stream.next().await {
+        if cancel.load(Ordering::SeqCst) {
+            file.flush()
+                .await
+                .map_err(|e| format!("flush paused media file: {e}"))?;
+            return Ok(DownloadResult::Paused);
+        }
+
+        let chunk = chunk.map_err(|e| format!("read media body: {e}"))?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| format!("write media temp file: {e}"))?;
+        downloaded += chunk.len() as u64;
+
+        if last_update.elapsed() >= Duration::from_millis(350) {
+            state
+                .store
+                .lock()
+                .unwrap()
+                .update_progress(task.id, progress_offset + downloaded)?;
+            last_update = Instant::now();
+        }
+    }
+
+    file.flush()
+        .await
+        .map_err(|e| format!("flush media temp file: {e}"))?;
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, progress_offset + downloaded)?;
+
     Ok(DownloadResult::Completed(downloaded))
 }
 
@@ -583,6 +881,188 @@ fn default_download_dir_path() -> PathBuf {
     dirs_next::download_dir()
         .or_else(dirs_next::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
+}
+
+async fn get_file_info_with_headers(
+    client: &reqwest::Client,
+    url: &str,
+    platform: Option<&str>,
+    referer: Option<&str>,
+) -> Result<FileInfo, String> {
+    let resp = apply_media_headers(client.head(url), url, platform, referer)
+        .send()
+        .await
+        .map_err(|e| format!("HEAD request failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("HEAD request got HTTP {}", resp.status()));
+    }
+
+    let size = resp
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+
+    let accept_ranges = resp
+        .headers()
+        .get(reqwest::header::ACCEPT_RANGES)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("bytes"))
+        .unwrap_or(false);
+
+    let mime_type = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.to_string());
+
+    Ok(FileInfo {
+        size,
+        accept_ranges,
+        mime_type,
+    })
+}
+
+fn apply_media_headers(
+    request: reqwest::RequestBuilder,
+    url: &str,
+    platform: Option<&str>,
+    referer: Option<&str>,
+) -> reqwest::RequestBuilder {
+    let request = request
+        .header(USER_AGENT, BROWSER_USER_AGENT)
+        .header(ACCEPT, "*/*");
+
+    let referer = referer
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| default_media_referer(url, platform).map(str::to_string));
+
+    let request = if let Some(referer) = referer {
+        request.header(REFERER, referer)
+    } else {
+        request
+    };
+
+    if let Some(origin) = default_media_origin(url, platform) {
+        request.header("Origin", origin)
+    } else {
+        request
+    }
+}
+
+fn default_media_referer(url: &str, platform: Option<&str>) -> Option<&'static str> {
+    let lower = url.to_ascii_lowercase();
+    match platform.unwrap_or_default() {
+        "bilibili" => Some("https://www.bilibili.com/"),
+        "xiaohongshu" => Some("https://www.xiaohongshu.com/"),
+        "douyin" => Some("https://www.douyin.com/"),
+        "youtube" => Some("https://www.youtube.com/"),
+        _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com/"),
+        _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
+            Some("https://www.xiaohongshu.com/")
+        }
+        _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com/"),
+        _ => None,
+    }
+}
+
+fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static str> {
+    let lower = url.to_ascii_lowercase();
+    match platform.unwrap_or_default() {
+        "bilibili" => Some("https://www.bilibili.com"),
+        "xiaohongshu" => Some("https://www.xiaohongshu.com"),
+        "douyin" => Some("https://www.douyin.com"),
+        "youtube" => Some("https://www.youtube.com"),
+        _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com"),
+        _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
+            Some("https://www.xiaohongshu.com")
+        }
+        _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com"),
+        _ => None,
+    }
+}
+
+fn normalize_download_filename(filename: &str, url: &str, platform: Option<&str>) -> String {
+    let lower_name = filename.to_ascii_lowercase();
+    let lower_url = url.to_ascii_lowercase();
+    let needs_mp4 = matches!(platform, Some("bilibili") | Some("xiaohongshu") | Some("douyin"))
+        && (lower_name.ends_with(".m4s")
+            || lower_name.ends_with(".m4a")
+            || lower_name.ends_with(".bin")
+            || !lower_name.contains('.')
+            || lower_url.contains("bilibili.com/video/")
+            || lower_url.contains("bilibili.com/bangumi/play/"));
+
+    if needs_mp4 {
+        force_extension(filename, "mp4")
+    } else {
+        filename.to_string()
+    }
+}
+
+fn infer_platform_from_url(url: &str) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    if lower.contains("bilibili.com") || lower.contains("bilivideo.com") {
+        Some("bilibili".to_string())
+    } else if lower.contains("xiaohongshu.com")
+        || lower.contains("xhscdn.com")
+        || lower.contains("sns-video")
+    {
+        Some("xiaohongshu".to_string())
+    } else if lower.contains("douyin.com") || lower.contains("douyinvod.com") {
+        Some("douyin".to_string())
+    } else if lower.contains("youtube.com") || lower.contains("googlevideo.com") {
+        Some("youtube".to_string())
+    } else {
+        None
+    }
+}
+
+fn force_extension(filename: &str, extension: &str) -> String {
+    let stem = Path::new(filename)
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("video");
+    format!("{stem}.{extension}")
+}
+
+fn is_bilibili_page_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("bilibili")) && is_bilibili_page_url(&task.url)
+}
+
+fn is_bilibili_stream_pair_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("bilibili"))
+        && is_bilibili_media_url(&task.url)
+        && task
+            .audio_url
+            .as_deref()
+            .is_some_and(is_bilibili_media_url)
+}
+
+fn is_bilibili_page_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("bilibili.com/video/") || lower.contains("bilibili.com/bangumi/play/")
+}
+
+fn is_bilibili_media_url(url: &str) -> bool {
+    url.to_ascii_lowercase().contains("bilivideo.com")
+}
+
+fn extract_bilibili_playinfo(html: &str) -> Option<String> {
+    let re = regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
+    let captures = re.captures(html)?;
+    Some(captures.get(1)?.as_str().trim().trim_end_matches(';').to_string())
+}
+
+fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut value = path.as_os_str().to_os_string();
+    value.push(".");
+    value.push(suffix);
+    PathBuf::from(value)
 }
 
 fn build_browser_integration_info(_app: &tauri::AppHandle) -> BrowserIntegrationInfo {
