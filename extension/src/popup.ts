@@ -56,7 +56,7 @@ function compactCandidates(items: Candidate[]) {
         audioRequestHeaders: undefined,
       })
     })
-    return [...items.filter(candidate => candidate.source !== 'youtube'), ...latestByPage.values()]
+    return [...latestByPage.values()]
   }
 
   const seen = new Set<string>()

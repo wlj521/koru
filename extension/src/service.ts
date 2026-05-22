@@ -304,10 +304,7 @@ function preferYoutubePageCandidates(items: Candidate[]) {
       audioRequestHeaders: undefined,
     })
   }
-  return [
-    ...items.filter(candidate => candidate.source !== 'youtube'),
-    ...latestPageByUrl.values(),
-  ]
+  return [...latestPageByUrl.values()]
 }
 
 function chooseServiceCandidateUrl(existing: Candidate, incoming: Candidate) {
@@ -544,10 +541,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true
   }
 
+  if (msg.type === 'PAGE_CHANGED') {
+    if (sender.tab?.id !== undefined) {
+      tabCandidates.delete(sender.tab.id)
+      tabAudioCandidates.delete(sender.tab.id)
+      chrome.storage.local.set({ candidates: [] })
+    }
+    return true
+  }
+
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
     if (isHostDisabled(sender.tab?.url)) return true
+    const rawCandidates = Array.isArray(msg.candidates) ? msg.candidates as Candidate[] : []
+    if (rawCandidates.length === 0) {
+      if (sender.tab?.id !== undefined) {
+        tabCandidates.delete(sender.tab.id)
+        tabAudioCandidates.delete(sender.tab.id)
+      }
+      chrome.storage.local.set({ candidates: [] })
+      return true
+    }
     const audio = tabAudioCandidates.get(sender.tab?.id ?? -1) || []
-    const incoming = (msg.candidates || []).map((candidate: Candidate) => {
+    const incoming = rawCandidates.map((candidate: Candidate) => {
       if (candidate.source !== 'youtube' || candidate.audioUrl || youtubePageUrl(candidate.url)) return candidate
       const bestAudio = bestYoutubeAudioForVideo(candidate, audio)
       return bestAudio
@@ -636,6 +651,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     setActionState(tabId, changeInfo.url || tab.url)
     tabCandidates.delete(tabId)
     tabAudioCandidates.delete(tabId)
+    if (tab.active) chrome.storage.local.set({ candidates: [] })
   }
 })
 
@@ -674,20 +690,7 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
   const filenameTitle = titleFromUrl(details.url)
   const mediaUrl = normalizeMediaUrl(details.url)
   const requestHeaders = requestHeadersById.get(details.requestId) || requestHeadersForUrl(details.url)
-  if (source === 'youtube' && (contentType.startsWith('audio/') || isAudioRequest(details.url))) {
-    rememberTabAudioCandidate(details.tabId, {
-      url: mediaUrl,
-      filename: filenameTitle ? `${filenameTitle}.m4a` : mediaFilename(details.url, source),
-      mimeType: contentType || 'audio/mp4',
-      source,
-      contentLength,
-      pageUrl,
-      referer: pageUrl || 'https://www.youtube.com/',
-      requestHeaders,
-      captureSource: 'network',
-    })
-    return
-  }
+  if (source === 'youtube') return
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
   if (!isMediaRequest(details.url) && !contentType.startsWith('video/')) return
   if (contentLength > 0 && contentLength < 100_000) return

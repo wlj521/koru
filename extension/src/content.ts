@@ -40,6 +40,7 @@ const BUTTON_CLASS = 'video-tool-download-button'
 const MENU_CLASS = 'video-tool-candidate-menu'
 const MIN_VIDEO_WIDTH = 180
 const MIN_VIDEO_HEIGHT = 120
+const MENU_OPTION_LIMIT = 6
 
 let candidates: Candidate[] = []
 let capturedCandidates: Candidate[] = []
@@ -53,6 +54,7 @@ let activeMenu: HTMLIFrameElement | null = null
 let activeMenuInteractionUntil = 0
 let contextAlive = true
 let extensionEnabled = true
+let lastPageKey = ''
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
 
 function detectPlatform(): string {
@@ -101,9 +103,32 @@ function youtubePageCandidate(): Candidate | null {
     source: 'youtube',
     pageUrl,
     referer: pageUrl,
-    qualityLabel: 'Best',
+    qualityLabel: '\u6700\u4f73',
     captureSource: 'page',
   }
+}
+
+function currentPageKey() {
+  if (detectPlatform() === 'youtube') {
+    return currentYouTubePageUrl() || window.location.href
+  }
+  return window.location.href.split('#')[0]
+}
+
+function ensurePageStateCurrent() {
+  const pageKey = currentPageKey()
+  if (!lastPageKey) {
+    lastPageKey = pageKey
+    return
+  }
+  if (pageKey === lastPageKey) return
+
+  lastPageKey = pageKey
+  candidates = []
+  capturedCandidates = []
+  platformCandidates = []
+  removeAllButtons()
+  void safeSendMessage({ type: 'PAGE_CHANGED', pageUrl: pageKey })
 }
 
 function uniqueCandidates(items: Candidate[]) {
@@ -667,6 +692,56 @@ function candidateTitleLabel(candidate: Candidate) {
   return shortenText(candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video')
 }
 
+function isYoutubePageCandidate(candidate: Candidate) {
+  return candidate.source === 'youtube' && Boolean(youtubePageUrlFrom(candidate.url))
+}
+
+function trimMenuText(value: string, max = 42) {
+  return value.length > max ? `${value.slice(0, max - 3)}...` : value
+}
+
+function menuCandidatePrimaryLabel(candidate: Candidate, index: number) {
+  if (isYoutubePageCandidate(candidate)) return '\u63a8\u8350'
+  return candidate.qualityLabel
+    || (candidate.height ? `${candidate.height}P` : '')
+    || (index === 0 ? '\u63a8\u8350' : `\u9009\u9879 ${index + 1}`)
+}
+
+function menuCandidateSecondaryLabel(candidate: Candidate) {
+  if (isYoutubePageCandidate(candidate)) {
+    return '\u81ea\u52a8\u9009\u62e9\u6700\u9ad8\u753b\u8d28\u5e76\u5408\u5e76\u97f3\u9891'
+  }
+  const parts = [
+    formatBytes(candidate.contentLength),
+    formatBitrate(candidate.bitrate),
+    candidateExtension(candidate),
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' / ') : '\u76f4\u63a5\u89c6\u9891'
+}
+
+function menuCandidateTitleLabel(candidate: Candidate) {
+  const title = candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video'
+  return trimMenuText(title)
+}
+
+function menuCandidateOptions(items: Candidate[]) {
+  if (detectPlatform() === 'youtube') return items.slice(0, 1)
+
+  const seen = new Set<string>()
+  const result: Candidate[] = []
+  for (const candidate of items) {
+    if (candidate.contentLength && candidate.contentLength < 100_000) continue
+    const quality = candidate.qualityLabel || candidate.height || ''
+    const sizeBucket = candidate.contentLength ? Math.round(candidate.contentLength / 1024 / 1024) : ''
+    const key = `${candidate.source}:${quality}:${candidateExtension(candidate)}:${sizeBucket}:${Boolean(candidate.audioUrl)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(candidate)
+    if (result.length >= MENU_OPTION_LIMIT) break
+  }
+  return result.length > 0 ? result : items.slice(0, MENU_OPTION_LIMIT)
+}
+
 function closeCandidateMenu() {
   activeMenu?.remove()
   activeMenu = null
@@ -714,7 +789,7 @@ function markActiveMenuInteraction(event: Event) {
 function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   closeCandidateMenu()
 
-  const visibleOptions = options.slice(0, 30)
+  const visibleOptions = menuCandidateOptions(options)
   const menu = document.createElement('iframe')
   menu.className = MENU_CLASS
   menu.title = 'Video Tool download choices'
@@ -772,7 +847,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
       `
 
       const quality = doc.createElement('span')
-      quality.textContent = candidatePrimaryLabel(candidate, index)
+      quality.textContent = menuCandidatePrimaryLabel(candidate, index)
       quality.style.cssText = `
         align-self: center;
         min-width: 0;
@@ -787,11 +862,11 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
       detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
 
       const title = doc.createElement('span')
-      title.textContent = candidateTitleLabel(candidate)
+      title.textContent = menuCandidateTitleLabel(candidate)
       title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
 
       const meta = doc.createElement('span')
-      meta.textContent = candidateSecondaryLabel(candidate)
+      meta.textContent = menuCandidateSecondaryLabel(candidate)
       meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
 
       detail.append(title, meta)
@@ -841,13 +916,14 @@ function visibleVideos() {
 }
 
 function sendCandidates() {
-  if (extensionEnabled && candidates.length > 0) {
+  if (extensionEnabled) {
     void safeSendMessage({ type: 'DOWNLOAD_CANDIDATES', candidates })
   }
 }
 
 async function refreshCandidates() {
   if (!extensionEnabled || !contextAlive) return
+  ensurePageStateCurrent()
   syncVideoButtons()
   await loadCapturedCandidates()
   if (!extensionEnabled || !contextAlive) return
@@ -882,8 +958,8 @@ function createButton(video: HTMLVideoElement) {
   const button = document.createElement('button')
   button.className = BUTTON_CLASS
   button.type = 'button'
-  button.textContent = '下载此视频'
-  button.title = '发送到 Video Tool 下载'
+  button.textContent = '\u4e0b\u8f7d\u89c6\u9891'
+  button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
   button.style.cssText = `
     position: fixed;
     z-index: 2147483647;
@@ -953,17 +1029,29 @@ function syncVideoButtons() {
     removeAllButtons()
     return
   }
+  ensurePageStateCurrent()
+  if (detectPlatform() === 'youtube' && !currentYouTubePageUrl()) {
+    removeAllButtons()
+    return
+  }
+  const pageKey = currentPageKey()
   const targetVideo = primaryVisibleVideo()
   const activeVideos = new Set(targetVideo ? [targetVideo] : [])
 
   activeVideos.forEach(video => {
-    const button = videoButtons.get(video) || createButton(video)
+    let button = videoButtons.get(video)
+    if (!button || !button.isConnected || button.dataset.videoToolPageKey !== pageKey) {
+      button?.remove()
+      videoButtons.delete(video)
+      button = createButton(video)
+    }
+    button.dataset.videoToolPageKey = pageKey
     positionButton(video, button)
   })
 
   document.querySelectorAll<HTMLButtonElement>(`.${BUTTON_CLASS}`).forEach(button => {
     const stillOwned = [...activeVideos].some(video => videoButtons.get(video) === button)
-    if (!stillOwned) button.remove()
+    if (!stillOwned || button.dataset.videoToolPageKey !== pageKey) button.remove()
   })
 }
 
@@ -1006,6 +1094,12 @@ function handleViewportChange(event?: Event) {
   }
   closeCandidateMenu()
   scheduleButtonSync()
+}
+
+function handlePageNavigation() {
+  ensurePageStateCurrent()
+  scheduleButtonSync()
+  scheduleRefresh(250)
 }
 
 function removeAllButtons() {
@@ -1075,6 +1169,10 @@ function startFastButtonScan() {
 async function init() {
   window.addEventListener('scroll', handleViewportChange, true)
   window.addEventListener('resize', handleViewportChange)
+  window.addEventListener('popstate', handlePageNavigation)
+  window.addEventListener('hashchange', handlePageNavigation)
+  window.addEventListener('yt-navigate-start', handlePageNavigation)
+  window.addEventListener('yt-navigate-finish', handlePageNavigation)
   startObservers()
   scheduleRefresh(0)
 
