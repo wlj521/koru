@@ -4,16 +4,21 @@ interface Candidate {
   mimeType: string
   source: string
   audioUrl?: string
+  requestHeaders?: Record<string, string>
+  audioRequestHeaders?: Record<string, string>
   pageUrl?: string
   referer?: string
   height?: number
   bitrate?: number
   qualityLabel?: string
   contentLength?: number
+  captureSource?: string
 }
 
 interface PlatformFormat {
   url?: string
+  audioUrl?: string
+  mimeType?: string
   qualityLabel?: string
   height?: number
   width?: number
@@ -44,7 +49,8 @@ let periodicTimer: number | null = null
 let scrollFrame: number | null = null
 let fastScanTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
-let activeMenu: HTMLDivElement | null = null
+let activeMenu: HTMLIFrameElement | null = null
+let activeMenuInteractionUntil = 0
 let contextAlive = true
 let extensionEnabled = true
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
@@ -56,6 +62,48 @@ function detectPlatform(): string {
   if (host.includes('douyin.com')) return 'douyin'
   if (host.includes('xiaohongshu.com')) return 'xiaohongshu'
   return 'generic'
+}
+
+function youtubePageUrlFrom(value?: string) {
+  if (!value) return ''
+  try {
+    const parsed = new URL(value)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0]
+      return id ? `https://youtu.be/${id}` : ''
+    }
+    if (!host.endsWith('youtube.com')) return ''
+    if (parsed.pathname === '/watch') {
+      const id = parsed.searchParams.get('v')
+      return id ? `https://www.youtube.com/watch?v=${id}` : ''
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    if (match) return `https://www.youtube.com/${match[1]}/${match[2]}`
+  } catch {
+    // fall through
+  }
+  return ''
+}
+
+function currentYouTubePageUrl() {
+  const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
+  return youtubePageUrlFrom(canonical) || youtubePageUrlFrom(window.location.href)
+}
+
+function youtubePageCandidate(): Candidate | null {
+  const pageUrl = currentYouTubePageUrl()
+  if (!pageUrl) return null
+  return {
+    url: pageUrl,
+    filename: filenameFromPage('youtube'),
+    mimeType: 'text/html',
+    source: 'youtube',
+    pageUrl,
+    referer: pageUrl,
+    qualityLabel: 'Best',
+    captureSource: 'page',
+  }
 }
 
 function uniqueCandidates(items: Candidate[]) {
@@ -107,40 +155,8 @@ function detectGeneric(): Candidate[] {
 }
 
 function detectYouTube(): Candidate[] {
-  const items: Candidate[] = []
-
-  const initialMatch = /var\s+ytInitialPlayerResponse\s*=\s*({.+?});/.exec(document.documentElement.innerHTML)
-  if (initialMatch) {
-    try {
-      const player = JSON.parse(initialMatch[1])
-      const details = player?.videoDetails
-      if (details?.videoId) {
-        const title = sanitizeFilename(details.title || details.videoId)
-        items.push({
-          url: `https://www.youtube.com/watch?v=${details.videoId}`,
-          filename: `${title}.mp4`,
-          mimeType: 'video/mp4',
-          source: 'youtube',
-        })
-      }
-    } catch {
-      // ignore page parser misses
-    }
-  }
-
-  const urlMatch = /\/watch\?v=([\w-]{11})/.exec(window.location.href)
-  if (urlMatch) {
-    const titleEl = document.querySelector('h1 yt-formatted-string')
-    const title = sanitizeFilename(titleEl?.textContent?.trim() || urlMatch[1])
-    items.push({
-      url: window.location.href,
-      filename: `${title}.mp4`,
-      mimeType: 'video/mp4',
-      source: 'youtube',
-    })
-  }
-
-  return uniqueCandidates(items)
+  const candidate = youtubePageCandidate()
+  return candidate ? [candidate] : []
 }
 
 function detectBilibili(): Candidate[] {
@@ -265,6 +281,11 @@ function detectCandidates(): Candidate[] {
 
 function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] {
   const platform = detail.platform || detectPlatform()
+  if (platform === 'youtube') {
+    const candidate = youtubePageCandidate()
+    return candidate ? [candidate] : []
+  }
+
   const title = sanitizeFilename(detail.title || document.title || `${platform}_${Date.now()}`)
   const formats = Array.isArray(detail.formats) ? detail.formats : []
 
@@ -275,15 +296,16 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
       .map(format => ({
         url: format.url!,
         filename: `${title}.mp4`,
-        mimeType: 'video/mp4',
+        mimeType: format.mimeType || 'video/mp4',
         source: platform,
-        audioUrl: detail.audioUrl,
+        audioUrl: format.audioUrl || detail.audioUrl,
         pageUrl: window.location.href,
         referer: window.location.href,
         height: format.height || 0,
         bitrate: format.bandwidth || format.bitrate || 0,
         contentLength: format.contentLength || 0,
         qualityLabel: format.qualityLabel,
+        captureSource: 'player',
       }))
   }
 
@@ -296,6 +318,7 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
       audioUrl: detail.audioUrl,
       pageUrl: window.location.href,
       referer: window.location.href,
+      captureSource: 'player',
     }]
   }
 
@@ -311,26 +334,107 @@ function mergeCandidateList(items: Candidate[]) {
 }
 
 function addCandidateToMap(byKey: Map<string, Candidate>, candidate: Candidate) {
-  const key = `${candidate.source}:${candidate.url}`
+  const key = contentCandidateKey(candidate)
   const existing = byKey.get(key)
   byKey.set(key, existing ? mergeCandidateMetadata(existing, candidate) : candidate)
 }
 
 function mergeCandidateMetadata(existing: Candidate, incoming: Candidate): Candidate {
   return {
-    ...incoming,
     ...existing,
+    url: chooseContentCandidateUrl(existing, incoming),
     filename: chooseFilename(existing, incoming),
     mimeType: existing.mimeType || incoming.mimeType,
     source: existing.source || incoming.source,
     audioUrl: existing.audioUrl || incoming.audioUrl,
+    requestHeaders: chooseContentRequestHeaders(existing, incoming),
+    audioRequestHeaders: existing.audioRequestHeaders || incoming.audioRequestHeaders,
     pageUrl: existing.pageUrl || incoming.pageUrl,
     referer: existing.referer || incoming.referer,
     height: existing.height || incoming.height,
     bitrate: existing.bitrate || incoming.bitrate,
     qualityLabel: existing.qualityLabel || incoming.qualityLabel,
     contentLength: existing.contentLength || incoming.contentLength,
+    captureSource: chooseContentCaptureSource(existing.captureSource, incoming.captureSource),
   }
+}
+
+function chooseContentRequestHeaders(existing: Candidate, incoming: Candidate) {
+  if (incoming.captureSource === 'network' && incoming.requestHeaders) return incoming.requestHeaders
+  return existing.requestHeaders || incoming.requestHeaders
+}
+
+function chooseContentCandidateUrl(existing: Candidate, incoming: Candidate) {
+  if (incoming.captureSource === 'network') return incoming.url
+  if (contentCaptureSourceRank(incoming.captureSource) >= contentCaptureSourceRank(existing.captureSource)) {
+    return incoming.url
+  }
+  return existing.url
+}
+
+function contentCandidateKey(candidate: Candidate) {
+  if (candidate.source === 'youtube' && youtubePageUrlFrom(candidate.url)) {
+    return `youtube:page:${youtubePageUrlFrom(candidate.url)}`
+  }
+  if (candidate.source === 'youtube' && isYoutubeMediaCandidateUrl(candidate.url)) {
+    const details = contentYoutubeMediaDetails(candidate.url)
+    const quality = candidate.height || candidate.qualityLabel || details.itag || contentStableMediaUrl(candidate.url)
+    return `youtube:${contentYoutubeContainer(candidate.url, details.mime)}:${quality}`
+  }
+  return `${candidate.source}:${contentStableMediaUrl(candidate.url)}`
+}
+
+function contentStableMediaUrl(url: string) {
+  if (!isYoutubeMediaCandidateUrl(url)) return url
+  try {
+    const parsed = new URL(url)
+    for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn']) {
+      parsed.searchParams.delete(key)
+    }
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+function contentYoutubeMediaDetails(url: string) {
+  try {
+    const parsed = new URL(url)
+    return {
+      itag: parsed.searchParams.get('itag') || '',
+      mime: parsed.searchParams.get('mime') || parsed.searchParams.get('mime_type') || '',
+    }
+  } catch {
+    return { itag: '', mime: '' }
+  }
+}
+
+function isYoutubeMediaCandidateUrl(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+}
+
+function contentYoutubeContainer(url: string, mime?: string) {
+  const lower = `${url} ${mime || ''}`.toLowerCase()
+  if (lower.includes('webm')) return 'webm'
+  return 'mp4'
+}
+
+function contentCaptureSourceRank(value?: string) {
+  switch (value) {
+    case 'network':
+      return 4
+    case 'player':
+      return 3
+    case 'dom':
+      return 2
+    default:
+      return 1
+  }
+}
+
+function chooseContentCaptureSource(current?: string, next?: string) {
+  return contentCaptureSourceRank(next) > contentCaptureSourceRank(current) ? next : current
 }
 
 function chooseFilename(current: Candidate, next: Candidate) {
@@ -381,6 +485,7 @@ function candidateFromVideo(video: HTMLVideoElement): Candidate | null {
     filename: filenameFromPage(platform),
     mimeType: video.querySelector<HTMLSourceElement>('source[type]')?.type || 'video/mp4',
     source: platform,
+    captureSource: 'dom',
   }
 }
 
@@ -454,13 +559,30 @@ function bestCandidate(video?: HTMLVideoElement) {
 }
 
 function candidatesForVideo(video?: HTMLVideoElement) {
+  const platform = detectPlatform()
+  if (platform === 'youtube') {
+    const candidate = youtubePageCandidate()
+    return candidate ? [candidate] : []
+  }
+
   const direct = video ? candidateFromVideo(video) : null
   const items = direct
     ? [direct, ...platformCandidates, ...capturedCandidates, ...candidates]
     : [...platformCandidates, ...capturedCandidates, ...candidates]
-  const merged = mergeCandidateList(items.filter(candidate => !isLikelyAudioUrl(candidate.url)))
-  const platform = detectPlatform()
+  const merged = mergeCandidateList(items.filter(candidate =>
+    !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
+  ))
   return merged.sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
+}
+
+function isUnusableCandidate(candidate: Candidate, platform: string) {
+  if (platform !== 'youtube') return false
+  if (youtubePageUrlFrom(candidate.url)) return false
+  const lower = candidate.url.toLowerCase()
+  return candidate.captureSource !== 'network'
+    || lower.includes('youtube.com/watch')
+    || lower.includes('youtu.be/')
+    || !isYoutubeMediaCandidateUrl(candidate.url)
 }
 
 function candidateScore(candidate: Candidate, platform: string) {
@@ -468,6 +590,8 @@ function candidateScore(candidate: Candidate, platform: string) {
   let score = 0
 
   if (candidate.source === platform) score += 80
+  if (candidate.captureSource === 'network') score += 520
+  if (platform === 'youtube' && candidate.captureSource === 'player') score -= 240
   if (candidate.audioUrl) score += 360
   if (/\.(mp4|webm)(\?|$)/.test(lower)) score += 70
   if (/\.(m3u8|mpd)(\?|$)/.test(lower)) score += 45
@@ -485,6 +609,11 @@ function candidateScore(candidate: Candidate, platform: string) {
   if (platform === 'xiaohongshu') {
     if (lower.includes('xhscdn.com') || lower.includes('sns-video')) score += 140
     if (lower.includes('xiaohongshu.com/explore/')) score += 30
+  }
+
+  if (platform === 'youtube') {
+    if (lower.includes('googlevideo.com') && candidate.audioUrl) score += 220
+    if (lower.includes('youtube.com/watch') || lower.includes('youtu.be/')) score -= 420
   }
 
   return score
@@ -541,6 +670,7 @@ function candidateTitleLabel(candidate: Candidate) {
 function closeCandidateMenu() {
   activeMenu?.remove()
   activeMenu = null
+  activeMenuInteractionUntil = 0
   document.removeEventListener('pointerdown', closeCandidateMenuOnOutside, true)
 }
 
@@ -559,97 +689,138 @@ function sendDownloadCandidate(candidate: Candidate) {
     filename: candidate.filename,
     platform: candidate.source,
     audioUrl: candidate.audioUrl,
-    pageUrl: candidate.pageUrl || window.location.href,
-    referer: candidate.referer || window.location.href,
+    requestHeaders: candidate.requestHeaders,
+    audioRequestHeaders: candidate.audioRequestHeaders,
+    pageUrl: effectivePageUrl(candidate),
+    referer: effectivePageUrl(candidate),
   })
+}
+
+function effectivePageUrl(candidate: Candidate) {
+  if (candidate.source === 'youtube') {
+    return youtubePageUrlFrom(candidate.pageUrl)
+      || youtubePageUrlFrom(candidate.url)
+      || currentYouTubePageUrl()
+      || window.location.href
+  }
+  return candidate.pageUrl || window.location.href
+}
+
+function markActiveMenuInteraction(event: Event) {
+  activeMenuInteractionUntil = Date.now() + 650
+  event.stopPropagation()
 }
 
 function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   closeCandidateMenu()
 
-  const menu = document.createElement('div')
+  const visibleOptions = options.slice(0, 30)
+  const menu = document.createElement('iframe')
   menu.className = MENU_CLASS
+  menu.title = 'Video Tool download choices'
   menu.style.cssText = `
     position: fixed;
     z-index: 2147483647;
-    width: 292px;
-    max-height: 360px;
-    overflow: auto;
-    padding: 6px;
-    border: 1px solid rgba(17, 24, 39, 0.14);
+    width: 314px;
+    height: ${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px;
+    border: 0;
     border-radius: 6px;
-    color: #111827;
-    background: rgba(255, 255, 255, 0.98);
     box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
-    font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    background: transparent;
+    pointer-events: auto;
   `
+  const renderMenu = () => {
+    const doc = menu.contentDocument
+    if (!doc?.body || doc.body.dataset.videoToolRendered === '1') return
+    doc.body.dataset.videoToolRendered = '1'
 
-  options.slice(0, 12).forEach((candidate, index) => {
-    const item = document.createElement('button')
-    item.type = 'button'
-    item.style.cssText = `
-      display: grid;
-      grid-template-columns: 76px minmax(0, 1fr);
-      gap: 8px;
-      width: 100%;
-      min-height: 42px;
-      padding: 7px 8px;
-      border: 0;
-      border-radius: 4px;
+    doc.body.style.cssText = `
+      margin: 0;
+      padding: 6px;
+      height: 100%;
+      max-height: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
       color: #111827;
-      background: transparent;
-      cursor: pointer;
-      text-align: left;
-      letter-spacing: 0;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid rgba(17, 24, 39, 0.14);
+      border-radius: 6px;
+      box-sizing: border-box;
+      font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
     `
+    doc.documentElement.style.cssText = 'margin: 0; height: 100%; overflow: hidden;'
+    doc.body.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
+    doc.body.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
 
-    const quality = document.createElement('span')
-    quality.textContent = candidatePrimaryLabel(candidate, index)
-    quality.style.cssText = `
-      align-self: center;
-      min-width: 0;
-      overflow: hidden;
-      color: #dc2626;
-      font-weight: 700;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    `
+    visibleOptions.forEach((candidate, index) => {
+      const item = doc.createElement('button')
+      item.type = 'button'
+      item.style.cssText = `
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        gap: 8px;
+        width: 100%;
+        min-height: 42px;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 4px;
+        color: #111827;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+        letter-spacing: 0;
+      `
 
-    const detail = document.createElement('span')
-    detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
+      const quality = doc.createElement('span')
+      quality.textContent = candidatePrimaryLabel(candidate, index)
+      quality.style.cssText = `
+        align-self: center;
+        min-width: 0;
+        overflow: hidden;
+        color: #dc2626;
+        font-weight: 700;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      `
 
-    const title = document.createElement('span')
-    title.textContent = candidateTitleLabel(candidate)
-    title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
+      const detail = doc.createElement('span')
+      detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
 
-    const meta = document.createElement('span')
-    meta.textContent = candidateSecondaryLabel(candidate)
-    meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
+      const title = doc.createElement('span')
+      title.textContent = candidateTitleLabel(candidate)
+      title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
 
-    detail.append(title, meta)
-    item.append(quality, detail)
-    item.addEventListener('mouseenter', () => {
-      item.style.background = 'rgba(220, 38, 38, 0.08)'
+      const meta = doc.createElement('span')
+      meta.textContent = candidateSecondaryLabel(candidate)
+      meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
+
+      detail.append(title, meta)
+      item.append(quality, detail)
+      item.addEventListener('mouseenter', () => {
+        item.style.background = 'rgba(220, 38, 38, 0.08)'
+      })
+      item.addEventListener('mouseleave', () => {
+        item.style.background = 'transparent'
+      })
+      item.addEventListener('click', event => {
+        event.preventDefault()
+        event.stopPropagation()
+        sendDownloadCandidate(candidate)
+      })
+      doc.body.appendChild(item)
     })
-    item.addEventListener('mouseleave', () => {
-      item.style.background = 'transparent'
-    })
-    item.addEventListener('click', event => {
-      event.preventDefault()
-      event.stopPropagation()
-      sendDownloadCandidate(candidate)
-    })
-    menu.appendChild(item)
-  })
+  }
+  menu.addEventListener('load', renderMenu)
 
   document.documentElement.appendChild(menu)
   activeMenu = menu
 
   const rect = button.getBoundingClientRect()
-  const menuWidth = menu.offsetWidth || 292
-  const menuHeight = Math.min(menu.offsetHeight || 0, 360)
+  const menuWidth = menu.offsetWidth || 314
+  const menuHeight = menu.offsetHeight || Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
+  renderMenu()
   window.setTimeout(() => document.addEventListener('pointerdown', closeCandidateMenuOnOutside, true), 0)
 }
 
@@ -681,15 +852,25 @@ async function refreshCandidates() {
   await loadCapturedCandidates()
   if (!extensionEnabled || !contextAlive) return
   const detected = detectCandidates()
+  const platform = detectPlatform()
+
+  if (platform === 'youtube') {
+    candidates = detected
+    sendCandidates()
+    syncVideoButtons()
+    return
+  }
+
   const byKey = new Map<string, Candidate>()
 
   for (const candidate of [...platformCandidates, ...capturedCandidates, ...detected]) {
     if (isLikelyAudioUrl(candidate.url)) continue
+    if (isUnusableCandidate(candidate, platform)) continue
     addCandidateToMap(byKey, candidate)
   }
   for (const video of visibleVideos()) {
     const candidate = candidateFromVideo(video)
-    if (candidate) addCandidateToMap(byKey, candidate)
+    if (candidate && !isUnusableCandidate(candidate, platform)) addCandidateToMap(byKey, candidate)
   }
 
   candidates = [...byKey.values()]
@@ -772,7 +953,8 @@ function syncVideoButtons() {
     removeAllButtons()
     return
   }
-  const activeVideos = new Set(visibleVideos())
+  const targetVideo = primaryVisibleVideo()
+  const activeVideos = new Set(targetVideo ? [targetVideo] : [])
 
   activeVideos.forEach(video => {
     const button = videoButtons.get(video) || createButton(video)
@@ -783,6 +965,15 @@ function syncVideoButtons() {
     const stillOwned = [...activeVideos].some(video => videoButtons.get(video) === button)
     if (!stillOwned) button.remove()
   })
+}
+
+function primaryVisibleVideo() {
+  return visibleVideos()
+    .sort((a, b) => {
+      const aRect = a.getBoundingClientRect()
+      const bRect = b.getBoundingClientRect()
+      return (bRect.width * bRect.height) - (aRect.width * aRect.height)
+    })[0] || null
 }
 
 function scheduleRefresh(delay = 350) {
@@ -799,7 +990,20 @@ function scheduleButtonSync() {
   })
 }
 
-function handleViewportChange() {
+function eventTargetsActiveMenu(event?: Event) {
+  if (!activeMenu || !event) return false
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  return path.includes(activeMenu) || Boolean(event.target instanceof Node && activeMenu.contains(event.target))
+}
+
+function handleViewportChange(event?: Event) {
+  if (event?.type === 'scroll') {
+    if (activeMenu) {
+      scheduleButtonSync()
+      return
+    }
+    if (eventTargetsActiveMenu(event) || Date.now() < activeMenuInteractionUntil) return
+  }
   closeCandidateMenu()
   scheduleButtonSync()
 }

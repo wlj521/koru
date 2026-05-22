@@ -10,12 +10,21 @@ interface Candidate {
   mimeType: string
   source: string
   audioUrl?: string
+  requestHeaders?: Record<string, string>
+  audioRequestHeaders?: Record<string, string>
   pageUrl?: string
   referer?: string
   contentLength?: number
+  height?: number
+  bitrate?: number
+  qualityLabel?: string
+  captureSource?: string
 }
 
 const tabCandidates = new Map<number, Candidate[]>()
+const tabAudioCandidates = new Map<number, Candidate[]>()
+const requestHeadersById = new Map<string, Record<string, string>>()
+const requestHeadersByUrl = new Map<string, Record<string, string>>()
 let disabledHosts = new Set<string>()
 
 chrome.storage.local.get([DISABLED_HOSTS_KEY], (result) => {
@@ -51,6 +60,23 @@ function setActionState(tabId: number | undefined, url: string | undefined) {
   })
 }
 
+function safeSendTabMessage(tabId: number | undefined, message: unknown) {
+  if (tabId === undefined) return
+  chrome.tabs.sendMessage(tabId, message).catch((error) => {
+    const text = String(error?.message || error)
+    if (!text.includes('No tab with id')) {
+      console.debug('Video Tool tab message skipped:', text)
+    }
+  })
+}
+
+function safeGetTab(tabId: number, callback: (tab: chrome.tabs.Tab) => void) {
+  chrome.tabs.get(tabId, (tab) => {
+    if (chrome.runtime.lastError || !tab) return
+    callback(tab)
+  })
+}
+
 function detectSource(url: string) {
   const lower = url.toLowerCase()
   if (lower.includes('youtube.com') || lower.includes('googlevideo.com')) return 'youtube'
@@ -78,6 +104,129 @@ function mediaFilename(url: string, source: string) {
   return `${source}_${Date.now()}.mp4`
 }
 
+function normalizeMediaUrl(url: string) {
+  if (!isYoutubeMediaRequest(url)) return url
+
+  try {
+    const parsed = new URL(url)
+    for (const key of ['range', 'rn', 'rbuf']) {
+      parsed.searchParams.delete(key)
+    }
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+function stableServiceMediaUrl(url: string) {
+  if (!isYoutubeMediaRequest(url)) return url
+
+  try {
+    const parsed = new URL(url)
+    for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn']) {
+      parsed.searchParams.delete(key)
+    }
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+function titleFromUrl(url?: string) {
+  if (!url) return ''
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname.includes('youtube.com')) {
+      const title = parsed.searchParams.get('title')
+      if (title) return title.replace(/[<>:"/\\|?*]/g, '_')
+    }
+  } catch {
+    // fall through
+  }
+  return ''
+}
+
+function captureRequestHeaders(headers?: chrome.webRequest.HttpHeader[]) {
+  const result: Record<string, string> = {}
+  for (const header of headers || []) {
+    const name = header.name.toLowerCase()
+    if (!shouldForwardRequestHeader(name) || !header.value) continue
+    result[name] = header.value
+  }
+  return Object.keys(result).length > 0 ? result : undefined
+}
+
+function rememberRequestHeaders(requestId: string, url: string, headers?: Record<string, string>) {
+  if (!headers) return
+  requestHeadersById.set(requestId, headers)
+  requestHeadersByUrl.set(stableServiceMediaUrl(url), headers)
+  if (requestHeadersByUrl.size > 120) {
+    const firstKey = requestHeadersByUrl.keys().next().value
+    if (firstKey) requestHeadersByUrl.delete(firstKey)
+  }
+}
+
+function requestHeadersForUrl(url: string) {
+  return requestHeadersByUrl.get(stableServiceMediaUrl(url))
+}
+
+function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
+  const source = msg.source || msg.platform || 'video'
+  const current = [...tabCandidates.values()]
+    .flat()
+    .find(candidate => stableServiceMediaUrl(candidate.url) === stableServiceMediaUrl(msg.url))
+  const requestHeaders = msg.requestHeaders || current?.requestHeaders || requestHeadersForUrl(msg.url)
+  const audioUrl = msg.audioUrl || current?.audioUrl
+  const audioRequestHeaders = msg.audioRequestHeaders
+    || current?.audioRequestHeaders
+    || (audioUrl ? requestHeadersForUrl(audioUrl) : undefined)
+
+  return {
+    ...msg,
+    source,
+    audioUrl,
+    requestHeaders,
+    audioRequestHeaders,
+  }
+}
+
+function youtubePageUrl(url?: string) {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0]
+      return id ? `https://youtu.be/${id}` : undefined
+    }
+    if (!host.endsWith('youtube.com')) return undefined
+    if (parsed.pathname === '/watch') {
+      const id = parsed.searchParams.get('v')
+      return id ? `https://www.youtube.com/watch?v=${id}` : undefined
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    if (match) return `https://www.youtube.com/${match[1]}/${match[2]}`
+  } catch {
+    // fall through
+  }
+  return undefined
+}
+
+function shouldForwardRequestHeader(name: string) {
+  return [
+    'accept',
+    'accept-language',
+    'cookie',
+    'origin',
+    'referer',
+    'user-agent',
+    'x-client-data',
+    'x-goog-visitor-id',
+    'x-youtube-client-name',
+    'x-youtube-client-version',
+  ].includes(name)
+}
+
 function isMediaRequest(url: string) {
   const lower = url.toLowerCase()
   if (isAudioRequest(url)) return false
@@ -86,6 +235,7 @@ function isMediaRequest(url: string) {
     || lower.includes('videoplayback')
     || lower.includes('bilivideo.com')
     || lower.includes('douyinvod.com')
+    || lower.includes('googlevideo.com')
     || lower.includes('sns-video')
     || lower.includes('xhscdn.com')
 }
@@ -102,16 +252,208 @@ function isAudioRequest(url: string) {
 
 function mergeCandidates(first: Candidate[], second: Candidate[]) {
   const merged = new Map<string, Candidate>()
-  for (const candidate of [...first, ...second]) {
-    merged.set(`${candidate.source}:${candidate.url}`, candidate)
+  for (const item of [...first, ...second]) {
+    if (isUnusableServiceCandidate(item)) continue
+    const candidate = {
+      ...item,
+      url: normalizeMediaUrl(item.url),
+      audioUrl: item.audioUrl ? normalizeMediaUrl(item.audioUrl) : item.audioUrl,
+    }
+    const existing = merged.get(candidateKey(candidate))
+    merged.set(candidateKey(candidate), existing ? {
+      ...existing,
+      url: chooseServiceCandidateUrl(existing, candidate),
+      audioUrl: existing.audioUrl || candidate.audioUrl,
+      requestHeaders: candidate.captureSource === 'network' && candidate.requestHeaders
+        ? candidate.requestHeaders
+        : existing.requestHeaders || candidate.requestHeaders,
+      audioRequestHeaders: existing.audioRequestHeaders || candidate.audioRequestHeaders,
+      pageUrl: candidate.pageUrl || existing.pageUrl,
+      referer: candidate.referer || existing.referer,
+      contentLength: existing.contentLength || candidate.contentLength,
+      height: existing.height || candidate.height,
+      bitrate: existing.bitrate || candidate.bitrate,
+      qualityLabel: existing.qualityLabel || candidate.qualityLabel,
+      captureSource: chooseServiceCaptureSource(existing.captureSource, candidate.captureSource),
+      filename: isGenericMediaFilename(existing.filename) && !isGenericMediaFilename(candidate.filename)
+        ? candidate.filename
+        : existing.filename,
+    } : candidate)
   }
-  return [...merged.values()].slice(-30)
+  return preferYoutubePageCandidates([...merged.values()]).slice(-30)
+}
+
+function isUnusableServiceCandidate(candidate: Candidate) {
+  if (candidate.source !== 'youtube') return false
+  if (youtubePageUrl(candidate.url)) return false
+  return candidate.captureSource !== 'network' || !isYoutubeMediaRequest(candidate.url)
+}
+
+function preferYoutubePageCandidates(items: Candidate[]) {
+  const youtubePages = items.filter(candidate => candidate.source === 'youtube' && youtubePageUrl(candidate.url))
+  if (youtubePages.length === 0) return items
+  const latestPageByUrl = new Map<string, Candidate>()
+  for (const candidate of youtubePages) {
+    latestPageByUrl.set(youtubePageUrl(candidate.url)!, {
+      ...candidate,
+      url: youtubePageUrl(candidate.url)!,
+      pageUrl: youtubePageUrl(candidate.pageUrl) || youtubePageUrl(candidate.url),
+      referer: youtubePageUrl(candidate.referer) || youtubePageUrl(candidate.pageUrl) || youtubePageUrl(candidate.url),
+      audioUrl: undefined,
+      requestHeaders: undefined,
+      audioRequestHeaders: undefined,
+    })
+  }
+  return [
+    ...items.filter(candidate => candidate.source !== 'youtube'),
+    ...latestPageByUrl.values(),
+  ]
+}
+
+function chooseServiceCandidateUrl(existing: Candidate, incoming: Candidate) {
+  if (incoming.captureSource === 'network') return incoming.url
+  if (serviceCaptureSourceRank(incoming.captureSource) >= serviceCaptureSourceRank(existing.captureSource)) {
+    return incoming.url
+  }
+  return existing.url
+}
+
+function serviceCaptureSourceRank(value?: string) {
+  switch (value) {
+    case 'network':
+      return 4
+    case 'player':
+      return 3
+    case 'dom':
+      return 2
+    default:
+      return 1
+  }
+}
+
+function chooseServiceCaptureSource(current?: string, next?: string) {
+  return serviceCaptureSourceRank(next) > serviceCaptureSourceRank(current) ? next : current
+}
+
+function candidateKey(candidate: Candidate) {
+  const pageUrl = candidate.source === 'youtube' ? youtubePageUrl(candidate.url) : undefined
+  if (pageUrl) return `youtube:page:${pageUrl}`
+  if (candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url)) {
+    const details = serviceYoutubeMediaDetails(candidate.url)
+    if (isAudioRequest(candidate.url)) {
+      return `youtube:audio:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
+    }
+    const quality = candidate.qualityLabel || candidate.height || details.quality || details.itag || stableServiceMediaUrl(candidate.url)
+    return `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+  }
+  return `${candidate.source}:${stableServiceMediaUrl(candidate.url)}`
+}
+
+function serviceYoutubeMediaDetails(url: string) {
+  try {
+    const parsed = new URL(url)
+    return {
+      itag: parsed.searchParams.get('itag') || '',
+      mime: parsed.searchParams.get('mime') || parsed.searchParams.get('mime_type') || '',
+      quality: youtubeQualityFromItag(parsed.searchParams.get('itag') || ''),
+    }
+  } catch {
+    return { itag: '', mime: '', quality: '' }
+  }
+}
+
+function youtubeQualityFromItag(itag: string) {
+  const known: Record<string, string> = {
+    '137': '1080p',
+    '399': '1080p',
+    '136': '720p',
+    '398': '720p',
+    '135': '480p',
+    '397': '480p',
+    '134': '360p',
+    '396': '360p',
+    '133': '240p',
+    '395': '240p',
+    '160': '144p',
+    '394': '144p',
+  }
+  return known[itag] || ''
+}
+
+function youtubeQualityFromUrl(url: string) {
+  try {
+    const parsed = new URL(url)
+    return youtubeQualityFromItag(parsed.searchParams.get('itag') || '')
+  } catch {
+    return ''
+  }
+}
+
+function youtubeHeightFromQuality(quality: string) {
+  const match = /^(\d+)p$/i.exec(quality)
+  return match ? Number(match[1]) : undefined
+}
+
+function isGenericMediaFilename(filename?: string) {
+  const lower = (filename || '').toLowerCase()
+  return !lower
+    || /^(videoplayback|video|youtube|googlevideo)(_\d+)?(\.\w+)?$/.test(lower)
+    || /^(youtube|video)_\d+\.\w+$/.test(lower)
+}
+
+function rememberTabAudioCandidate(tabId: number, candidate: Candidate) {
+  const next = mergeCandidates(tabAudioCandidates.get(tabId) || [], [candidate]).slice(-12)
+  tabAudioCandidates.set(tabId, next)
+  pairYoutubeCandidates(tabId)
 }
 
 function rememberTabCandidate(tabId: number, candidate: Candidate) {
   const next = mergeCandidates(tabCandidates.get(tabId) || [], [candidate])
   tabCandidates.set(tabId, next)
   chrome.storage.local.set({ candidates: next })
+  pairYoutubeCandidates(tabId)
+}
+
+function pairYoutubeCandidates(tabId: number) {
+  const audios = tabAudioCandidates.get(tabId) || []
+  if (audios.length === 0) return
+  const current = tabCandidates.get(tabId) || []
+  let changed = false
+  const paired = current.map(candidate => {
+    if (candidate.source !== 'youtube' || candidate.audioUrl || !isYoutubeVideoRequest(candidate.url)) {
+      return candidate
+    }
+    const bestAudio = bestYoutubeAudioForVideo(candidate, audios)
+    if (!bestAudio) return candidate
+    changed = true
+    return {
+      ...candidate,
+      audioUrl: bestAudio.url,
+      audioRequestHeaders: bestAudio.requestHeaders,
+      pageUrl: candidate.pageUrl || bestAudio.pageUrl,
+      referer: candidate.referer || bestAudio.referer,
+    }
+  })
+  if (changed) {
+    tabCandidates.set(tabId, paired)
+    chrome.storage.local.set({ candidates: paired })
+  }
+}
+
+function bestYoutubeAudioForVideo(video: Candidate, audios: Candidate[]) {
+  const videoContainer = youtubeMediaContainer(video.url, video.mimeType)
+  return [...audios]
+    .sort((a, b) => {
+      const aCompatible = youtubeMediaContainer(a.url, a.mimeType) === videoContainer ? 1 : 0
+      const bCompatible = youtubeMediaContainer(b.url, b.mimeType) === videoContainer ? 1 : 0
+      return bCompatible - aCompatible || (b.contentLength || 0) - (a.contentLength || 0)
+    })[0]
+}
+
+function youtubeMediaContainer(url: string, mimeType?: string) {
+  const lower = `${url} ${mimeType || ''}`.toLowerCase()
+  if (lower.includes('webm')) return 'webm'
+  return 'mp4'
 }
 
 function connectNative() {
@@ -153,7 +495,7 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string> }) {
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -163,6 +505,8 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       platform: msg.platform,
       pageUrl: msg.pageUrl,
       audioUrl: msg.audioUrl,
+      requestHeaders: msg.requestHeaders,
+      audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
     }),
   }).then((response) => {
@@ -178,6 +522,8 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       platform: msg.platform,
       pageUrl: msg.pageUrl,
       audioUrl: msg.audioUrl,
+      requestHeaders: msg.requestHeaders,
+      audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
     })
   })
@@ -200,7 +546,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
     if (isHostDisabled(sender.tab?.url)) return true
-    const merged = mergeCandidates(tabCandidates.get(sender.tab?.id ?? -1) || [], msg.candidates || [])
+    const audio = tabAudioCandidates.get(sender.tab?.id ?? -1) || []
+    const incoming = (msg.candidates || []).map((candidate: Candidate) => {
+      if (candidate.source !== 'youtube' || candidate.audioUrl || youtubePageUrl(candidate.url)) return candidate
+      const bestAudio = bestYoutubeAudioForVideo(candidate, audio)
+      return bestAudio
+        ? { ...candidate, audioUrl: bestAudio.url, audioRequestHeaders: bestAudio.requestHeaders }
+        : candidate
+    })
+    const merged = mergeCandidates(tabCandidates.get(sender.tab?.id ?? -1) || [], incoming)
     if (sender.tab?.id !== undefined) {
       tabCandidates.set(sender.tab.id, merged)
     }
@@ -216,8 +570,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'DOWNLOAD_NOW') {
     if (isHostDisabled(sender.tab?.url)) return true
-    postDownloadToDesktopApi(msg)
-    chrome.storage.local.set({ lastDownload: { url: msg.url, filename: msg.filename } })
+    const download = enrichDownloadMessage(msg)
+    if (download.source === 'youtube') {
+      const pageUrl = youtubePageUrl(download.pageUrl)
+        || youtubePageUrl(download.referer)
+        || youtubePageUrl(sender.tab?.url)
+        || youtubePageUrl(download.url)
+      if (pageUrl) {
+        download.url = pageUrl
+        download.pageUrl = pageUrl
+        download.referer = pageUrl
+        download.audioUrl = undefined
+        download.requestHeaders = undefined
+        download.audioRequestHeaders = undefined
+      }
+    }
+    postDownloadToDesktopApi(download)
+    chrome.storage.local.set({ lastDownload: { url: download.url, filename: download.filename } })
   }
 
   if (msg.type === 'FETCH_INFO') {
@@ -246,18 +615,18 @@ chrome.action.onClicked.addListener((tab) => {
   } else {
     disabledHosts.add(host)
     tabCandidates.delete(tab.id)
+    tabAudioCandidates.delete(tab.id)
   }
   persistDisabledHosts()
   setActionState(tab.id, tab.url)
-  chrome.tabs.sendMessage(tab.id, {
+  safeSendTabMessage(tab.id, {
     type: 'SET_HOST_ENABLED',
     enabled: !disabledHosts.has(host),
-  }).catch(() => {})
+  })
 })
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  chrome.tabs.get(tabId, (tab) => {
-    if (chrome.runtime.lastError) return
+  safeGetTab(tabId, (tab) => {
     setActionState(tabId, tab.url)
   })
 })
@@ -265,8 +634,30 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status === 'loading' || changeInfo.url) {
     setActionState(tabId, changeInfo.url || tab.url)
+    tabCandidates.delete(tabId)
+    tabAudioCandidates.delete(tabId)
   }
 })
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  tabCandidates.delete(tabId)
+  tabAudioCandidates.delete(tabId)
+})
+
+chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
+  if (details.tabId < 0 || details.method !== 'GET') return
+  if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
+  const requestHeaders = captureRequestHeaders(details.requestHeaders)
+  rememberRequestHeaders(details.requestId, details.url, requestHeaders)
+}, { urls: ['<all_urls>'] }, ['requestHeaders', 'extraHeaders'] as chrome.webRequest.OnBeforeSendHeadersOptions[])
+
+chrome.webRequest.onCompleted.addListener((details) => {
+  requestHeadersById.delete(details.requestId)
+}, { urls: ['<all_urls>'] })
+
+chrome.webRequest.onErrorOccurred.addListener((details) => {
+  requestHeadersById.delete(details.requestId)
+}, { urls: ['<all_urls>'] })
 
 chrome.webRequest.onHeadersReceived.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
@@ -278,16 +669,50 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
     ?.find(header => header.name.toLowerCase() === 'content-length')
     ?.value || 0)
 
+  const source = detectSource(details.url)
+  const pageUrl = details.initiator || ''
+  const filenameTitle = titleFromUrl(details.url)
+  const mediaUrl = normalizeMediaUrl(details.url)
+  const requestHeaders = requestHeadersById.get(details.requestId) || requestHeadersForUrl(details.url)
+  if (source === 'youtube' && (contentType.startsWith('audio/') || isAudioRequest(details.url))) {
+    rememberTabAudioCandidate(details.tabId, {
+      url: mediaUrl,
+      filename: filenameTitle ? `${filenameTitle}.m4a` : mediaFilename(details.url, source),
+      mimeType: contentType || 'audio/mp4',
+      source,
+      contentLength,
+      pageUrl,
+      referer: pageUrl || 'https://www.youtube.com/',
+      requestHeaders,
+      captureSource: 'network',
+    })
+    return
+  }
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
   if (!isMediaRequest(details.url) && !contentType.startsWith('video/')) return
   if (contentLength > 0 && contentLength < 100_000) return
 
-  const source = detectSource(details.url)
   rememberTabCandidate(details.tabId, {
-    url: details.url,
-    filename: mediaFilename(details.url, source),
+    url: mediaUrl,
+    filename: filenameTitle ? `${filenameTitle}.mp4` : mediaFilename(details.url, source),
     mimeType: contentType || mediaMimeType(details.url),
-    source,
-    contentLength,
+      source,
+      contentLength,
+      pageUrl,
+      referer: pageUrl,
+      requestHeaders,
+      qualityLabel: youtubeQualityFromUrl(mediaUrl) || undefined,
+      height: youtubeHeightFromQuality(youtubeQualityFromUrl(mediaUrl)),
+      captureSource: 'network',
   })
 }, { urls: ['<all_urls>'] }, ['responseHeaders'])
+
+function isYoutubeVideoRequest(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('googlevideo.com') && (lower.includes('mime=video') || lower.includes('videoplayback'))
+}
+
+function isYoutubeMediaRequest(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+}

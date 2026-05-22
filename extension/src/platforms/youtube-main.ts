@@ -1,0 +1,263 @@
+interface YoutubeFormat {
+  url?: string
+  signatureCipher?: string
+  cipher?: string
+  mimeType?: string
+  qualityLabel?: string
+  width?: number
+  height?: number
+  bitrate?: number
+  contentLength?: string
+  audioQuality?: string
+  audioSampleRate?: string
+}
+
+interface YoutubePlatformFormat {
+  url: string
+  qualityLabel: string
+  width: number
+  height: number
+  bitrate: number
+  contentLength: number
+  format: string
+  mimeType: string
+  audioUrl?: string
+}
+
+const YOUTUBE_PLAYER_API_PATTERNS = [
+  /\/youtubei\/v1\/player/i,
+  /\/youtubei\/v1\/next/i,
+]
+
+function normalizeYoutubeUrl(url?: string) {
+  if (!url || typeof url !== 'string') return ''
+  try {
+    return new URL(url, location.href).toString()
+  } catch {
+    return url
+  }
+}
+
+function urlFromYoutubeFormat(format: YoutubeFormat) {
+  const direct = normalizeYoutubeUrl(format.url)
+  if (direct) return direct
+
+  const cipher = format.signatureCipher || format.cipher || ''
+  if (!cipher) return ''
+  const params = new URLSearchParams(cipher)
+  const cipherUrl = normalizeYoutubeUrl(params.get('url') || '')
+  if (!cipherUrl) return ''
+
+  const signature = params.get('sig') || params.get('signature')
+  if (!signature) return cipherUrl
+  if (params.get('s')) return ''
+
+  try {
+    const parsed = new URL(cipherUrl)
+    parsed.searchParams.set(params.get('sp') || 'signature', signature)
+    return parsed.toString()
+  } catch {
+    return cipherUrl
+  }
+}
+
+function extractJsonAfterMarker(text: string, marker: string) {
+  const markerIndex = text.indexOf(marker)
+  if (markerIndex < 0) return null
+  const equalIndex = text.indexOf('=', markerIndex + marker.length)
+  if (equalIndex < 0) return null
+  const start = text.indexOf('{', equalIndex)
+  if (start < 0) return null
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
+    if (char === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (char === '{') depth += 1
+    if (char === '}') {
+      depth -= 1
+      if (depth === 0) return text.slice(start, index + 1)
+    }
+  }
+  return null
+}
+
+function readYoutubePlayerResponse(): any {
+  const direct = (window as any).ytInitialPlayerResponse
+  if (direct?.streamingData) return direct
+
+  for (const script of document.querySelectorAll('script')) {
+    const text = script.textContent || ''
+    if (!text.includes('ytInitialPlayerResponse')) continue
+    const jsonText = extractJsonAfterMarker(text, 'ytInitialPlayerResponse')
+    if (!jsonText) continue
+    try {
+      const parsed = JSON.parse(jsonText)
+      if (parsed?.streamingData) return parsed
+    } catch {
+      // keep scanning
+    }
+  }
+
+  return null
+}
+
+function cleanYoutubeTitle(value?: string) {
+  return String(value || document.title || '')
+    .replace(/\s*[-_]\s*YouTube\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function formatBytesToNumber(value?: string) {
+  const parsed = Number(value || 0)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function isMp4Mime(mime?: string) {
+  return typeof mime === 'string' && /^(video|audio)\/mp4/i.test(mime)
+}
+
+function isVideoFormat(format: YoutubeFormat) {
+  return Boolean(format.url || format.signatureCipher || format.cipher)
+    && /^video\//i.test(format.mimeType || '')
+    && isMp4Mime(format.mimeType)
+}
+
+function isAudioFormat(format: YoutubeFormat) {
+  return Boolean(format.url || format.signatureCipher || format.cipher)
+    && /^audio\//i.test(format.mimeType || '')
+    && isMp4Mime(format.mimeType)
+}
+
+function collectYoutubeDetail(player: any) {
+  if (!player || typeof player !== 'object') return null
+  const streamingData = player.streamingData || {}
+  const formats = [
+    ...(Array.isArray(streamingData.formats) ? streamingData.formats : []),
+    ...(Array.isArray(streamingData.adaptiveFormats) ? streamingData.adaptiveFormats : []),
+  ] as YoutubeFormat[]
+
+  const audio = formats
+    .filter(isAudioFormat)
+    .sort((a, b) =>
+      Number(b.bitrate || 0) - Number(a.bitrate || 0)
+      || formatBytesToNumber(b.contentLength) - formatBytesToNumber(a.contentLength)
+    )[0]
+
+  const audioUrl = urlFromYoutubeFormat(audio || {})
+  const videoFormats: YoutubePlatformFormat[] = formats
+    .filter(isVideoFormat)
+    .map((format) => {
+      const hasAudio = Boolean(format.audioQuality || format.audioSampleRate || /mp4a|opus/i.test(format.mimeType || ''))
+      return {
+        url: urlFromYoutubeFormat(format),
+        qualityLabel: format.qualityLabel || (format.height ? `${format.height}P` : '默认'),
+        width: Number(format.width || 0),
+        height: Number(format.height || 0),
+        bitrate: Number(format.bitrate || 0),
+        contentLength: formatBytesToNumber(format.contentLength),
+        format: 'mp4',
+        mimeType: format.mimeType || 'video/mp4',
+        audioUrl: hasAudio ? undefined : audioUrl,
+      }
+    })
+    .filter(format => Boolean(format.url))
+    .sort((a, b) =>
+      (b.height || 0) - (a.height || 0)
+      || (b.bitrate || 0) - (a.bitrate || 0)
+      || (b.contentLength || 0) - (a.contentLength || 0)
+    )
+
+  if (videoFormats.length === 0) return null
+
+  return {
+    platform: 'youtube',
+    title: cleanYoutubeTitle(player.videoDetails?.title),
+    formats: videoFormats,
+  }
+}
+
+function dispatchYoutubeDetail(detail: any) {
+  if (!detail) return
+  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
+  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
+}
+
+function dispatchYoutubeRepeated(detail: any) {
+  dispatchYoutubeDetail(detail)
+  window.setTimeout(() => dispatchYoutubeDetail(detail), 300)
+  window.setTimeout(() => dispatchYoutubeDetail(detail), 1200)
+}
+
+function tryDispatchYoutubePlayer() {
+  dispatchYoutubeRepeated(collectYoutubeDetail(readYoutubePlayerResponse()))
+}
+
+const youtubeOriginalFetch = window.fetch
+window.fetch = async function (...args: Parameters<typeof fetch>) {
+  const input = args[0]
+  const url = input instanceof Request ? input.url : String(input)
+  const response = await youtubeOriginalFetch.apply(this, args)
+
+  if (YOUTUBE_PLAYER_API_PATTERNS.some(pattern => pattern.test(url))) {
+    response.clone().text().then((text) => {
+      if (text.length <= 8 * 1024 * 1024) {
+        try {
+          dispatchYoutubeRepeated(collectYoutubeDetail(JSON.parse(text)))
+        } catch {
+          // ignore non-player responses
+        }
+      }
+    }).catch(() => {})
+  }
+
+  return response
+}
+
+const youtubeOriginalOpen = XMLHttpRequest.prototype.open
+const youtubeOriginalSend = XMLHttpRequest.prototype.send
+
+XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
+  ;(this as any).__videoToolYoutubeUrl = String(url)
+  return (youtubeOriginalOpen as any).apply(this, [method, url, ...rest])
+}
+
+XMLHttpRequest.prototype.send = function (...args: any[]) {
+  this.addEventListener('load', function () {
+    const url = (this as any).__videoToolYoutubeUrl || ''
+    if (!YOUTUBE_PLAYER_API_PATTERNS.some(pattern => pattern.test(url))) return
+    const text = String((this as XMLHttpRequest).responseText || '')
+    if (text.length <= 8 * 1024 * 1024) {
+      try {
+        dispatchYoutubeRepeated(collectYoutubeDetail(JSON.parse(text)))
+      } catch {
+        // ignore non-player responses
+      }
+    }
+  })
+  return (youtubeOriginalSend as any).apply(this, args)
+}
+
+tryDispatchYoutubePlayer()
+document.addEventListener('DOMContentLoaded', tryDispatchYoutubePlayer, { once: true })
+window.addEventListener('yt-navigate-finish', () => {
+  window.setTimeout(tryDispatchYoutubePlayer, 200)
+  window.setTimeout(tryDispatchYoutubePlayer, 1000)
+})
+window.setTimeout(tryDispatchYoutubePlayer, 800)
+window.setTimeout(tryDispatchYoutubePlayer, 2200)

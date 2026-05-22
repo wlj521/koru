@@ -6,9 +6,10 @@ use axum::{
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use tower_http::cors::CorsLayer;
 
-use crate::{create_download_task, AppState, DownloadExtras};
+use crate::{create_download_task, is_youtube_page_url, AppState, DownloadExtras};
 
 #[derive(Debug, Deserialize)]
 struct DownloadRequest {
@@ -20,6 +21,10 @@ struct DownloadRequest {
     page_url: Option<String>,
     #[serde(rename = "audioUrl")]
     audio_url: Option<String>,
+    #[serde(rename = "requestHeaders")]
+    request_headers: Option<HashMap<String, String>>,
+    #[serde(rename = "audioRequestHeaders")]
+    audio_request_headers: Option<HashMap<String, String>>,
     referer: Option<String>,
 }
 
@@ -60,12 +65,23 @@ async fn create_download(
     Json(payload): Json<DownloadRequest>,
 ) -> impl IntoResponse {
     let has_bilibili_pair = matches!(payload.platform.as_deref(), Some("bilibili"))
-        && payload.audio_url.as_ref().is_some_and(|value| !value.trim().is_empty());
-    let referer = payload.referer.or_else(|| payload.page_url.clone());
-    let url = if matches!(payload.platform.as_deref(), Some("bilibili")) && !has_bilibili_pair {
+        && payload
+            .audio_url
+            .as_ref()
+            .is_some_and(|value| !value.trim().is_empty());
+    let page_url = payload.page_url.clone();
+    let referer = payload.referer.or_else(|| page_url.clone());
+    let url = if matches!(payload.platform.as_deref(), Some("youtube")) {
+        page_url
+            .filter(|value| is_youtube_page_url(value))
+            .unwrap_or(payload.url)
+    } else if matches!(payload.platform.as_deref(), Some("bilibili")) && !has_bilibili_pair {
         payload
             .page_url
-            .filter(|value| value.contains("bilibili.com/video/") || value.contains("bilibili.com/bangumi/play/"))
+            .filter(|value| {
+                value.contains("bilibili.com/video/")
+                    || value.contains("bilibili.com/bangumi/play/")
+            })
             .unwrap_or(payload.url)
     } else {
         payload.url
@@ -80,6 +96,8 @@ async fn create_download(
         DownloadExtras {
             audio_url: payload.audio_url,
             referer,
+            request_headers: payload.request_headers,
+            audio_request_headers: payload.audio_request_headers,
         },
         true,
     )

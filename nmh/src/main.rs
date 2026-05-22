@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 
 #[derive(Deserialize)]
@@ -14,6 +15,10 @@ struct BrowserMessage {
     page_url: Option<String>,
     #[serde(rename = "audioUrl")]
     audio_url: Option<String>,
+    #[serde(rename = "requestHeaders")]
+    request_headers: Option<HashMap<String, String>>,
+    #[serde(rename = "audioRequestHeaders")]
+    audio_request_headers: Option<HashMap<String, String>>,
     referer: Option<String>,
     candidates: Option<Vec<Candidate>>,
     tab_id: Option<u64>,
@@ -66,6 +71,8 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
         "platform": msg.platform,
         "pageUrl": msg.page_url,
         "audioUrl": msg.audio_url,
+        "requestHeaders": msg.request_headers,
+        "audioRequestHeaders": msg.audio_request_headers,
         "referer": msg.referer,
     });
 

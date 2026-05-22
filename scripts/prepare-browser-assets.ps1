@@ -6,6 +6,8 @@ $nmhDir = Join-Path $root "nmh"
 $resourcesDir = Join-Path $root "src-tauri\resources"
 $resourceExtensionDir = Join-Path $resourcesDir "extension"
 $resourceNmhDir = Join-Path $resourcesDir "nmh"
+$ytDlpSource = Join-Path $root "ffmpeg\yt-dlp.exe"
+$ytDlpResource = Join-Path $resourcesDir "yt-dlp.exe"
 
 Push-Location $extensionDir
 pnpm build
@@ -31,7 +33,13 @@ Copy-Item -LiteralPath (Join-Path $extensionDir "icon48.png") -Destination $reso
 Copy-Item -LiteralPath (Join-Path $extensionDir "icon128.png") -Destination $resourceExtensionDir
 Copy-Item -LiteralPath (Join-Path $extensionDir "dist") -Destination $resourceExtensionDir -Recurse
 Copy-Item -LiteralPath (Join-Path $nmhDir "target\release\video-tool-nmh.exe") -Destination $resourceNmhDir
+if (Test-Path $ytDlpSource) {
+  Copy-Item -LiteralPath $ytDlpSource -Destination $ytDlpResource
+}
 
 Write-Host "Prepared browser assets:"
 Write-Host "  Extension: $resourceExtensionDir"
 Write-Host "  Native host: $resourceNmhDir"
+if (Test-Path $ytDlpResource) {
+  Write-Host "  yt-dlp: $ytDlpResource"
+}

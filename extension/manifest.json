@@ -30,6 +30,12 @@
       "world": "MAIN"
     },
     {
+      "matches": ["*://youtube.com/*", "*://*.youtube.com/*", "*://youtu.be/*"],
+      "js": ["dist/platforms/youtube-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
       "matches": ["<all_urls>"],
       "js": ["dist/content.js"],
       "run_at": "document_start"

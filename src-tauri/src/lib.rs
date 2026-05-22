@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use reqwest::header::{ACCEPT, RANGE, REFERER, USER_AGENT};
+use reqwest::header::{HeaderName, HeaderValue, ACCEPT, RANGE, REFERER, USER_AGENT};
 use serde::Serialize;
 use tauri::Manager;
 use tokio::io::AsyncWriteExt;
@@ -76,11 +76,13 @@ enum DownloadResult {
 pub(crate) struct DownloadExtras {
     audio_url: Option<String>,
     referer: Option<String>,
+    request_headers: Option<HashMap<String, String>>,
+    audio_request_headers: Option<HashMap<String, String>>,
 }
 
 #[tauri::command]
 async fn fetch_file_info(url: String) -> Result<FileInfo, String> {
-    let client = reqwest::Client::new();
+    let client = media_http_client()?;
     get_file_info(&client, &url).await
 }
 
@@ -125,10 +127,26 @@ pub(crate) async fn create_download_task(
     start_immediately: bool,
 ) -> Result<i64, String> {
     let platform = platform.or_else(|| infer_platform_from_url(&url));
-    let client = reqwest::Client::new();
-    let info = get_file_info_with_headers(&client, &url, platform.as_deref(), extras.referer.as_deref())
-        .await
-        .unwrap_or(FileInfo {
+    let url = normalize_media_url(&url);
+    let extras = DownloadExtras {
+        audio_url: extras.audio_url.map(|value| normalize_media_url(&value)),
+        referer: extras.referer,
+        request_headers: extras.request_headers,
+        audio_request_headers: extras.audio_request_headers,
+    };
+    let request_headers_json = serialize_request_headers(extras.request_headers.as_ref())?;
+    let audio_request_headers_json =
+        serialize_request_headers(extras.audio_request_headers.as_ref())?;
+    let client = media_http_client()?;
+    let info = get_file_info_with_headers(
+        &client,
+        &url,
+        platform.as_deref(),
+        extras.referer.as_deref(),
+        request_headers_json.as_deref(),
+    )
+    .await
+    .unwrap_or(FileInfo {
         size: 0,
         accept_ranges: false,
         mime_type: None,
@@ -136,7 +154,13 @@ pub(crate) async fn create_download_task(
     let filename = filename
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| infer_filename_from_url(&url));
-    let filename = normalize_download_filename(&sanitize_filename(&filename), &url, platform.as_deref());
+    let filename = normalize_download_filename(
+        &sanitize_filename(&filename),
+        &url,
+        platform.as_deref(),
+        extras.audio_url.as_deref(),
+        info.mime_type.as_deref(),
+    );
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
 
@@ -150,6 +174,8 @@ pub(crate) async fn create_download_task(
         platform.as_deref(),
         extras.audio_url.as_deref(),
         extras.referer.as_deref(),
+        request_headers_json.as_deref(),
+        audio_request_headers_json.as_deref(),
     )?;
 
     if start_immediately {
@@ -256,9 +282,7 @@ async fn check_ffmpeg(state: tauri::State<'_, AppState>) -> Result<bool, String>
 }
 
 #[tauri::command]
-async fn browser_integration_info(
-    app: tauri::AppHandle,
-) -> Result<BrowserIntegrationInfo, String> {
+async fn browser_integration_info(app: tauri::AppHandle) -> Result<BrowserIntegrationInfo, String> {
     Ok(build_browser_integration_info(&app))
 }
 
@@ -332,7 +356,9 @@ async fn run_download_task(
     state.store.lock().unwrap().mark_downloading(task.id)?;
 
     let destination = task_file_path(&task);
-    let result = if is_bilibili_stream_pair_task(&task) {
+    let result = if matches!(task.platform.as_deref(), Some("youtube")) {
+        download_youtube_with_yt_dlp(&state, &task, &destination, cancel).await?
+    } else if is_bilibili_stream_pair_task(&task) {
         download_bilibili_stream_pair(&state, &task, &destination, cancel).await?
     } else if is_bilibili_page_task(&task) {
         download_bilibili_dash(&state, &task, &destination, cancel).await?
@@ -357,25 +383,27 @@ async fn download_direct_file(
     destination: &Path,
     cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
+    let url = normalize_media_url(&task.url);
     if let Some(parent) = destination.parent() {
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|e| format!("create download directory: {e}"))?;
     }
 
-    let client = reqwest::Client::new();
+    let client = media_http_client()?;
     let info = get_file_info_with_headers(
         &client,
-        &task.url,
+        &url,
         task.platform.as_deref(),
         task.referer.as_deref(),
+        task.request_headers.as_deref(),
     )
     .await
     .unwrap_or(FileInfo {
-            size: task.total_size,
-            accept_ranges: false,
-            mime_type: task.mime_type.clone(),
-        });
+        size: task.total_size,
+        accept_ranges: false,
+        mime_type: task.mime_type.clone(),
+    });
     let known_total = if info.size > 0 {
         info.size
     } else {
@@ -405,21 +433,39 @@ async fn download_direct_file(
         return Ok(DownloadResult::Completed(known_total));
     }
 
-    let mut request = apply_media_headers(
-        client.get(&task.url),
-        &task.url,
-        task.platform.as_deref(),
-        task.referer.as_deref(),
+    let mut request = apply_initial_media_range(
+        apply_media_headers(
+            client.get(&url),
+            &url,
+            task.platform.as_deref(),
+            task.referer.as_deref(),
+            task.request_headers.as_deref(),
+        ),
+        &url,
     );
     if resume_from > 0 {
         request = request.header(RANGE, format!("bytes={resume_from}-"));
     }
 
-    let response = request
+    let mut response = request
         .send()
         .await
         .map_err(|e| format!("download request failed: {e}"))?;
-    let status = response.status();
+    let mut status = response.status();
+    if should_retry_without_range(&url, status) {
+        resume_from = 0;
+        response = apply_media_headers(
+            client.get(&url),
+            &url,
+            task.platform.as_deref(),
+            task.referer.as_deref(),
+            task.request_headers.as_deref(),
+        )
+        .send()
+        .await
+        .map_err(|e| format!("download retry failed: {e}"))?;
+        status = response.status();
+    }
     if resume_from > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
         resume_from = 0;
     }
@@ -527,6 +573,7 @@ async fn download_bilibili_stream_pair(
         &video_temp,
         Some("bilibili"),
         referer,
+        task.request_headers.as_deref(),
         0,
         Arc::clone(&cancel),
     )
@@ -542,6 +589,9 @@ async fn download_bilibili_stream_pair(
         &audio_temp,
         Some("bilibili"),
         referer,
+        task.audio_request_headers
+            .as_deref()
+            .or(task.request_headers.as_deref()),
         video_size,
         cancel,
     )
@@ -577,31 +627,130 @@ async fn download_bilibili_stream_pair(
     Ok(DownloadResult::Completed(final_size))
 }
 
+async fn download_youtube_with_yt_dlp(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let page_url = youtube_page_url_for_task(task).ok_or_else(|| {
+        "YouTube page URL is missing; refresh the video page and start the download again"
+            .to_string()
+    })?;
+    let yt_dlp = find_yt_dlp_binary().ok_or_else(|| {
+        "yt-dlp not found; install yt-dlp or put yt-dlp.exe next to the app".to_string()
+    })?;
+
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    let mut command = tokio::process::Command::new(yt_dlp);
+    command
+        .arg("--no-playlist")
+        .arg("--newline")
+        .arg("--no-part")
+        .arg("--ffmpeg-location")
+        .arg(state.ffmpeg.binary())
+        .arg("-f")
+        .arg("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+        .arg("--merge-output-format")
+        .arg("mp4")
+        .arg("-o")
+        .arg(destination)
+        .arg(&page_url);
+
+    if let Some(proxy) = configured_proxy_url() {
+        command.arg("--proxy").arg(proxy);
+    }
+    if let Some(referer) = task
+        .referer
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        command.arg("--referer").arg(referer);
+    }
+
+    let mut child = command
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("start yt-dlp: {e}"))?;
+
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            let _ = child.kill().await;
+            return Ok(DownloadResult::Paused);
+        }
+        match child.try_wait().map_err(|e| format!("wait yt-dlp: {e}"))? {
+            Some(status) => {
+                let output = child
+                    .wait_with_output()
+                    .await
+                    .map_err(|e| format!("read yt-dlp output: {e}"))?;
+                if !status.success() {
+                    return Err(format!(
+                        "yt-dlp failed with exit code {:?}: {}",
+                        status.code(),
+                        yt_dlp_error_message(&output)
+                    ));
+                }
+                break;
+            }
+            None => tokio::time::sleep(Duration::from_millis(250)).await,
+        }
+    }
+
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .map_err(|e| format!("read yt-dlp output file: {e}"))?;
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, final_size)?;
+
+    Ok(DownloadResult::Completed(final_size))
+}
+
 async fn download_bilibili_dash(
     state: &AppState,
     task: &TaskRow,
     destination: &Path,
     cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
+    let url = normalize_media_url(&task.url);
     if let Some(parent) = destination.parent() {
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|e| format!("create download directory: {e}"))?;
     }
 
-    let client = reqwest::Client::new();
+    let client = media_http_client()?;
     let response = apply_media_headers(
-        client.get(&task.url),
-        &task.url,
+        client.get(&url),
+        &url,
         Some("bilibili"),
-        Some(&task.url),
+        Some(&url),
+        task.request_headers.as_deref(),
     )
     .send()
     .await
     .map_err(|e| format!("fetch bilibili page: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("fetch bilibili page got HTTP {}", response.status()));
+        return Err(format!(
+            "fetch bilibili page got HTTP {}",
+            response.status()
+        ));
     }
 
     let html = response
@@ -626,6 +775,7 @@ async fn download_bilibili_dash(
         &video_temp,
         Some("bilibili"),
         Some(&task.url),
+        task.request_headers.as_deref(),
         0,
         Arc::clone(&cancel),
     )
@@ -643,6 +793,9 @@ async fn download_bilibili_dash(
             &audio_temp,
             Some("bilibili"),
             Some(&task.url),
+            task.audio_request_headers
+                .as_deref()
+                .or(task.request_headers.as_deref()),
             video_size,
             cancel,
         )
@@ -689,9 +842,12 @@ async fn download_media_to_file(
     destination: &Path,
     platform: Option<&str>,
     referer: Option<&str>,
+    request_headers: Option<&str>,
     progress_offset: u64,
     cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
+    let url = normalize_media_url(url);
+    let url = url.as_str();
     if let Some(parent) = destination.parent() {
         tokio::fs::create_dir_all(parent)
             .await
@@ -704,17 +860,24 @@ async fn download_media_to_file(
             .map_err(|e| format!("replace media temp file: {e}"))?;
     }
 
-    let client = reqwest::Client::new();
-    let mut request = apply_media_headers(client.get(url), url, platform, referer);
-    if is_bilibili_media_url(url) {
-        request = request.header(RANGE, "bytes=0-");
-    }
+    let client = media_http_client()?;
+    let request = apply_initial_media_range(
+        apply_media_headers(client.get(url), url, platform, referer, request_headers),
+        url,
+    );
 
-    let response = request
+    let mut response = request
         .send()
         .await
         .map_err(|e| format!("media request failed: {e}"))?;
-    let status = response.status();
+    let mut status = response.status();
+    if should_retry_without_range(url, status) {
+        response = apply_media_headers(client.get(url), url, platform, referer, request_headers)
+            .send()
+            .await
+            .map_err(|e| format!("media retry failed: {e}"))?;
+        status = response.status();
+    }
     if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
         return Err(format!("media request got HTTP {status}"));
     }
@@ -833,6 +996,29 @@ fn sanitize_filename(filename: &str) -> String {
     }
 }
 
+fn normalize_media_url(url: &str) -> String {
+    if !is_youtube_media_url(url) {
+        return url.to_string();
+    }
+
+    let Ok(mut parsed) = reqwest::Url::parse(url) else {
+        return url.to_string();
+    };
+    let filtered_pairs = parsed
+        .query_pairs()
+        .filter(|(key, _)| !matches!(key.as_ref(), "range" | "rn" | "rbuf"))
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect::<Vec<_>>();
+    parsed.set_query(None);
+    if !filtered_pairs.is_empty() {
+        let mut pairs = parsed.query_pairs_mut();
+        for (key, value) in filtered_pairs {
+            pairs.append_pair(&key, &value);
+        }
+    }
+    parsed.to_string()
+}
+
 fn resolve_destination(filename: &str, save_path: Option<&str>) -> PathBuf {
     let Some(raw_path) = save_path.map(str::trim).filter(|value| !value.is_empty()) else {
         return default_download_dir_path().join(filename);
@@ -883,13 +1069,121 @@ fn default_download_dir_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+fn media_http_client() -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder();
+    if let Some(proxy_url) = configured_proxy_url() {
+        let proxy = reqwest::Proxy::all(&proxy_url)
+            .map_err(|e| format!("configure proxy {proxy_url}: {e}"))?;
+        builder = builder.proxy(proxy);
+    }
+    builder
+        .build()
+        .map_err(|e| format!("create HTTP client: {e}"))
+}
+
+fn configured_proxy_url() -> Option<String> {
+    env_proxy_url().or_else(windows_internet_proxy_url)
+}
+
+fn env_proxy_url() -> Option<String> {
+    ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .map(|value| value.trim().to_string())
+        .find(|value| !value.is_empty())
+        .map(normalize_proxy_url)
+}
+
+#[cfg(target_os = "windows")]
+fn windows_internet_proxy_url() -> Option<String> {
+    let output = Command::new("reg.exe")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let text = String::from_utf8_lossy(&output.stdout);
+    if !registry_dword_enabled(&text, "ProxyEnable") {
+        return None;
+    }
+    let proxy_server = registry_string_value(&text, "ProxyServer")?;
+    proxy_from_proxy_server(&proxy_server).map(normalize_proxy_url)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_internet_proxy_url() -> Option<String> {
+    None
+}
+
+fn registry_dword_enabled(text: &str, name: &str) -> bool {
+    text.lines().any(|line| {
+        let parts = line.split_whitespace().collect::<Vec<_>>();
+        parts.first().is_some_and(|value| value.eq_ignore_ascii_case(name))
+            && parts
+                .last()
+                .is_some_and(|value| value.eq_ignore_ascii_case("0x1"))
+    })
+}
+
+fn registry_string_value(text: &str, name: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let trimmed = line.trim();
+        if !trimmed
+            .to_ascii_lowercase()
+            .starts_with(&name.to_ascii_lowercase())
+        {
+            return None;
+        }
+        let marker = "REG_SZ";
+        let index = trimmed.find(marker)?;
+        let value = trimmed[index + marker.len()..].trim();
+        (!value.is_empty()).then(|| value.to_string())
+    })
+}
+
+fn proxy_from_proxy_server(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if !trimmed.contains(';') {
+        return Some(trimmed.to_string());
+    }
+    for key in ["https", "http", "socks"] {
+        if let Some(proxy) = trimmed.split(';').find_map(|part| {
+            let (name, proxy) = part.split_once('=')?;
+            name.eq_ignore_ascii_case(key)
+                .then(|| proxy.trim().to_string())
+        }) {
+            if !proxy.is_empty() {
+                return Some(proxy);
+            }
+        }
+    }
+    None
+}
+
+fn normalize_proxy_url(value: String) -> String {
+    if value.contains("://") {
+        value
+    } else {
+        format!("http://{value}")
+    }
+}
+
 async fn get_file_info_with_headers(
     client: &reqwest::Client,
     url: &str,
     platform: Option<&str>,
     referer: Option<&str>,
+    request_headers: Option<&str>,
 ) -> Result<FileInfo, String> {
-    let resp = apply_media_headers(client.head(url), url, platform, referer)
+    let resp = apply_media_headers(client.head(url), url, platform, referer, request_headers)
         .send()
         .await
         .map_err(|e| format!("HEAD request failed: {e}"))?;
@@ -930,27 +1224,137 @@ fn apply_media_headers(
     url: &str,
     platform: Option<&str>,
     referer: Option<&str>,
+    request_headers: Option<&str>,
 ) -> reqwest::RequestBuilder {
-    let request = request
-        .header(USER_AGENT, BROWSER_USER_AGENT)
-        .header(ACCEPT, "*/*");
+    let forwarded_headers = request_headers.and_then(parse_forwarded_request_headers);
+    let request = if forwarded_has_header(&forwarded_headers, USER_AGENT) {
+        request
+    } else {
+        request.header(USER_AGENT, BROWSER_USER_AGENT)
+    };
+    let request = if forwarded_has_header(&forwarded_headers, ACCEPT) {
+        request
+    } else {
+        request.header(ACCEPT, "*/*")
+    };
 
     let referer = referer
         .filter(|value| !value.trim().is_empty())
         .map(str::to_string)
         .or_else(|| default_media_referer(url, platform).map(str::to_string));
 
-    let request = if let Some(referer) = referer {
+    let request = if let Some(referer) =
+        referer.filter(|_| !forwarded_has_header(&forwarded_headers, REFERER))
+    {
         request.header(REFERER, referer)
     } else {
         request
     };
 
-    if let Some(origin) = default_media_origin(url, platform) {
+    let request = if let Some(origin) = default_media_origin(url, platform)
+        .filter(|_| !forwarded_has_header_name(&forwarded_headers, "origin"))
+    {
         request.header("Origin", origin)
     } else {
         request
+    };
+
+    apply_forwarded_request_headers(request, forwarded_headers)
+}
+
+fn apply_forwarded_request_headers(
+    request: reqwest::RequestBuilder,
+    request_headers: Option<Vec<(HeaderName, HeaderValue)>>,
+) -> reqwest::RequestBuilder {
+    let Some(headers) = request_headers else {
+        return request;
+    };
+
+    headers.into_iter().fold(request, |request, (name, value)| {
+        request.header(name, value)
+    })
+}
+
+fn forwarded_has_header(
+    headers: &Option<Vec<(HeaderName, HeaderValue)>>,
+    target: HeaderName,
+) -> bool {
+    headers
+        .as_ref()
+        .is_some_and(|headers| headers.iter().any(|(name, _)| name == target))
+}
+
+fn forwarded_has_header_name(
+    headers: &Option<Vec<(HeaderName, HeaderValue)>>,
+    target: &str,
+) -> bool {
+    headers
+        .as_ref()
+        .is_some_and(|headers| headers.iter().any(|(name, _)| name.as_str() == target))
+}
+
+fn parse_forwarded_request_headers(headers: &str) -> Option<Vec<(HeaderName, HeaderValue)>> {
+    let value = serde_json::from_str::<HashMap<String, String>>(headers).ok()?;
+    let headers = value
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let lower = name.to_ascii_lowercase();
+            if !is_forwarded_request_header_allowed(&lower) {
+                return None;
+            }
+            let name = HeaderName::from_bytes(lower.as_bytes()).ok()?;
+            let value = HeaderValue::from_str(&value).ok()?;
+            Some((name, value))
+        })
+        .collect::<Vec<_>>();
+    (!headers.is_empty()).then_some(headers)
+}
+
+fn is_forwarded_request_header_allowed(name: &str) -> bool {
+    matches!(
+        name,
+        "accept"
+            | "accept-language"
+            | "cookie"
+            | "origin"
+            | "referer"
+            | "user-agent"
+            | "x-client-data"
+            | "x-goog-visitor-id"
+            | "x-youtube-client-name"
+            | "x-youtube-client-version"
+    )
+}
+
+fn serialize_request_headers(
+    headers: Option<&HashMap<String, String>>,
+) -> Result<Option<String>, String> {
+    headers
+        .filter(|value| !value.is_empty())
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|e| format!("serialize request headers: {e}"))
+}
+
+fn apply_initial_media_range(
+    request: reqwest::RequestBuilder,
+    url: &str,
+) -> reqwest::RequestBuilder {
+    if is_bilibili_media_url(url) || is_youtube_media_url(url) {
+        request.header(RANGE, "bytes=0-")
+    } else {
+        request
     }
+}
+
+fn should_retry_without_range(url: &str, status: reqwest::StatusCode) -> bool {
+    (is_bilibili_media_url(url) || is_youtube_media_url(url))
+        && matches!(
+            status,
+            reqwest::StatusCode::BAD_REQUEST
+                | reqwest::StatusCode::FORBIDDEN
+                | reqwest::StatusCode::RANGE_NOT_SATISFIABLE
+        )
 }
 
 fn default_media_referer(url: &str, platform: Option<&str>) -> Option<&'static str> {
@@ -985,22 +1389,68 @@ fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static st
     }
 }
 
-fn normalize_download_filename(filename: &str, url: &str, platform: Option<&str>) -> String {
+fn normalize_download_filename(
+    filename: &str,
+    url: &str,
+    platform: Option<&str>,
+    audio_url: Option<&str>,
+    mime_type: Option<&str>,
+) -> String {
     let lower_name = filename.to_ascii_lowercase();
     let lower_url = url.to_ascii_lowercase();
-    let needs_mp4 = matches!(platform, Some("bilibili") | Some("xiaohongshu") | Some("douyin"))
-        && (lower_name.ends_with(".m4s")
+    if matches!(platform, Some("youtube")) {
+        let extension = youtube_output_extension(url, audio_url, mime_type);
+        if lower_name.ends_with(".m4s")
             || lower_name.ends_with(".m4a")
             || lower_name.ends_with(".bin")
             || !lower_name.contains('.')
-            || lower_url.contains("bilibili.com/video/")
-            || lower_url.contains("bilibili.com/bangumi/play/"));
+            || lower_url.contains("youtube.com/watch")
+            || lower_url.contains("googlevideo.com")
+            || lower_url.contains("youtube.com/videoplayback")
+        {
+            return force_extension(filename, extension);
+        }
+    }
+
+    let needs_mp4 = matches!(
+        platform,
+        Some("bilibili") | Some("xiaohongshu") | Some("douyin")
+    ) && (lower_name.ends_with(".m4s")
+        || lower_name.ends_with(".m4a")
+        || lower_name.ends_with(".bin")
+        || !lower_name.contains('.')
+        || lower_url.contains("bilibili.com/video/")
+        || lower_url.contains("bilibili.com/bangumi/play/"));
 
     if needs_mp4 {
         force_extension(filename, "mp4")
     } else {
         filename.to_string()
     }
+}
+
+fn youtube_output_extension(
+    url: &str,
+    audio_url: Option<&str>,
+    mime_type: Option<&str>,
+) -> &'static str {
+    let audio = audio_url.unwrap_or_default();
+    if contains_webm(url) || contains_webm(audio) || mime_type.is_some_and(contains_webm) {
+        if audio_url.is_some() {
+            "mkv"
+        } else {
+            "webm"
+        }
+    } else {
+        "mp4"
+    }
+}
+
+fn contains_webm(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    lower.contains("webm")
+        || lower.contains("mime=video%2fwebm")
+        || lower.contains("mime=audio%2fwebm")
 }
 
 fn infer_platform_from_url(url: &str) -> Option<String> {
@@ -1030,6 +1480,80 @@ fn force_extension(filename: &str, extension: &str) -> String {
     format!("{stem}.{extension}")
 }
 
+fn youtube_page_url_for_task(task: &TaskRow) -> Option<String> {
+    [task.url.as_str(), task.referer.as_deref().unwrap_or_default()]
+        .into_iter()
+        .find(|value| is_youtube_page_url(value))
+        .map(str::to_string)
+}
+
+pub(crate) fn is_youtube_page_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("youtube.com/watch")
+        || lower.contains("youtube.com/shorts/")
+        || lower.contains("youtube.com/live/")
+        || lower.contains("youtube.com/embed/")
+        || lower.contains("youtu.be/")
+}
+
+fn find_yt_dlp_binary() -> Option<String> {
+    let mut candidates = vec![
+        PathBuf::from("yt-dlp"),
+        PathBuf::from("yt-dlp.exe"),
+        PathBuf::from("yt-dlp/yt-dlp.exe"),
+        PathBuf::from("../yt-dlp/yt-dlp.exe"),
+        PathBuf::from("ffmpeg/yt-dlp.exe"),
+        PathBuf::from("../ffmpeg/yt-dlp.exe"),
+        PathBuf::from("resources/yt-dlp.exe"),
+        PathBuf::from("src-tauri/resources/yt-dlp.exe"),
+    ];
+
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let local_app_data = PathBuf::from(local_app_data);
+        candidates.push(local_app_data.join("VideoTool").join("yt-dlp.exe"));
+        candidates.push(
+            local_app_data
+                .join("Microsoft")
+                .join("WinGet")
+                .join("Links")
+                .join("yt-dlp.exe"),
+        );
+    }
+
+    if let Ok(current_exe) = std::env::current_exe() {
+        for ancestor in current_exe.ancestors().take(8) {
+            candidates.push(ancestor.join("yt-dlp.exe"));
+            candidates.push(ancestor.join("ffmpeg").join("yt-dlp.exe"));
+            candidates.push(ancestor.join("resources").join("yt-dlp.exe"));
+        }
+    }
+
+    candidates
+        .into_iter()
+        .find(|name| yt_dlp_binary_is_usable(name))
+        .map(|path| path.to_string_lossy().to_string())
+}
+
+fn yt_dlp_binary_is_usable(path: &Path) -> bool {
+    Command::new(path)
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+fn yt_dlp_error_message(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stderr
+        .lines()
+        .rev()
+        .chain(stdout.lines().rev())
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("no error output")
+        .to_string()
+}
+
 fn is_bilibili_page_task(task: &TaskRow) -> bool {
     matches!(task.platform.as_deref(), Some("bilibili")) && is_bilibili_page_url(&task.url)
 }
@@ -1037,10 +1561,7 @@ fn is_bilibili_page_task(task: &TaskRow) -> bool {
 fn is_bilibili_stream_pair_task(task: &TaskRow) -> bool {
     matches!(task.platform.as_deref(), Some("bilibili"))
         && is_bilibili_media_url(&task.url)
-        && task
-            .audio_url
-            .as_deref()
-            .is_some_and(is_bilibili_media_url)
+        && task.audio_url.as_deref().is_some_and(is_bilibili_media_url)
 }
 
 fn is_bilibili_page_url(url: &str) -> bool {
@@ -1052,10 +1573,23 @@ fn is_bilibili_media_url(url: &str) -> bool {
     url.to_ascii_lowercase().contains("bilivideo.com")
 }
 
+fn is_youtube_media_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("googlevideo.com") || lower.contains("youtube.com/videoplayback")
+}
+
 fn extract_bilibili_playinfo(html: &str) -> Option<String> {
-    let re = regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
+    let re =
+        regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
     let captures = re.captures(html)?;
-    Some(captures.get(1)?.as_str().trim().trim_end_matches(';').to_string())
+    Some(
+        captures
+            .get(1)?
+            .as_str()
+            .trim()
+            .trim_end_matches(';')
+            .to_string(),
+    )
 }
 
 fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
@@ -1199,7 +1733,10 @@ fn browser_integration_candidate_roots(app: &tauri::AppHandle) -> Vec<PathBuf> {
 
 fn copy_required_file(source: &Path, destination: &Path) -> Result<(), String> {
     if !source.is_file() {
-        return Err(format!("source file not found: {}", source.to_string_lossy()));
+        return Err(format!(
+            "source file not found: {}",
+            source.to_string_lossy()
+        ));
     }
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("create file parent: {e}"))?;
@@ -1217,7 +1754,10 @@ fn copy_optional_file(source: &Path, destination: &Path) -> Result<(), String> {
 
 fn copy_dir_contents(source: &Path, destination: &Path) -> Result<(), String> {
     if !source.is_dir() {
-        return Err(format!("source directory not found: {}", source.to_string_lossy()));
+        return Err(format!(
+            "source directory not found: {}",
+            source.to_string_lossy()
+        ));
     }
     std::fs::create_dir_all(destination).map_err(|e| format!("create directory: {e}"))?;
     for entry in std::fs::read_dir(source).map_err(|e| format!("read directory: {e}"))? {
@@ -1272,7 +1812,16 @@ fn register_native_host_registry(manifest_path: &Path) -> Result<(), String> {
         edge_native_host_registry_key(),
     ] {
         let status = Command::new("reg.exe")
-            .args(["add", key, "/ve", "/t", "REG_SZ", "/d", &manifest_path, "/f"])
+            .args([
+                "add",
+                key,
+                "/ve",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &manifest_path,
+                "/f",
+            ])
             .status()
             .map_err(|e| format!("run reg.exe: {e}"))?;
         if !status.success() {
@@ -1378,9 +1927,7 @@ fn open_path(path: &Path) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let launched = Command::new("xdg-open").arg(path).spawn();
 
-    launched
-        .map(|_| ())
-        .map_err(|e| format!("open path: {e}"))
+    launched.map(|_| ()).map_err(|e| format!("open path: {e}"))
 }
 
 fn reveal_path(path: &Path) -> Result<(), String> {

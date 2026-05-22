@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -9,7 +8,9 @@
     .item { padding: 10px; border: 1px solid #e5e5e5; border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: background .15s; }
     .item:hover { background: #fdf0ed; border-color: #d94526; }
     .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .meta { font-size: 11px; color: #999; display: flex; gap: 8px; margin-top: 2px; }
+    #candidates { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+    .meta { font-size: 11px; color: #999; display: flex; gap: 8px; margin-top: 2px; min-width: 0; }
+    .meta span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .source { background: #f5f5f5; padding: 0 4px; border-radius: 3px; }
     .empty { color: #999; text-align: center; padding: 32px 24px; font-size: 13px; }
     .actions { display: flex; gap: 8px; margin-top: 12px; }
@@ -19,10 +20,10 @@
 </head>
 <body>
   <h3>Video Tool <span id="tabCount"></span></h3>
-  <div id="candidates"><div class="empty">检测中...</div></div>
+  <div id="candidates"><div class="empty">&#26816;&#27979;&#20013;...</div></div>
   <div class="actions">
-    <button id="downloadAll">下载全部</button>
-    <button id="refresh">刷新</button>
+    <button id="downloadAll">&#19979;&#36733;&#20840;&#37096;</button>
+    <button id="refresh">&#21047;&#26032;</button>
   </div>
   <script src="popup.js"></script>
 </body>

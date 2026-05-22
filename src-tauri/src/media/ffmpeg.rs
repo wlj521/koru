@@ -16,7 +16,9 @@ impl Ffmpeg {
     }
 
     pub fn with_binary(bin: &str) -> Self {
-        Self { bin: bin.to_string() }
+        Self {
+            bin: bin.to_string(),
+        }
     }
 
     pub fn find_binary() -> Option<String> {
@@ -28,7 +30,12 @@ impl Ffmpeg {
         ];
         candidates
             .iter()
-            .find(|name| std::process::Command::new(name).arg("-version").output().is_ok())
+            .find(|name| {
+                std::process::Command::new(name)
+                    .arg("-version")
+                    .output()
+                    .is_ok()
+            })
             .map(|s| s.to_string())
     }
 
@@ -39,40 +46,55 @@ impl Ffmpeg {
             .is_ok()
     }
 
+    pub fn binary(&self) -> &str {
+        &self.bin
+    }
+
     pub async fn merge_audio_video(
         &self,
         audio: &Path,
         video: &Path,
         output: &Path,
     ) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let output_result = Command::new(&self.bin)
             .args([
-                "-i", &video.to_string_lossy(),
-                "-i", &audio.to_string_lossy(),
-                "-c", "copy",
+                "-y",
+                "-hide_banner",
+                "-i",
+                &video.to_string_lossy(),
+                "-i",
+                &audio.to_string_lossy(),
+                "-map",
+                "0:v:0?",
+                "-map",
+                "1:a:0?",
+                "-c",
+                "copy",
+                "-shortest",
                 &output.to_string_lossy(),
             ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
+            .output()
             .await
             .map_err(|e| format!("ffmpeg exec: {e}"))?;
 
-        if !status.success() {
-            return Err(format!("ffmpeg merge failed with exit code {:?}", status.code()));
+        if !output_result.status.success() {
+            let stderr = String::from_utf8_lossy(&output_result.stderr);
+            return Err(format!(
+                "ffmpeg merge failed with exit code {:?}: {}",
+                output_result.status.code(),
+                stderr.lines().last().unwrap_or("").trim()
+            ));
         }
         Ok(())
     }
 
-    pub async fn remux_to_mp4(
-        &self,
-        input: &Path,
-        output: &Path,
-    ) -> Result<(), String> {
+    pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
         let status = Command::new(&self.bin)
             .args([
-                "-i", &input.to_string_lossy(),
-                "-c", "copy",
+                "-i",
+                &input.to_string_lossy(),
+                "-c",
+                "copy",
                 &output.to_string_lossy(),
             ])
             .stdout(Stdio::null())
@@ -82,21 +104,23 @@ impl Ffmpeg {
             .map_err(|e| format!("ffmpeg remux: {e}"))?;
 
         if !status.success() {
-            return Err(format!("ffmpeg remux failed with exit code {:?}", status.code()));
+            return Err(format!(
+                "ffmpeg remux failed with exit code {:?}",
+                status.code()
+            ));
         }
         Ok(())
     }
 
-    pub async fn convert_m3u8_to_mp4(
-        &self,
-        m3u8: &str,
-        output: &Path,
-    ) -> Result<(), String> {
+    pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
         let status = Command::new(&self.bin)
             .args([
-                "-i", m3u8,
-                "-c", "copy",
-                "-bsf:a", "aac_adtstoasc",
+                "-i",
+                m3u8,
+                "-c",
+                "copy",
+                "-bsf:a",
+                "aac_adtstoasc",
                 &output.to_string_lossy(),
             ])
             .stdout(Stdio::null())
@@ -106,22 +130,25 @@ impl Ffmpeg {
             .map_err(|e| format!("ffmpeg m3u8: {e}"))?;
 
         if !status.success() {
-            return Err(format!("ffmpeg m3u8 conversion failed with exit code {:?}", status.code()));
+            return Err(format!(
+                "ffmpeg m3u8 conversion failed with exit code {:?}",
+                status.code()
+            ));
         }
         Ok(())
     }
 
-    pub async fn concat_segments(
-        &self,
-        file_list: &Path,
-        output: &Path,
-    ) -> Result<(), String> {
+    pub async fn concat_segments(&self, file_list: &Path, output: &Path) -> Result<(), String> {
         let status = Command::new(&self.bin)
             .args([
-                "-f", "concat",
-                "-safe", "0",
-                "-i", &file_list.to_string_lossy(),
-                "-c", "copy",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                &file_list.to_string_lossy(),
+                "-c",
+                "copy",
                 &output.to_string_lossy(),
             ])
             .stdout(Stdio::null())
@@ -131,7 +158,10 @@ impl Ffmpeg {
             .map_err(|e| format!("ffmpeg concat: {e}"))?;
 
         if !status.success() {
-            return Err(format!("ffmpeg concat failed with exit code {:?}", status.code()));
+            return Err(format!(
+                "ffmpeg concat failed with exit code {:?}",
+                status.code()
+            ));
         }
         Ok(())
     }
