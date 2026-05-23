@@ -358,9 +358,11 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         pageUrl: window.location.href,
         referer: window.location.href,
         height: format.height || 0,
+        fps: format.fps || 0,
         bitrate: format.bandwidth || format.bitrate || 0,
-        contentLength: format.contentLength || 0,
-        qualityLabel: format.qualityLabel,
+        contentLength: trustedContentLength(format.contentLength),
+        qualityLabel: normalizedQualityLabel(format.qualityLabel, format.height),
+        container: format.format,
         captureSource: 'player',
       }))
   }
@@ -411,7 +413,7 @@ function mergeCandidateMetadata(existing: Candidate, incoming: Candidate): Candi
     fps: existing.fps || incoming.fps,
     bitrate: existing.bitrate || incoming.bitrate,
     qualityLabel: existing.qualityLabel || incoming.qualityLabel,
-    contentLength: Math.max(existing.contentLength || 0, incoming.contentLength || 0) || undefined,
+    contentLength: chooseContentLength(existing, incoming),
     itag: existing.itag || incoming.itag,
     container: existing.container || incoming.container,
     formatSelector: existing.formatSelector || incoming.formatSelector,
@@ -431,6 +433,30 @@ function chooseContentCandidateUrl(existing: Candidate, incoming: Candidate) {
     return incoming.url
   }
   return existing.url
+}
+
+function trustedContentLength(value?: number) {
+  const parsed = Number(value || 0)
+  return Number.isFinite(parsed) && parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : undefined
+}
+
+function chooseContentLength(existing: Candidate, incoming: Candidate) {
+  const current = trustedContentLength(existing.contentLength)
+  const next = trustedContentLength(incoming.contentLength)
+  if (!next) return current
+  if (!current) return next
+  if (incoming.captureSource === 'player' && existing.captureSource !== 'player') return next
+  if (existing.captureSource === 'player' && incoming.captureSource !== 'player') return current
+  return Math.max(current, next)
+}
+
+function normalizedQualityLabel(label?: string, height?: number) {
+  const cleaned = String(label || '').trim()
+  const numericHeight = Number(height || 0)
+  if (/^\d+\s*p$/i.test(cleaned)) return cleaned.replace(/\s+/g, '').toLowerCase()
+  if (/^\d+\s*P\b/.test(cleaned)) return cleaned.replace(/^(\d+)\s*P/, '$1p')
+  if (cleaned) return cleaned
+  return numericHeight > 0 ? `${numericHeight}p` : undefined
 }
 
 function contentCandidateKey(candidate: Candidate) {
@@ -530,6 +556,35 @@ function isLikelyAudioUrl(url: string) {
     || /\/audio[/?&._-]/i.test(url)
     || /[?&]audio=/i.test(url)
     || lower.includes('audioonly')
+}
+
+function isLikelyStaticAssetUrl(url: string) {
+  return /\.(css|js|json|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)(\?|$)/i.test(url.toLowerCase())
+}
+
+function isNonVideoMimeType(mimeType?: string) {
+  const lower = String(mimeType || '').toLowerCase()
+  if (!lower) return false
+  return lower.startsWith('text/')
+    || lower.startsWith('image/')
+    || lower.startsWith('font/')
+    || lower.includes('javascript')
+    || lower.includes('json')
+    || lower.includes('css')
+    || lower.includes('html')
+    || lower.includes('xml')
+}
+
+function isLikelyPlatformMediaUrl(url: string, platform: string) {
+  const lower = url.toLowerCase()
+  if (/\.(mp4|m4v|m4s|webm|m3u8|mpd)(\?|$)/i.test(lower)) return true
+  if (lower.includes('mime=video')) return true
+  if (platform === 'bilibili') return lower.includes('bilivideo.com')
+  if (platform === 'douyin') return lower.includes('douyinvod.com') || lower.includes('douyin.com/obj/')
+  if (platform === 'xiaohongshu') {
+    return lower.includes('sns-video') || (lower.includes('xhscdn') && lower.includes('video'))
+  }
+  return false
 }
 
 function sanitizeFilename(value: string) {
@@ -650,15 +705,24 @@ function candidatesForVideo(video?: HTMLVideoElement) {
 }
 
 function isUnusableCandidate(candidate: Candidate, platform: string) {
-  if (platform !== 'youtube') return false
-  if (youtubePageUrlFrom(candidate.url)) return false
-  if (candidate.formatSelector) return false
   const lower = candidate.url.toLowerCase()
-  const sourceIsUsable = candidate.captureSource === 'network' || candidate.captureSource === 'player'
-  return !sourceIsUsable
-    || lower.includes('youtube.com/watch')
-    || lower.includes('youtu.be/')
-    || !isYoutubeMediaCandidateUrl(candidate.url)
+  if (platform === 'youtube') {
+    if (youtubePageUrlFrom(candidate.url)) return false
+    if (candidate.formatSelector) return false
+    const sourceIsUsable = candidate.captureSource === 'network' || candidate.captureSource === 'player'
+    return !sourceIsUsable
+      || lower.includes('youtube.com/watch')
+      || lower.includes('youtu.be/')
+      || !isYoutubeMediaCandidateUrl(candidate.url)
+  }
+
+  if (isLikelyStaticAssetUrl(candidate.url) || isNonVideoMimeType(candidate.mimeType)) return true
+  if (candidate.mimeType === 'text/html' && candidate.captureSource !== 'page') return true
+  if (candidate.captureSource === 'network' && !isLikelyPlatformMediaUrl(candidate.url, platform)) return true
+  if (['bilibili', 'douyin', 'xiaohongshu'].includes(platform)) {
+    return candidate.source !== platform && candidate.source !== 'video'
+  }
+  return false
 }
 
 function candidateScore(candidate: Candidate, platform: string) {
@@ -683,7 +747,7 @@ function candidateScore(candidate: Candidate, platform: string) {
   }
 
   if (platform === 'xiaohongshu') {
-    if (lower.includes('xhscdn.com') || lower.includes('sns-video')) score += 140
+    if (lower.includes('xhscdn') || lower.includes('sns-video')) score += 140
     if (lower.includes('xiaohongshu.com/explore/')) score += 30
   }
 
@@ -849,18 +913,23 @@ function menuCandidateTitleLabel(candidate: Candidate) {
 }
 
 function menuCandidateOptions(items: Candidate[]) {
-  const menuItems = detectPlatform() === 'youtube' && items.some(candidate => !isYoutubePageCandidate(candidate))
+  const platform = detectPlatform()
+  let menuItems = platform === 'youtube' && items.some(candidate => !isYoutubePageCandidate(candidate))
     ? items.filter(candidate => !isYoutubePageCandidate(candidate))
     : items
+  const platformFormats = platform !== 'youtube'
+    ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
+    : []
+  if (platformFormats.length > 0) menuItems = platformFormats
   const seen = new Set<string>()
   const result: Candidate[] = []
   for (const candidate of menuItems) {
     if (!isYoutubePageCandidate(candidate) && candidate.contentLength && candidate.contentLength < 100_000) continue
     const quality = candidate.qualityLabel || candidate.height || ''
-    const sizeBucket = candidate.contentLength ? Math.round(candidate.contentLength / 1024 / 1024) : ''
+    const urlKey = quality ? '' : contentStableMediaUrl(candidate.url)
     const key = isYoutubePageCandidate(candidate)
       ? `youtube:page:${youtubePageUrlFrom(candidate.url)}`
-      : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${sizeBucket}:${Boolean(candidate.audioUrl)}:${candidate.captureSource}`
+      : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${Boolean(candidate.audioUrl)}:${urlKey}`
     if (seen.has(key)) continue
     seen.add(key)
     result.push(candidate)

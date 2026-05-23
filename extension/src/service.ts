@@ -86,7 +86,7 @@ function detectSource(url: string) {
   if (lower.includes('youtube.com') || lower.includes('googlevideo.com')) return 'youtube'
   if (lower.includes('bilibili.com') || lower.includes('bilivideo.com')) return 'bilibili'
   if (lower.includes('douyin.com') || lower.includes('douyinvod.com')) return 'douyin'
-  if (lower.includes('xiaohongshu.com') || lower.includes('xhscdn.com')) return 'xiaohongshu'
+  if (lower.includes('xiaohongshu.com') || lower.includes('xhscdn') || lower.includes('sns-video')) return 'xiaohongshu'
   return 'video'
 }
 
@@ -95,6 +95,13 @@ function mediaMimeType(url: string) {
   if (lower.includes('.m3u8')) return 'application/vnd.apple.mpegurl'
   if (lower.includes('.mpd')) return 'application/dash+xml'
   return 'video/mp4'
+}
+
+function responseHeaderValue(headers: chrome.webRequest.HttpHeader[] | undefined, name: string) {
+  return headers
+    ?.find(header => header.name.toLowerCase() === name)
+    ?.value
+    ?.toLowerCase() || ''
 }
 
 function mediaFilename(url: string, source: string) {
@@ -245,8 +252,7 @@ function isMediaRequest(url: string) {
     || lower.includes('bilivideo.com')
     || lower.includes('douyinvod.com')
     || lower.includes('googlevideo.com')
-    || lower.includes('sns-video')
-    || lower.includes('xhscdn.com')
+    || isXhsVideoRequest(url)
 }
 
 function isAudioRequest(url: string) {
@@ -257,6 +263,47 @@ function isAudioRequest(url: string) {
     || /\/audio[/?&._-]/i.test(url)
     || /[?&]audio=/i.test(url)
     || lower.includes('audioonly')
+}
+
+function isXhsVideoRequest(url: string) {
+  const lower = url.toLowerCase()
+  if (/\.(css|js|json|png|jpe?g|gif|webp|avif|svg|woff2?|ttf|otf)(\?|$)/i.test(lower)) return false
+  return lower.includes('sns-video')
+    || (lower.includes('xhscdn') && (lower.includes('/video') || /\.(mp4|m4v|m3u8|mpd)(\?|$)/i.test(lower)))
+}
+
+function isMediaContentType(contentType: string) {
+  return contentType.startsWith('video/')
+    || contentType.includes('mpegurl')
+    || contentType.includes('dash+xml')
+    || contentType.includes('mp4')
+    || contentType.includes('octet-stream')
+}
+
+function isDefinitelyNotMediaContentType(contentType: string) {
+  if (!contentType) return false
+  return contentType.startsWith('text/')
+    || contentType.startsWith('image/')
+    || contentType.startsWith('font/')
+    || contentType.includes('javascript')
+    || contentType.includes('json')
+    || contentType.includes('css')
+    || contentType.includes('html')
+    || contentType.includes('xml')
+}
+
+function trustedMediaSize(value: number) {
+  return Number.isFinite(value) && value >= 100_000 && value <= 200 * 1024 * 1024 * 1024 ? value : 0
+}
+
+function mediaSizeFromHeaders(details: { responseHeaders?: chrome.webRequest.HttpHeader[]; statusCode?: number }) {
+  const contentRange = responseHeaderValue(details.responseHeaders, 'content-range')
+  const rangeMatch = /\/(\d+)\s*$/.exec(contentRange)
+  if (rangeMatch) return trustedMediaSize(Number(rangeMatch[1]))
+
+  const contentLength = Number(responseHeaderValue(details.responseHeaders, 'content-length') || 0)
+  if (details.statusCode === 206) return 0
+  return trustedMediaSize(contentLength)
 }
 
 function mergeCandidates(first: Candidate[], second: Candidate[]) {
@@ -716,13 +763,8 @@ chrome.webRequest.onErrorOccurred.addListener((details) => {
 
 chrome.webRequest.onHeadersReceived.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
-  const contentType = details.responseHeaders
-    ?.find(header => header.name.toLowerCase() === 'content-type')
-    ?.value
-    ?.toLowerCase() || ''
-  const contentLength = Number(details.responseHeaders
-    ?.find(header => header.name.toLowerCase() === 'content-length')
-    ?.value || 0)
+  const contentType = responseHeaderValue(details.responseHeaders, 'content-type')
+  const contentLength = mediaSizeFromHeaders(details)
 
   const source = detectSource(details.url)
   const pageUrl = details.initiator || ''
@@ -731,7 +773,6 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
   const requestHeaders = requestHeadersById.get(details.requestId) || requestHeadersForUrl(details.url)
   if (source === 'youtube') {
     if (!isYoutubeMediaRequest(details.url)) return
-    if (contentLength > 0 && contentLength < 100_000) return
 
     const isAudio = contentType.startsWith('audio/') || isAudioRequest(details.url)
     const isVideo = contentType.startsWith('video/') || isYoutubeVideoRequest(details.url)
@@ -762,8 +803,9 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
     return
   }
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
-  if (!isMediaRequest(details.url) && !contentType.startsWith('video/')) return
-  if (contentLength > 0 && contentLength < 100_000) return
+  if (isDefinitelyNotMediaContentType(contentType)) return
+  if (!isMediaRequest(details.url) && !isMediaContentType(contentType)) return
+  if (!isMediaContentType(contentType) && !isMediaRequest(details.url)) return
 
   rememberTabCandidate(details.tabId, {
     url: mediaUrl,

@@ -20,13 +20,17 @@ interface DouyinFormat {
   bitrate: number
   contentLength: number
   format: string
+  mimeType: string
 }
 
 const DOUYIN_API_PATTERNS = [
   /\/aweme\/v\d+\/web\/aweme\/detail/i,
+  /\/aweme\/v\d+\/web\/aweme\/post/i,
   /\/aweme\/v\d+\/web\/feed/i,
   /\/aweme\/v\d+\/feed/i,
   /\/aweme\/v\d+\/web\/tab\/feed/i,
+  /\/aweme\/v\d+\/web\/general\/search/i,
+  /\/aweme\/v\d+\/web\/video\/info/i,
   /\/web\/api\/v\d+\/aweme\/iteminfo/i,
 ]
 
@@ -38,7 +42,7 @@ function normalizeDouyinUrl(value?: string) {
     .replace(/\\\//g, '/')
     .replace(/&amp;/g, '&')
   if (decoded.startsWith('//')) return `https:${decoded}`
-  return decoded
+  return /^https?:\/\//i.test(decoded) ? decoded : ''
 }
 
 function pickAddressUrl(address?: DouyinAddress) {
@@ -51,7 +55,7 @@ function cleanDouyinTitle(value?: string) {
     .replace(/\s+/g, ' ')
     .replace(/\u0000/g, '')
     .trim()
-  if (!text || /^抖音\s*[-_]\s*记录美好生活/i.test(text)) return ''
+  if (!text || /^douyin\s*[-_]\s*/i.test(text)) return ''
   return text
 }
 
@@ -61,17 +65,59 @@ function pageTitleFallback() {
   return cleanDouyinTitle(metaTitle) || cleanDouyinTitle(description) || cleanDouyinTitle(document.title)
 }
 
+function douyinNumber(value: unknown) {
+  const parsed = Number(value || 0)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function douyinTrustedSize(value: unknown) {
+  const parsed = douyinNumber(value)
+  return parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : 0
+}
+
+function labelFromDouyinGear(gear?: string) {
+  const text = String(gear || '').trim()
+  const heightMatch = /(?:^|[_-])(\d{3,4})(?:[_-]|$)/.exec(text)
+  if (heightMatch) return `${Number(heightMatch[1])}p`
+  if (/origin|source/i.test(text)) return 'source'
+  if (/normal|default/i.test(text)) return 'default'
+  return text
+}
+
 function qualityLabelFromBitrate(item: DouyinBitrate, address?: DouyinAddress) {
-  if (item.gear_name) return item.gear_name
-  const height = Number(address?.height || 0)
-  if (height > 0) return `${height}P`
+  const height = douyinNumber(address?.height)
+  if (height > 0) return `${height}p`
+  const gearLabel = labelFromDouyinGear(item.gear_name)
+  if (gearLabel) return gearLabel
   if (item.quality_type !== undefined) return `Q${item.quality_type}`
-  return '默认'
+  return 'default'
 }
 
 function pushUniqueFormat(formats: DouyinFormat[], format: DouyinFormat) {
   if (!format.url || formats.some(item => item.url === format.url)) return
   formats.push(format)
+}
+
+function pushAddressFormat(
+  formats: DouyinFormat[],
+  address: DouyinAddress | undefined,
+  video: any,
+  qualityLabel: string,
+  bitrate = 0,
+) {
+  const url = pickAddressUrl(address)
+  if (!url) return
+  const height = douyinNumber(address?.height || video.height)
+  pushUniqueFormat(formats, {
+    url,
+    qualityLabel: height > 0 && !/\d+p/i.test(qualityLabel) ? `${height}p ${qualityLabel}` : qualityLabel,
+    width: douyinNumber(address?.width || video.width),
+    height,
+    bitrate,
+    contentLength: douyinTrustedSize(address?.data_size),
+    format: 'mp4',
+    mimeType: 'video/mp4',
+  })
 }
 
 function collectDouyinFormats(video: any): DouyinFormat[] {
@@ -90,24 +136,37 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
     pushUniqueFormat(formats, {
       url,
       qualityLabel: qualityLabelFromBitrate(item, address),
-      width: Number(address?.width || video.width || 0),
-      height: Number(address?.height || video.height || 0),
-      bitrate: Number(item.bit_rate || 0),
-      contentLength: Number(address?.data_size || 0),
+      width: douyinNumber(address?.width || video.width),
+      height: douyinNumber(address?.height || video.height),
+      bitrate: douyinNumber(item.bit_rate),
+      contentLength: douyinTrustedSize(address?.data_size),
       format: 'mp4',
+      mimeType: 'video/mp4',
     })
   }
 
   if (fallbackUrl) {
+    const height = douyinNumber(fallbackAddress?.height || video.height)
     pushUniqueFormat(formats, {
       url: fallbackUrl,
-      qualityLabel: Number(fallbackAddress?.height || video.height || 0) > 0 ? `${Number(fallbackAddress?.height || video.height)}P` : '默认',
-      width: Number(fallbackAddress?.width || video.width || 0),
-      height: Number(fallbackAddress?.height || video.height || 0),
-      bitrate: Number(video.bit_rate || 0),
-      contentLength: Number(fallbackAddress?.data_size || 0),
+      qualityLabel: height > 0 ? `${height}p` : 'default',
+      width: douyinNumber(fallbackAddress?.width || video.width),
+      height,
+      bitrate: douyinNumber(video.bit_rate),
+      contentLength: douyinTrustedSize(fallbackAddress?.data_size),
       format: 'mp4',
+      mimeType: 'video/mp4',
     })
+  }
+
+  const extraAddresses: Array<[DouyinAddress | undefined, string]> = [
+    [video.play_addr_h264, 'H264'],
+    [video.play_addr_265, 'H265'],
+    [video.play_addr_bytevc1, 'ByteVC1'],
+    [video.play_addr_lowbr, 'low bitrate'],
+  ]
+  for (const [address, label] of extraAddresses) {
+    pushAddressFormat(formats, address, video, label, douyinNumber(video.bit_rate))
   }
 
   return formats.sort((a, b) =>
@@ -146,10 +205,9 @@ function findDouyinDetail(value: unknown, depth = 0, seen = new WeakSet<object>(
   const priorityKeys = ['aweme_detail', 'aweme', 'detail', 'item', 'data', 'video']
   for (const key of priorityKeys) {
     const nested = obj[key]
-    if (nested) {
-      const result = findDouyinDetail(nested, depth + 1, seen)
-      if (result) return result
-    }
+    if (!nested) continue
+    const result = findDouyinDetail(nested, depth + 1, seen)
+    if (result) return result
   }
 
   const lists = [obj.aweme_list, obj.item_list, obj.items, obj.list]
@@ -196,9 +254,22 @@ function dispatchRepeated(detail: any) {
 }
 
 function tryReadRenderData() {
+  for (const state of [
+    (window as any).__INITIAL_STATE__,
+    (window as any).__UNIVERSAL_DATA_FOR_REHYDRATION__,
+    (window as any).SIGI_STATE,
+  ]) {
+    const detail = parseDouyinPayload(state)
+    if (detail) {
+      dispatchRepeated(detail)
+      return
+    }
+  }
+
   const scripts = [
     document.querySelector<HTMLScriptElement>('script#RENDER_DATA')?.textContent || '',
     document.querySelector<HTMLScriptElement>('script#SIGI_STATE')?.textContent || '',
+    document.querySelector<HTMLScriptElement>('script#__UNIVERSAL_DATA_FOR_REHYDRATION__')?.textContent || '',
   ].filter(Boolean)
 
   for (const text of scripts) {
