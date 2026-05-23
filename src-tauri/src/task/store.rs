@@ -56,6 +56,7 @@ impl TaskStore {
         self.ensure_column("tasks", "referer", "TEXT")?;
         self.ensure_column("tasks", "request_headers", "TEXT")?;
         self.ensure_column("tasks", "audio_request_headers", "TEXT")?;
+        self.ensure_column("tasks", "format_selector", "TEXT")?;
         Ok(())
     }
 
@@ -94,12 +95,13 @@ impl TaskStore {
         referer: Option<&str>,
         request_headers: Option<&str>,
         audio_request_headers: Option<&str>,
+        format_selector: Option<&str>,
     ) -> Result<i64, String> {
         self.conn
             .execute(
-                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer, request_headers, audio_request_headers)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform, audio_url, referer, request_headers, audio_request_headers],
+                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector],
             )
             .map_err(|e| format!("insert task: {e}"))?;
         Ok(self.conn.last_insert_rowid())
@@ -108,7 +110,7 @@ impl TaskStore {
     pub fn list_tasks(&self) -> Result<Vec<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers FROM tasks ORDER BY created_at DESC")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector FROM tasks ORDER BY created_at DESC")
             .map_err(|e| format!("prepare: {e}"))?;
 
         let rows = stmt
@@ -132,6 +134,7 @@ impl TaskStore {
                     referer: row.get(14)?,
                     request_headers: row.get(15)?,
                     audio_request_headers: row.get(16)?,
+                    format_selector: row.get(17)?,
                 })
             })
             .map_err(|e| format!("query: {e}"))?;
@@ -146,7 +149,7 @@ impl TaskStore {
     pub fn get_task(&self, task_id: i64) -> Result<Option<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers FROM tasks WHERE id = ?1")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector FROM tasks WHERE id = ?1")
             .map_err(|e| format!("prepare get task: {e}"))?;
 
         let mut rows = stmt
@@ -170,6 +173,7 @@ impl TaskStore {
                     referer: row.get(14)?,
                     request_headers: row.get(15)?,
                     audio_request_headers: row.get(16)?,
+                    format_selector: row.get(17)?,
                 })
             })
             .map_err(|e| format!("query get task: {e}"))?;
@@ -282,6 +286,8 @@ pub struct TaskRow {
     pub request_headers: Option<String>,
     #[serde(skip_serializing)]
     pub audio_request_headers: Option<String>,
+    #[serde(skip_serializing)]
+    pub format_selector: Option<String>,
 }
 
 impl std::str::FromStr for TaskStatus {
@@ -317,6 +323,7 @@ mod tests {
                 4,
                 Some("video/mp4"),
                 Some("generic"),
+                None,
                 None,
                 None,
                 None,

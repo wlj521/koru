@@ -8,6 +8,12 @@ interface Candidate {
   audioRequestHeaders?: Record<string, string>
   pageUrl?: string
   referer?: string
+  contentLength?: number
+  height?: number
+  bitrate?: number
+  qualityLabel?: string
+  captureSource?: string
+  formatSelector?: string
 }
 
 function escapeHtml(value?: string) {
@@ -42,6 +48,7 @@ function popupYoutubePageUrl(url?: string) {
 
 function compactCandidates(items: Candidate[]) {
   const youtubePages = items.filter(candidate => candidate.source === 'youtube' && popupYoutubePageUrl(candidate.url))
+  const nonYoutubePages = items.filter(candidate => !(candidate.source === 'youtube' && popupYoutubePageUrl(candidate.url)))
   if (youtubePages.length > 0) {
     const latestByPage = new Map<string, Candidate>()
     youtubePages.forEach(candidate => {
@@ -56,9 +63,13 @@ function compactCandidates(items: Candidate[]) {
         audioRequestHeaders: undefined,
       })
     })
-    return [...latestByPage.values()]
+    return [...latestByPage.values(), ...dedupeCandidates(nonYoutubePages)]
   }
 
+  return dedupeCandidates(items)
+}
+
+function dedupeCandidates(items: Candidate[]) {
   const seen = new Set<string>()
   return items.filter(candidate => {
     const key = `${candidate.source}:${candidate.url}`
@@ -66,6 +77,26 @@ function compactCandidates(items: Candidate[]) {
     seen.add(key)
     return true
   })
+}
+
+function popupFormatBytes(bytes?: number) {
+  if (!bytes || bytes <= 0) return ''
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let index = 0
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024
+    index += 1
+  }
+  return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
+}
+
+function candidateMeta(candidate: Candidate) {
+  return [
+    candidate.qualityLabel || (candidate.height ? `${candidate.height}P` : ''),
+    popupFormatBytes(candidate.contentLength),
+    candidate.captureSource === 'network' ? '\u6d4f\u89c8\u5668\u76f4\u94fe' : '',
+  ].filter(Boolean).join(' / ')
 }
 
 function sendDownload(candidate: Candidate) {
@@ -79,6 +110,7 @@ function sendDownload(candidate: Candidate) {
     audioRequestHeaders: candidate.audioRequestHeaders,
     pageUrl: candidate.pageUrl,
     referer: candidate.referer,
+    formatSelector: candidate.formatSelector,
   })
 }
 
@@ -103,6 +135,7 @@ chrome.storage.local.get(['candidates'], (result) => {
         <div class="name">${escapeHtml(c.filename)}</div>
         <div class="meta">
           <span class="source">${escapeHtml(c.source)}</span>
+          <span>${escapeHtml(candidateMeta(c))}</span>
           <span>${escapeHtml(c.url)}</span>
         </div>
       </div>`

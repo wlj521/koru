@@ -1,4 +1,5 @@
 interface YoutubeFormat {
+  itag?: number
   url?: string
   signatureCipher?: string
   cipher?: string
@@ -6,6 +7,7 @@ interface YoutubeFormat {
   qualityLabel?: string
   width?: number
   height?: number
+  fps?: number
   bitrate?: number
   contentLength?: string
   audioQuality?: string
@@ -17,11 +19,14 @@ interface YoutubePlatformFormat {
   qualityLabel: string
   width: number
   height: number
+  fps: number
   bitrate: number
   contentLength: number
   format: string
   mimeType: string
   audioUrl?: string
+  itag?: number
+  formatSelector: string
 }
 
 const YOUTUBE_PLAYER_API_PATTERNS = [
@@ -50,7 +55,7 @@ function urlFromYoutubeFormat(format: YoutubeFormat) {
 
   const signature = params.get('sig') || params.get('signature')
   if (!signature) return cipherUrl
-  if (params.get('s')) return ''
+  if (params.get('s')) return cipherUrl
 
   try {
     const parsed = new URL(cipherUrl)
@@ -100,6 +105,16 @@ function readYoutubePlayerResponse(): any {
   const direct = (window as any).ytInitialPlayerResponse
   if (direct?.streamingData) return direct
 
+  const playerResponse = (window as any).ytplayer?.config?.args?.player_response
+  if (typeof playerResponse === 'string') {
+    try {
+      const parsed = JSON.parse(playerResponse)
+      if (parsed?.streamingData) return parsed
+    } catch {
+      // keep scanning
+    }
+  }
+
   for (const script of document.querySelectorAll('script')) {
     const text = script.textContent || ''
     if (!text.includes('ytInitialPlayerResponse')) continue
@@ -128,20 +143,25 @@ function formatBytesToNumber(value?: string) {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-function isMp4Mime(mime?: string) {
-  return typeof mime === 'string' && /^(video|audio)\/mp4/i.test(mime)
+function youtubeContainer(mime?: string) {
+  const match = /^(?:video|audio)\/([^;\s]+)/i.exec(mime || '')
+  return (match?.[1] || 'mp4').toLowerCase()
+}
+
+function isPlayableYoutubeMime(mime?: string) {
+  return typeof mime === 'string' && /^(video|audio)\/(mp4|webm)/i.test(mime)
 }
 
 function isVideoFormat(format: YoutubeFormat) {
-  return Boolean(format.url || format.signatureCipher || format.cipher)
+  return Boolean(format.url || format.signatureCipher || format.cipher || format.itag || format.height || format.qualityLabel)
     && /^video\//i.test(format.mimeType || '')
-    && isMp4Mime(format.mimeType)
+    && isPlayableYoutubeMime(format.mimeType)
 }
 
 function isAudioFormat(format: YoutubeFormat) {
   return Boolean(format.url || format.signatureCipher || format.cipher)
     && /^audio\//i.test(format.mimeType || '')
-    && isMp4Mime(format.mimeType)
+    && isPlayableYoutubeMime(format.mimeType)
 }
 
 function collectYoutubeDetail(player: any) {
@@ -152,31 +172,52 @@ function collectYoutubeDetail(player: any) {
     ...(Array.isArray(streamingData.adaptiveFormats) ? streamingData.adaptiveFormats : []),
   ] as YoutubeFormat[]
 
-  const audio = formats
+  const audioFormats = formats
     .filter(isAudioFormat)
     .sort((a, b) =>
       Number(b.bitrate || 0) - Number(a.bitrate || 0)
       || formatBytesToNumber(b.contentLength) - formatBytesToNumber(a.contentLength)
-    )[0]
+    )
 
-  const audioUrl = urlFromYoutubeFormat(audio || {})
+  function audioForVideo(video: YoutubeFormat) {
+    const container = youtubeContainer(video.mimeType)
+    return audioFormats.find(item => youtubeContainer(item.mimeType) === container)
+      || audioFormats[0]
+  }
+
+  function formatSelectorFor(video: YoutubeFormat) {
+    const height = Number(video.height || 0)
+    const itag = String(video.itag || '').trim()
+    const mp4VideoAtHeight = height > 0 ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+    const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
+    const mp4Audio = 'ba[ext=m4a]/ba'
+    if (itag) {
+      return `${itag}+${mp4Audio}/${itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+    }
+    return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+  }
+
   const videoFormats: YoutubePlatformFormat[] = formats
     .filter(isVideoFormat)
     .map((format) => {
       const hasAudio = Boolean(format.audioQuality || format.audioSampleRate || /mp4a|opus/i.test(format.mimeType || ''))
+      const audio = hasAudio ? undefined : audioForVideo(format)
       return {
         url: urlFromYoutubeFormat(format),
-        qualityLabel: format.qualityLabel || (format.height ? `${format.height}P` : '默认'),
+        qualityLabel: format.qualityLabel || (format.height ? `${format.height}P` : '\u9ed8\u8ba4'),
         width: Number(format.width || 0),
         height: Number(format.height || 0),
+        fps: Number(format.fps || 0),
         bitrate: Number(format.bitrate || 0),
         contentLength: formatBytesToNumber(format.contentLength),
-        format: 'mp4',
+        format: youtubeContainer(format.mimeType),
         mimeType: format.mimeType || 'video/mp4',
-        audioUrl: hasAudio ? undefined : audioUrl,
+        audioUrl: audio ? urlFromYoutubeFormat(audio) : undefined,
+        itag: format.itag,
+        formatSelector: formatSelectorFor(format),
       }
     })
-    .filter(format => Boolean(format.url))
+    .filter(format => Boolean(format.url || format.itag || format.height || format.qualityLabel))
     .sort((a, b) =>
       (b.height || 0) - (a.height || 0)
       || (b.bitrate || 0) - (a.bitrate || 0)

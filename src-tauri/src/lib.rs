@@ -78,6 +78,7 @@ pub(crate) struct DownloadExtras {
     referer: Option<String>,
     request_headers: Option<HashMap<String, String>>,
     audio_request_headers: Option<HashMap<String, String>>,
+    format_selector: Option<String>,
 }
 
 #[tauri::command]
@@ -133,6 +134,7 @@ pub(crate) async fn create_download_task(
         referer: extras.referer,
         request_headers: extras.request_headers,
         audio_request_headers: extras.audio_request_headers,
+        format_selector: extras.format_selector,
     };
     let request_headers_json = serialize_request_headers(extras.request_headers.as_ref())?;
     let audio_request_headers_json =
@@ -176,6 +178,7 @@ pub(crate) async fn create_download_task(
         extras.referer.as_deref(),
         request_headers_json.as_deref(),
         audio_request_headers_json.as_deref(),
+        extras.format_selector.as_deref(),
     )?;
 
     if start_immediately {
@@ -356,7 +359,11 @@ async fn run_download_task(
     state.store.lock().unwrap().mark_downloading(task.id)?;
 
     let destination = task_file_path(&task);
-    let result = if matches!(task.platform.as_deref(), Some("youtube")) {
+    let result = if is_youtube_stream_pair_task(&task) {
+        download_youtube_stream_pair(&state, &task, &destination, cancel).await?
+    } else if matches!(task.platform.as_deref(), Some("youtube")) && is_youtube_media_url(&task.url) {
+        download_direct_file(&state, &task, &destination, cancel).await?
+    } else if matches!(task.platform.as_deref(), Some("youtube")) {
         download_youtube_with_yt_dlp(&state, &task, &destination, cancel).await?
     } else if is_bilibili_stream_pair_task(&task) {
         download_bilibili_stream_pair(&state, &task, &destination, cancel).await?
@@ -627,6 +634,82 @@ async fn download_bilibili_stream_pair(
     Ok(DownloadResult::Completed(final_size))
 }
 
+async fn download_youtube_stream_pair(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let audio_url = task
+        .audio_url
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "YouTube audio stream is missing".to_string())?;
+    let referer = task.referer.as_deref();
+    let video_temp = sidecar_path(destination, "video.stream");
+    let audio_temp = sidecar_path(destination, "audio.stream");
+
+    let video_download = download_media_to_file(
+        state,
+        task,
+        &task.url,
+        &video_temp,
+        Some("youtube"),
+        referer,
+        task.request_headers.as_deref(),
+        0,
+        Arc::clone(&cancel),
+    )
+    .await?;
+    let DownloadResult::Completed(video_size) = video_download else {
+        return Ok(DownloadResult::Paused);
+    };
+
+    let audio_download = download_media_to_file(
+        state,
+        task,
+        audio_url,
+        &audio_temp,
+        Some("youtube"),
+        referer,
+        task.audio_request_headers
+            .as_deref()
+            .or(task.request_headers.as_deref()),
+        video_size,
+        cancel,
+    )
+    .await?;
+    if matches!(audio_download, DownloadResult::Paused) {
+        return Ok(DownloadResult::Paused);
+    }
+
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    state
+        .ffmpeg
+        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .await?;
+
+    let _ = tokio::fs::remove_file(&audio_temp).await;
+    let _ = tokio::fs::remove_file(&video_temp).await;
+
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, final_size)?;
+
+    Ok(DownloadResult::Completed(final_size))
+}
+
 async fn download_youtube_with_yt_dlp(
     state: &AppState,
     task: &TaskRow,
@@ -653,14 +736,29 @@ async fn download_youtube_with_yt_dlp(
     }
 
     let mut command = tokio::process::Command::new(yt_dlp);
+    let format_selector = task
+        .format_selector
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b");
     command
         .arg("--no-playlist")
-        .arg("--newline")
+        .arg("--no-progress")
         .arg("--no-part")
+        .arg("--concurrent-fragments")
+        .arg("8")
+        .arg("--http-chunk-size")
+        .arg("10M")
+        .arg("--retries")
+        .arg("10")
+        .arg("--fragment-retries")
+        .arg("10")
+        .arg("--throttled-rate")
+        .arg("100K")
         .arg("--ffmpeg-location")
         .arg(state.ffmpeg.binary())
         .arg("-f")
-        .arg("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b")
+        .arg(format_selector)
         .arg("--merge-output-format")
         .arg("mp4")
         .arg("-o")
@@ -677,9 +775,10 @@ async fn download_youtube_with_yt_dlp(
     {
         command.arg("--referer").arg(referer);
     }
+    append_yt_dlp_headers(&mut command, task.request_headers.as_deref());
 
     let mut child = command
-        .stdout(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("start yt-dlp: {e}"))?;
@@ -1554,6 +1653,32 @@ fn yt_dlp_error_message(output: &std::process::Output) -> String {
         .to_string()
 }
 
+fn append_yt_dlp_headers(command: &mut tokio::process::Command, headers: Option<&str>) {
+    let Some(headers) = headers.and_then(|value| serde_json::from_str::<HashMap<String, String>>(value).ok()) else {
+        return;
+    };
+
+    for (name, value) in headers {
+        let lower = name.to_ascii_lowercase();
+        if !matches!(
+            lower.as_str(),
+            "accept-language"
+                | "cookie"
+                | "user-agent"
+                | "x-goog-visitor-id"
+                | "x-youtube-client-name"
+                | "x-youtube-client-version"
+        ) {
+            continue;
+        }
+        let value = value.replace(['\r', '\n'], " ").trim().to_string();
+        if value.is_empty() {
+            continue;
+        }
+        command.arg("--add-header").arg(format!("{lower}: {value}"));
+    }
+}
+
 fn is_bilibili_page_task(task: &TaskRow) -> bool {
     matches!(task.platform.as_deref(), Some("bilibili")) && is_bilibili_page_url(&task.url)
 }
@@ -1562,6 +1687,12 @@ fn is_bilibili_stream_pair_task(task: &TaskRow) -> bool {
     matches!(task.platform.as_deref(), Some("bilibili"))
         && is_bilibili_media_url(&task.url)
         && task.audio_url.as_deref().is_some_and(is_bilibili_media_url)
+}
+
+fn is_youtube_stream_pair_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("youtube"))
+        && is_youtube_media_url(&task.url)
+        && task.audio_url.as_deref().is_some_and(is_youtube_media_url)
 }
 
 fn is_bilibili_page_url(url: &str) -> bool {
@@ -1573,7 +1704,7 @@ fn is_bilibili_media_url(url: &str) -> bool {
     url.to_ascii_lowercase().contains("bilivideo.com")
 }
 
-fn is_youtube_media_url(url: &str) -> bool {
+pub(crate) fn is_youtube_media_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     lower.contains("googlevideo.com") || lower.contains("youtube.com/videoplayback")
 }

@@ -9,9 +9,13 @@ interface Candidate {
   pageUrl?: string
   referer?: string
   height?: number
+  fps?: number
   bitrate?: number
   qualityLabel?: string
   contentLength?: number
+  itag?: number | string
+  container?: string
+  formatSelector?: string
   captureSource?: string
 }
 
@@ -22,10 +26,13 @@ interface PlatformFormat {
   qualityLabel?: string
   height?: number
   width?: number
+  fps?: number
   bandwidth?: number
   bitrate?: number
   contentLength?: number
   format?: string
+  itag?: number | string
+  formatSelector?: string
 }
 
 interface PlatformVideoDetail {
@@ -40,7 +47,7 @@ const BUTTON_CLASS = 'video-tool-download-button'
 const MENU_CLASS = 'video-tool-candidate-menu'
 const MIN_VIDEO_WIDTH = 180
 const MIN_VIDEO_HEIGHT = 120
-const MENU_OPTION_LIMIT = 6
+const MENU_OPTION_LIMIT = 10
 
 let candidates: Candidate[] = []
 let capturedCandidates: Candidate[] = []
@@ -306,13 +313,37 @@ function detectCandidates(): Candidate[] {
 
 function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] {
   const platform = detail.platform || detectPlatform()
-  if (platform === 'youtube') {
-    const candidate = youtubePageCandidate()
-    return candidate ? [candidate] : []
-  }
-
   const title = sanitizeFilename(detail.title || document.title || `${platform}_${Date.now()}`)
   const formats = Array.isArray(detail.formats) ? detail.formats : []
+
+  if (platform === 'youtube') {
+    const pageCandidate = youtubePageCandidate()
+    const formatCandidates = formats
+      .filter(youtubePlatformFormatUsable)
+      .filter(format => !isLikelyAudioUrl(format.url || ''))
+      .map(format => ({
+        url: format.url || youtubeSyntheticFormatUrl(format),
+        filename: `${title}.${youtubeOutputExtension(format)}`,
+        mimeType: format.mimeType || 'video/mp4',
+        source: platform,
+        audioUrl: format.audioUrl || detail.audioUrl,
+        pageUrl: currentYouTubePageUrl() || window.location.href,
+        referer: currentYouTubePageUrl() || window.location.href,
+        height: format.height || 0,
+        fps: format.fps || 0,
+        bitrate: format.bandwidth || format.bitrate || 0,
+        contentLength: format.contentLength || 0,
+        qualityLabel: format.qualityLabel,
+        itag: format.itag,
+        container: format.format,
+        formatSelector: format.formatSelector || youtubeFormatSelector(format),
+        captureSource: 'player',
+      }))
+    return sortCandidateOptions(
+      mergeCandidateList([pageCandidate, ...formatCandidates].filter(Boolean) as Candidate[]),
+      platform,
+    )
+  }
 
   if (formats.length > 0) {
     return formats
@@ -377,9 +408,13 @@ function mergeCandidateMetadata(existing: Candidate, incoming: Candidate): Candi
     pageUrl: existing.pageUrl || incoming.pageUrl,
     referer: existing.referer || incoming.referer,
     height: existing.height || incoming.height,
+    fps: existing.fps || incoming.fps,
     bitrate: existing.bitrate || incoming.bitrate,
     qualityLabel: existing.qualityLabel || incoming.qualityLabel,
-    contentLength: existing.contentLength || incoming.contentLength,
+    contentLength: Math.max(existing.contentLength || 0, incoming.contentLength || 0) || undefined,
+    itag: existing.itag || incoming.itag,
+    container: existing.container || incoming.container,
+    formatSelector: existing.formatSelector || incoming.formatSelector,
     captureSource: chooseContentCaptureSource(existing.captureSource, incoming.captureSource),
   }
 }
@@ -391,6 +426,7 @@ function chooseContentRequestHeaders(existing: Candidate, incoming: Candidate) {
 
 function chooseContentCandidateUrl(existing: Candidate, incoming: Candidate) {
   if (incoming.captureSource === 'network') return incoming.url
+  if (isSyntheticYoutubeFormatUrl(existing.url) && !isSyntheticYoutubeFormatUrl(incoming.url)) return incoming.url
   if (contentCaptureSourceRank(incoming.captureSource) >= contentCaptureSourceRank(existing.captureSource)) {
     return incoming.url
   }
@@ -400,6 +436,10 @@ function chooseContentCandidateUrl(existing: Candidate, incoming: Candidate) {
 function contentCandidateKey(candidate: Candidate) {
   if (candidate.source === 'youtube' && youtubePageUrlFrom(candidate.url)) {
     return `youtube:page:${youtubePageUrlFrom(candidate.url)}`
+  }
+  if (candidate.source === 'youtube' && candidate.formatSelector) {
+    const quality = candidate.qualityLabel || candidate.height || candidate.itag || candidate.formatSelector
+    return `youtube:format:${candidateExtension(candidate)}:${quality}`
   }
   if (candidate.source === 'youtube' && isYoutubeMediaCandidateUrl(candidate.url)) {
     const details = contentYoutubeMediaDetails(candidate.url)
@@ -437,6 +477,10 @@ function contentYoutubeMediaDetails(url: string) {
 function isYoutubeMediaCandidateUrl(url: string) {
   const lower = url.toLowerCase()
   return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+}
+
+function isSyntheticYoutubeFormatUrl(url: string) {
+  return url.startsWith('video-tool://youtube-format/')
 }
 
 function contentYoutubeContainer(url: string, mime?: string) {
@@ -586,8 +630,13 @@ function bestCandidate(video?: HTMLVideoElement) {
 function candidatesForVideo(video?: HTMLVideoElement) {
   const platform = detectPlatform()
   if (platform === 'youtube') {
-    const candidate = youtubePageCandidate()
-    return candidate ? [candidate] : []
+    const pageCandidate = youtubePageCandidate()
+    const items = [pageCandidate, ...platformCandidates, ...capturedCandidates, ...candidates]
+      .filter(Boolean) as Candidate[]
+    const merged = mergeCandidateList(items.filter(candidate =>
+      !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
+    ))
+    return sortCandidateOptions(merged, platform)
   }
 
   const direct = video ? candidateFromVideo(video) : null
@@ -597,14 +646,16 @@ function candidatesForVideo(video?: HTMLVideoElement) {
   const merged = mergeCandidateList(items.filter(candidate =>
     !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
   ))
-  return merged.sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
+  return sortCandidateOptions(merged, platform)
 }
 
 function isUnusableCandidate(candidate: Candidate, platform: string) {
   if (platform !== 'youtube') return false
   if (youtubePageUrlFrom(candidate.url)) return false
+  if (candidate.formatSelector) return false
   const lower = candidate.url.toLowerCase()
-  return candidate.captureSource !== 'network'
+  const sourceIsUsable = candidate.captureSource === 'network' || candidate.captureSource === 'player'
+  return !sourceIsUsable
     || lower.includes('youtube.com/watch')
     || lower.includes('youtu.be/')
     || !isYoutubeMediaCandidateUrl(candidate.url)
@@ -644,6 +695,15 @@ function candidateScore(candidate: Candidate, platform: string) {
   return score
 }
 
+function sortCandidateOptions(items: Candidate[], platform: string) {
+  const sorted = [...items].sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
+  if (platform !== 'youtube') return sorted
+
+  const page = sorted.filter(isYoutubePageCandidate).slice(0, 1)
+  const media = sorted.filter(candidate => !isYoutubePageCandidate(candidate))
+  return [...page, ...media]
+}
+
 function formatBytes(bytes?: number) {
   if (!bytes || bytes <= 0) return ''
   const units = ['B', 'KB', 'MB', 'GB']
@@ -661,10 +721,67 @@ function formatBitrate(bitrate?: number) {
   return `${Math.round(bitrate / 1000)} kbps`
 }
 
+function youtubeOutputExtension(format: PlatformFormat) {
+  const haystack = `${format.url || ''} ${format.audioUrl || ''} ${format.mimeType || ''} ${format.format || ''}`.toLowerCase()
+  if (haystack.includes('webm')) return format.audioUrl ? 'mkv' : 'webm'
+  return 'mp4'
+}
+
+function youtubePlatformFormatUsable(format?: PlatformFormat) {
+  if (!format) return false
+  return Boolean(format.url || format.itag || format.height || format.qualityLabel || format.formatSelector)
+}
+
+function youtubeSyntheticFormatUrl(format: PlatformFormat) {
+  const key = [
+    format.itag || '',
+    format.height || '',
+    format.qualityLabel || '',
+    format.format || '',
+    format.mimeType || '',
+  ].join('-')
+  return `video-tool://youtube-format/${encodeURIComponent(key || 'unknown')}`
+}
+
+function youtubeFormatSelector(format: PlatformFormat) {
+  const height = Number(format.height || 0)
+  const itag = String(format.itag || '').trim()
+  const mp4VideoAtHeight = height > 0 ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+  const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
+  const mp4Audio = 'ba[ext=m4a]/ba'
+  if (itag) {
+    return `${itag}+${mp4Audio}/${itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+  }
+  return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+}
+
+function youtubeItagFromUrl(url: string) {
+  try {
+    return new URL(url).searchParams.get('itag') || ''
+  } catch {
+    return ''
+  }
+}
+
+function youtubeCandidateFormatSelector(candidate: Candidate) {
+  if (candidate.source !== 'youtube' || isYoutubePageCandidate(candidate)) return undefined
+  return youtubeFormatSelector({
+    url: candidate.url,
+    audioUrl: candidate.audioUrl,
+    mimeType: candidate.mimeType,
+    height: candidate.height,
+    format: candidate.container,
+    itag: candidate.itag || youtubeItagFromUrl(candidate.url),
+  })
+}
+
 function candidateExtension(candidate: Candidate) {
   const lower = candidate.url.toLowerCase().split('?')[0]
+  const haystack = `${candidate.url} ${candidate.audioUrl || ''} ${candidate.mimeType || ''} ${candidate.container || ''}`.toLowerCase()
   const match = /\.([a-z0-9]{2,5})$/i.exec(lower)
+  if (candidate.audioUrl && haystack.includes('webm')) return 'MKV'
   if (candidate.audioUrl) return 'MP4'
+  if (haystack.includes('webm')) return 'WEBM'
   if (match) return match[1].toUpperCase()
   if (candidate.mimeType.includes('mpegurl')) return 'M3U8'
   return 'MP4'
@@ -675,9 +792,12 @@ function shortenText(value: string, max = 42) {
 }
 
 function candidatePrimaryLabel(candidate: Candidate, index: number) {
-  return candidate.qualityLabel
+  const label = candidate.qualityLabel
     || (candidate.height ? `${candidate.height}P` : '')
     || `候选 ${index + 1}`
+  return candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
+    ? `${label} ${Math.round(candidate.fps)}fps`
+    : label
 }
 
 function candidateSecondaryLabel(candidate: Candidate) {
@@ -702,21 +822,25 @@ function trimMenuText(value: string, max = 42) {
 
 function menuCandidatePrimaryLabel(candidate: Candidate, index: number) {
   if (isYoutubePageCandidate(candidate)) return '\u63a8\u8350'
-  return candidate.qualityLabel
+  const label = candidate.qualityLabel
     || (candidate.height ? `${candidate.height}P` : '')
     || (index === 0 ? '\u63a8\u8350' : `\u9009\u9879 ${index + 1}`)
+  return candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
+    ? `${label} ${Math.round(candidate.fps)}fps`
+    : label
 }
 
 function menuCandidateSecondaryLabel(candidate: Candidate) {
   if (isYoutubePageCandidate(candidate)) {
-    return '\u81ea\u52a8\u9009\u62e9\u6700\u9ad8\u753b\u8d28\u5e76\u5408\u5e76\u97f3\u9891'
+    return 'yt-dlp \u81ea\u52a8\u9009\u62e9\u5e76\u5408\u5e76\u97f3\u9891'
   }
   const parts = [
     formatBytes(candidate.contentLength),
     formatBitrate(candidate.bitrate),
     candidateExtension(candidate),
+    candidate.audioUrl ? '\u89c6\u9891+\u97f3\u9891' : '',
   ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' / ') : '\u76f4\u63a5\u89c6\u9891'
+  return parts.length > 0 ? parts.join(' / ') : '\u6d4f\u89c8\u5668\u76f4\u94fe'
 }
 
 function menuCandidateTitleLabel(candidate: Candidate) {
@@ -725,21 +849,24 @@ function menuCandidateTitleLabel(candidate: Candidate) {
 }
 
 function menuCandidateOptions(items: Candidate[]) {
-  if (detectPlatform() === 'youtube') return items.slice(0, 1)
-
+  const menuItems = detectPlatform() === 'youtube' && items.some(candidate => !isYoutubePageCandidate(candidate))
+    ? items.filter(candidate => !isYoutubePageCandidate(candidate))
+    : items
   const seen = new Set<string>()
   const result: Candidate[] = []
-  for (const candidate of items) {
-    if (candidate.contentLength && candidate.contentLength < 100_000) continue
+  for (const candidate of menuItems) {
+    if (!isYoutubePageCandidate(candidate) && candidate.contentLength && candidate.contentLength < 100_000) continue
     const quality = candidate.qualityLabel || candidate.height || ''
     const sizeBucket = candidate.contentLength ? Math.round(candidate.contentLength / 1024 / 1024) : ''
-    const key = `${candidate.source}:${quality}:${candidateExtension(candidate)}:${sizeBucket}:${Boolean(candidate.audioUrl)}`
+    const key = isYoutubePageCandidate(candidate)
+      ? `youtube:page:${youtubePageUrlFrom(candidate.url)}`
+      : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${sizeBucket}:${Boolean(candidate.audioUrl)}:${candidate.captureSource}`
     if (seen.has(key)) continue
     seen.add(key)
     result.push(candidate)
     if (result.length >= MENU_OPTION_LIMIT) break
   }
-  return result.length > 0 ? result : items.slice(0, MENU_OPTION_LIMIT)
+  return result.length > 0 ? result : menuItems.slice(0, MENU_OPTION_LIMIT)
 }
 
 function closeCandidateMenu() {
@@ -760,7 +887,7 @@ function sendDownloadCandidate(candidate: Candidate) {
   closeCandidateMenu()
   void safeSendMessage({
     type: 'DOWNLOAD_NOW',
-    url: candidate.url,
+    url: effectiveDownloadUrl(candidate),
     filename: candidate.filename,
     platform: candidate.source,
     audioUrl: candidate.audioUrl,
@@ -768,7 +895,15 @@ function sendDownloadCandidate(candidate: Candidate) {
     audioRequestHeaders: candidate.audioRequestHeaders,
     pageUrl: effectivePageUrl(candidate),
     referer: effectivePageUrl(candidate),
+    formatSelector: candidate.formatSelector || youtubeCandidateFormatSelector(candidate),
   })
+}
+
+function effectiveDownloadUrl(candidate: Candidate) {
+  if (candidate.source === 'youtube') {
+    return effectivePageUrl(candidate)
+  }
+  return candidate.url
 }
 
 function effectivePageUrl(candidate: Candidate) {
@@ -930,13 +1065,6 @@ async function refreshCandidates() {
   const detected = detectCandidates()
   const platform = detectPlatform()
 
-  if (platform === 'youtube') {
-    candidates = detected
-    sendCandidates()
-    syncVideoButtons()
-    return
-  }
-
   const byKey = new Map<string, Candidate>()
 
   for (const candidate of [...platformCandidates, ...capturedCandidates, ...detected]) {
@@ -944,12 +1072,15 @@ async function refreshCandidates() {
     if (isUnusableCandidate(candidate, platform)) continue
     addCandidateToMap(byKey, candidate)
   }
-  for (const video of visibleVideos()) {
-    const candidate = candidateFromVideo(video)
-    if (candidate && !isUnusableCandidate(candidate, platform)) addCandidateToMap(byKey, candidate)
+
+  if (platform !== 'youtube') {
+    for (const video of visibleVideos()) {
+      const candidate = candidateFromVideo(video)
+      if (candidate && !isUnusableCandidate(candidate, platform)) addCandidateToMap(byKey, candidate)
+    }
   }
 
-  candidates = [...byKey.values()]
+  candidates = sortCandidateOptions([...byKey.values()], platform)
   sendCandidates()
   syncVideoButtons()
 }
@@ -958,7 +1089,7 @@ function createButton(video: HTMLVideoElement) {
   const button = document.createElement('button')
   button.className = BUTTON_CLASS
   button.type = 'button'
-  button.textContent = '\u4e0b\u8f7d\u89c6\u9891'
+  button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
   button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
   button.style.cssText = `
     position: fixed;

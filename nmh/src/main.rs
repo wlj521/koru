@@ -19,6 +19,8 @@ struct BrowserMessage {
     request_headers: Option<HashMap<String, String>>,
     #[serde(rename = "audioRequestHeaders")]
     audio_request_headers: Option<HashMap<String, String>>,
+    #[serde(rename = "formatSelector")]
+    format_selector: Option<String>,
     referer: Option<String>,
     candidates: Option<Vec<Candidate>>,
     tab_id: Option<u64>,
@@ -73,6 +75,7 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
         "audioUrl": msg.audio_url,
         "requestHeaders": msg.request_headers,
         "audioRequestHeaders": msg.audio_request_headers,
+        "formatSelector": msg.format_selector,
         "referer": msg.referer,
     });
 

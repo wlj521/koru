@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tower_http::cors::CorsLayer;
 
-use crate::{create_download_task, is_youtube_page_url, AppState, DownloadExtras};
+use crate::{
+    create_download_task, is_youtube_media_url, is_youtube_page_url, AppState, DownloadExtras,
+};
 
 #[derive(Debug, Deserialize)]
 struct DownloadRequest {
@@ -25,6 +27,8 @@ struct DownloadRequest {
     request_headers: Option<HashMap<String, String>>,
     #[serde(rename = "audioRequestHeaders")]
     audio_request_headers: Option<HashMap<String, String>>,
+    #[serde(rename = "formatSelector")]
+    format_selector: Option<String>,
     referer: Option<String>,
 }
 
@@ -72,9 +76,13 @@ async fn create_download(
     let page_url = payload.page_url.clone();
     let referer = payload.referer.or_else(|| page_url.clone());
     let url = if matches!(payload.platform.as_deref(), Some("youtube")) {
-        page_url
-            .filter(|value| is_youtube_page_url(value))
-            .unwrap_or(payload.url)
+        if is_youtube_media_url(&payload.url) {
+            payload.url
+        } else {
+            page_url
+                .filter(|value| is_youtube_page_url(value))
+                .unwrap_or(payload.url)
+        }
     } else if matches!(payload.platform.as_deref(), Some("bilibili")) && !has_bilibili_pair {
         payload
             .page_url
@@ -98,6 +106,7 @@ async fn create_download(
             referer,
             request_headers: payload.request_headers,
             audio_request_headers: payload.audio_request_headers,
+            format_selector: payload.format_selector,
         },
         true,
     )

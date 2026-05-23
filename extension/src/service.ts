@@ -16,8 +16,12 @@ interface Candidate {
   referer?: string
   contentLength?: number
   height?: number
+  fps?: number
   bitrate?: number
   qualityLabel?: string
+  itag?: number | string
+  container?: string
+  formatSelector?: string
   captureSource?: string
 }
 
@@ -175,7 +179,11 @@ function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
   const current = [...tabCandidates.values()]
     .flat()
     .find(candidate => stableServiceMediaUrl(candidate.url) === stableServiceMediaUrl(msg.url))
+  const currentTabYoutubeMedia = source === 'youtube'
+    ? [...tabCandidates.values()].flat().find(candidate => candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url))
+    : undefined
   const requestHeaders = msg.requestHeaders || current?.requestHeaders || requestHeadersForUrl(msg.url)
+    || currentTabYoutubeMedia?.requestHeaders
   const audioUrl = msg.audioUrl || current?.audioUrl
   const audioRequestHeaders = msg.audioRequestHeaders
     || current?.audioRequestHeaders
@@ -187,6 +195,7 @@ function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
     audioUrl,
     requestHeaders,
     audioRequestHeaders,
+    formatSelector: msg.formatSelector || current?.formatSelector,
   }
 }
 
@@ -270,23 +279,29 @@ function mergeCandidates(first: Candidate[], second: Candidate[]) {
       audioRequestHeaders: existing.audioRequestHeaders || candidate.audioRequestHeaders,
       pageUrl: candidate.pageUrl || existing.pageUrl,
       referer: candidate.referer || existing.referer,
-      contentLength: existing.contentLength || candidate.contentLength,
+      contentLength: Math.max(existing.contentLength || 0, candidate.contentLength || 0) || undefined,
       height: existing.height || candidate.height,
+      fps: existing.fps || candidate.fps,
       bitrate: existing.bitrate || candidate.bitrate,
       qualityLabel: existing.qualityLabel || candidate.qualityLabel,
+      itag: existing.itag || candidate.itag,
+      container: existing.container || candidate.container,
+      formatSelector: existing.formatSelector || candidate.formatSelector,
       captureSource: chooseServiceCaptureSource(existing.captureSource, candidate.captureSource),
       filename: isGenericMediaFilename(existing.filename) && !isGenericMediaFilename(candidate.filename)
         ? candidate.filename
         : existing.filename,
     } : candidate)
   }
-  return preferYoutubePageCandidates([...merged.values()]).slice(-30)
+  return preferYoutubePageCandidates([...merged.values()]).slice(0, 30)
 }
 
 function isUnusableServiceCandidate(candidate: Candidate) {
   if (candidate.source !== 'youtube') return false
   if (youtubePageUrl(candidate.url)) return false
-  return candidate.captureSource !== 'network' || !isYoutubeMediaRequest(candidate.url)
+  if (candidate.formatSelector) return false
+  const sourceIsUsable = candidate.captureSource === 'network' || candidate.captureSource === 'player'
+  return !sourceIsUsable || !isYoutubeMediaRequest(candidate.url)
 }
 
 function preferYoutubePageCandidates(items: Candidate[]) {
@@ -304,7 +319,8 @@ function preferYoutubePageCandidates(items: Candidate[]) {
       audioRequestHeaders: undefined,
     })
   }
-  return [...latestPageByUrl.values()]
+  const nonPageCandidates = items.filter(candidate => !(candidate.source === 'youtube' && youtubePageUrl(candidate.url)))
+  return [...latestPageByUrl.values(), ...nonPageCandidates]
 }
 
 function chooseServiceCandidateUrl(existing: Candidate, incoming: Candidate) {
@@ -335,12 +351,16 @@ function chooseServiceCaptureSource(current?: string, next?: string) {
 function candidateKey(candidate: Candidate) {
   const pageUrl = candidate.source === 'youtube' ? youtubePageUrl(candidate.url) : undefined
   if (pageUrl) return `youtube:page:${pageUrl}`
+  if (candidate.source === 'youtube' && candidate.formatSelector) {
+    const quality = candidate.qualityLabel || candidate.height || candidate.itag || candidate.formatSelector
+    return `youtube:format:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
+  }
   if (candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url)) {
     const details = serviceYoutubeMediaDetails(candidate.url)
     if (isAudioRequest(candidate.url)) {
       return `youtube:audio:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
     }
-    const quality = candidate.qualityLabel || candidate.height || details.quality || details.itag || stableServiceMediaUrl(candidate.url)
+    const quality = candidate.qualityLabel || candidate.height || details.quality || candidate.itag || details.itag || stableServiceMediaUrl(candidate.url)
     return `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
   }
   return `${candidate.source}:${stableServiceMediaUrl(candidate.url)}`
@@ -391,6 +411,17 @@ function youtubeHeightFromQuality(quality: string) {
   return match ? Number(match[1]) : undefined
 }
 
+function youtubeFormatSelectorForDetails(details: { itag: string; quality: string }) {
+  const height = youtubeHeightFromQuality(details.quality)
+  const mp4VideoAtHeight = height ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+  const bestAtHeight = height ? `b[height<=${height}]` : 'b'
+  const mp4Audio = 'ba[ext=m4a]/ba'
+  if (details.itag) {
+    return `${details.itag}+${mp4Audio}/${details.itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+  }
+  return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+}
+
 function isGenericMediaFilename(filename?: string) {
   const lower = (filename || '').toLowerCase()
   return !lower
@@ -417,11 +448,14 @@ function pairYoutubeCandidates(tabId: number) {
   const current = tabCandidates.get(tabId) || []
   let changed = false
   const paired = current.map(candidate => {
-    if (candidate.source !== 'youtube' || candidate.audioUrl || !isYoutubeVideoRequest(candidate.url)) {
+    if (candidate.source !== 'youtube' || !isYoutubeVideoRequest(candidate.url)) {
       return candidate
     }
     const bestAudio = bestYoutubeAudioForVideo(candidate, audios)
     if (!bestAudio) return candidate
+    if (candidate.audioUrl && stableServiceMediaUrl(candidate.audioUrl) === stableServiceMediaUrl(bestAudio.url)) {
+      return candidate
+    }
     changed = true
     return {
       ...candidate,
@@ -492,7 +526,7 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string> }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string }) {
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -505,6 +539,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       requestHeaders: msg.requestHeaders,
       audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
+      formatSelector: msg.formatSelector,
     }),
   }).then((response) => {
     if (!response.ok) {
@@ -522,6 +557,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       requestHeaders: msg.requestHeaders,
       audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
+      formatSelector: msg.formatSelector,
     })
   })
 }
@@ -563,8 +599,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     const audio = tabAudioCandidates.get(sender.tab?.id ?? -1) || []
     const incoming = rawCandidates.map((candidate: Candidate) => {
-      if (candidate.source !== 'youtube' || candidate.audioUrl || youtubePageUrl(candidate.url)) return candidate
+      if (candidate.source !== 'youtube' || youtubePageUrl(candidate.url)) return candidate
       const bestAudio = bestYoutubeAudioForVideo(candidate, audio)
+      if (candidate.audioUrl && (!bestAudio || stableServiceMediaUrl(candidate.audioUrl) === stableServiceMediaUrl(bestAudio.url))) {
+        return candidate
+      }
       return bestAudio
         ? { ...candidate, audioUrl: bestAudio.url, audioRequestHeaders: bestAudio.requestHeaders }
         : candidate
@@ -587,16 +626,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (isHostDisabled(sender.tab?.url)) return true
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
+      const selectedPageUrl = youtubePageUrl(download.url)
       const pageUrl = youtubePageUrl(download.pageUrl)
         || youtubePageUrl(download.referer)
         || youtubePageUrl(sender.tab?.url)
-        || youtubePageUrl(download.url)
+        || selectedPageUrl
       if (pageUrl) {
         download.url = pageUrl
         download.pageUrl = pageUrl
         download.referer = pageUrl
         download.audioUrl = undefined
-        download.requestHeaders = undefined
         download.audioRequestHeaders = undefined
       }
     }
@@ -690,7 +729,38 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
   const filenameTitle = titleFromUrl(details.url)
   const mediaUrl = normalizeMediaUrl(details.url)
   const requestHeaders = requestHeadersById.get(details.requestId) || requestHeadersForUrl(details.url)
-  if (source === 'youtube') return
+  if (source === 'youtube') {
+    if (!isYoutubeMediaRequest(details.url)) return
+    if (contentLength > 0 && contentLength < 100_000) return
+
+    const isAudio = contentType.startsWith('audio/') || isAudioRequest(details.url)
+    const isVideo = contentType.startsWith('video/') || isYoutubeVideoRequest(details.url)
+    if (!isAudio && !isVideo) return
+    const mediaDetails = serviceYoutubeMediaDetails(mediaUrl)
+
+    const candidate: Candidate = {
+      url: mediaUrl,
+      filename: filenameTitle ? `${filenameTitle}.mp4` : mediaFilename(details.url, source),
+      mimeType: contentType || mediaMimeType(details.url),
+      source,
+      contentLength,
+      pageUrl,
+      referer: pageUrl,
+      requestHeaders,
+      qualityLabel: mediaDetails.quality || undefined,
+      height: youtubeHeightFromQuality(mediaDetails.quality),
+      itag: mediaDetails.itag || undefined,
+      formatSelector: youtubeFormatSelectorForDetails(mediaDetails),
+      captureSource: 'network',
+    }
+
+    if (isAudio) {
+      rememberTabAudioCandidate(details.tabId, candidate)
+    } else {
+      rememberTabCandidate(details.tabId, candidate)
+    }
+    return
+  }
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
   if (!isMediaRequest(details.url) && !contentType.startsWith('video/')) return
   if (contentLength > 0 && contentLength < 100_000) return
