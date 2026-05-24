@@ -573,7 +573,7 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number }) {
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -587,6 +587,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
       formatSelector: msg.formatSelector,
+      contentLength: msg.contentLength,
     }),
   }).then((response) => {
     if (!response.ok) {
@@ -605,6 +606,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       audioRequestHeaders: msg.audioRequestHeaders,
       referer: msg.referer,
       formatSelector: msg.formatSelector,
+      contentLength: msg.contentLength,
     })
   })
 }

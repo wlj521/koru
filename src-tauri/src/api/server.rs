@@ -10,8 +10,15 @@ use std::collections::HashMap;
 use tower_http::cors::CorsLayer;
 
 use crate::{
-    create_download_task, is_youtube_media_url, is_youtube_page_url, AppState, DownloadExtras,
+    is_youtube_media_url, is_youtube_page_url, open_download_request_window,
+    queue_pending_download, remove_pending_download, AppState, PendingDownload,
 };
+
+#[derive(Clone)]
+struct DesktopApiState {
+    app: tauri::AppHandle,
+    state: AppState,
+}
 
 #[derive(Debug, Deserialize)]
 struct DownloadRequest {
@@ -29,6 +36,8 @@ struct DownloadRequest {
     audio_request_headers: Option<HashMap<String, String>>,
     #[serde(rename = "formatSelector")]
     format_selector: Option<String>,
+    #[serde(rename = "contentLength")]
+    content_length: Option<u64>,
     referer: Option<String>,
 }
 
@@ -38,12 +47,15 @@ struct DownloadResponse {
     status: &'static str,
 }
 
-pub async fn start_server(port: u16, state: AppState) -> String {
+pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHandle) -> String {
     let app = Router::new()
         .route("/health", get(health_check))
         .route("/download", post(create_download))
         .layer(CorsLayer::permissive())
-        .with_state(state);
+        .with_state(DesktopApiState {
+            app: app_handle,
+            state,
+        });
 
     let addr = format!("127.0.0.1:{port}");
     let listener = tokio::net::TcpListener::bind(&addr)
@@ -65,7 +77,7 @@ async fn health_check() -> &'static str {
 }
 
 async fn create_download(
-    State(state): State<AppState>,
+    State(api): State<DesktopApiState>,
     Json(payload): Json<DownloadRequest>,
 ) -> impl IntoResponse {
     let has_bilibili_pair = matches!(payload.platform.as_deref(), Some("bilibili"))
@@ -80,6 +92,7 @@ async fn create_download(
             payload.url
         } else {
             page_url
+                .clone()
                 .filter(|value| is_youtube_page_url(value))
                 .unwrap_or(payload.url)
         }
@@ -95,24 +108,35 @@ async fn create_download(
         payload.url
     };
 
-    match create_download_task(
-        state,
+    let request_id = uuid::Uuid::new_v4().to_string();
+    let pending = PendingDownload {
+        id: request_id.clone(),
         url,
-        payload.filename,
-        payload.save_path,
-        payload.platform,
-        DownloadExtras {
-            audio_url: payload.audio_url,
-            referer,
-            request_headers: payload.request_headers,
-            audio_request_headers: payload.audio_request_headers,
-            format_selector: payload.format_selector,
-        },
-        true,
-    )
-    .await
-    {
-        Ok(id) => (StatusCode::OK, Json(DownloadResponse { id, status: "ok" })).into_response(),
-        Err(error) => (StatusCode::BAD_REQUEST, error).into_response(),
+        filename: payload.filename,
+        save_path: payload.save_path,
+        platform: payload.platform,
+        page_url,
+        audio_url: payload.audio_url,
+        referer,
+        request_headers: payload.request_headers,
+        audio_request_headers: payload.audio_request_headers,
+        format_selector: payload.format_selector,
+        content_length: payload.content_length,
+    };
+    queue_pending_download(&api.state, pending);
+
+    match open_download_request_window(&api.app, &request_id) {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(DownloadResponse {
+                id: 0,
+                status: "ok",
+            }),
+        )
+            .into_response(),
+        Err(error) => {
+            remove_pending_download(&api.state, &request_id);
+            (StatusCode::BAD_REQUEST, error).into_response()
+        }
     }
 }

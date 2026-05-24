@@ -111,6 +111,7 @@ function sendDownload(candidate: Candidate) {
     pageUrl: candidate.pageUrl,
     referer: candidate.referer,
     formatSelector: candidate.formatSelector,
+    contentLength: candidate.contentLength,
   })
 }
 

@@ -17,6 +17,7 @@ use reqwest::header::{HeaderName, HeaderValue, ACCEPT, RANGE, REFERER, USER_AGEN
 use serde::Serialize;
 use tauri::Manager;
 use tokio::io::AsyncWriteExt;
+use uuid::Uuid;
 
 use crate::download::engine::get_file_info;
 use crate::download::types::{FileInfo, TaskStatus};
@@ -28,6 +29,7 @@ pub(crate) struct AppState {
     store: Arc<Mutex<TaskStore>>,
     ffmpeg: Ffmpeg,
     running: Arc<Mutex<HashMap<i64, Arc<AtomicBool>>>>,
+    pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
 }
 
 const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
@@ -63,8 +65,27 @@ impl AppState {
             store: Arc::new(Mutex::new(store)),
             ffmpeg,
             running: Arc::new(Mutex::new(HashMap::new())),
+            pending_downloads: Arc::new(Mutex::new(HashMap::new())),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct PendingDownload {
+    pub(crate) id: String,
+    pub(crate) url: String,
+    pub(crate) filename: Option<String>,
+    pub(crate) save_path: Option<String>,
+    pub(crate) platform: Option<String>,
+    pub(crate) page_url: Option<String>,
+    pub(crate) audio_url: Option<String>,
+    pub(crate) referer: Option<String>,
+    #[serde(skip_serializing)]
+    pub(crate) request_headers: Option<HashMap<String, String>>,
+    #[serde(skip_serializing)]
+    pub(crate) audio_request_headers: Option<HashMap<String, String>>,
+    pub(crate) format_selector: Option<String>,
+    pub(crate) content_length: Option<u64>,
 }
 
 enum DownloadResult {
@@ -93,6 +114,11 @@ async fn default_download_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn choose_download_dir() -> Result<Option<String>, String> {
+    choose_folder_path()
+}
+
+#[tauri::command]
 async fn list_tasks(state: tauri::State<'_, AppState>) -> Result<Vec<TaskRow>, String> {
     state.store.lock().unwrap().list_tasks()
 }
@@ -116,6 +142,114 @@ async fn create_task(
         start_immediately.unwrap_or(true),
     )
     .await
+}
+
+#[tauri::command]
+async fn get_pending_download(
+    request_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<PendingDownload, String> {
+    state
+        .pending_downloads
+        .lock()
+        .unwrap()
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| format!("pending download {request_id} not found"))
+}
+
+#[tauri::command]
+async fn fetch_pending_file_info(
+    request_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<FileInfo, String> {
+    let pending = state
+        .pending_downloads
+        .lock()
+        .unwrap()
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| format!("pending download {request_id} not found"))?;
+    let request_headers_json = serialize_request_headers(pending.request_headers.as_ref())?;
+    let client = media_http_client()?;
+
+    get_file_info_with_headers(
+        &client,
+        &pending.url,
+        pending.platform.as_deref(),
+        pending.referer.as_deref().or(pending.page_url.as_deref()),
+        request_headers_json.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn confirm_pending_download(
+    request_id: String,
+    url: String,
+    filename: String,
+    save_path: String,
+    platform: Option<String>,
+    start_immediately: Option<bool>,
+    state: tauri::State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<i64, String> {
+    let pending = state
+        .pending_downloads
+        .lock()
+        .unwrap()
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| format!("pending download {request_id} not found"))?;
+    let start_immediately = start_immediately.unwrap_or(true);
+    let id = create_download_task(
+        state.inner().clone(),
+        url,
+        Some(filename),
+        Some(save_path),
+        platform
+            .filter(|value| !value.trim().is_empty())
+            .or(pending.platform),
+        DownloadExtras {
+            audio_url: pending.audio_url,
+            referer: pending.referer.or(pending.page_url),
+            request_headers: pending.request_headers,
+            audio_request_headers: pending.audio_request_headers,
+            format_selector: pending.format_selector,
+        },
+        start_immediately,
+    )
+    .await?;
+    state.pending_downloads.lock().unwrap().remove(&request_id);
+
+    if start_immediately {
+        open_download_progress_window(&app, id)?;
+    }
+
+    Ok(id)
+}
+
+#[tauri::command]
+async fn cancel_pending_download(
+    request_id: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    state.pending_downloads.lock().unwrap().remove(&request_id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_task(
+    task_id: i64,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<TaskRow>, String> {
+    state.store.lock().unwrap().get_task(task_id)
+}
+
+#[tauri::command]
+async fn show_download_completed(task_id: i64, app: tauri::AppHandle) -> Result<(), String> {
+    open_download_completed_window(&app, task_id)
 }
 
 pub(crate) async fn create_download_task(
@@ -1168,6 +1302,34 @@ fn default_download_dir_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+fn choose_folder_path() -> Result<Option<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"
+$shell = New-Object -ComObject Shell.Application
+$folder = $shell.BrowseForFolder(0, '选择保存文件夹', 0)
+if ($folder -ne $null) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  Write-Output $folder.Self.Path
+}
+"#;
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-Command", script])
+            .output()
+            .map_err(|e| format!("open folder picker: {e}"))?;
+        if !output.status.success() {
+            return Err("选择文件夹失败".to_string());
+        }
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok((!text.is_empty()).then_some(text))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(None)
+    }
+}
+
 fn media_http_client() -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder();
     if let Some(proxy_url) = configured_proxy_url() {
@@ -2031,6 +2193,87 @@ fn open_browser_extension_page(browser: &str) -> Result<(), String> {
         .map_err(|e| format!("open browser extensions: {e}"))
 }
 
+pub(crate) fn queue_pending_download(state: &AppState, mut pending: PendingDownload) -> String {
+    if pending.id.trim().is_empty() {
+        pending.id = Uuid::new_v4().to_string();
+    }
+    let id = pending.id.clone();
+    state
+        .pending_downloads
+        .lock()
+        .unwrap()
+        .insert(id.clone(), pending);
+    id
+}
+
+pub(crate) fn remove_pending_download(state: &AppState, request_id: &str) {
+    state.pending_downloads.lock().unwrap().remove(request_id);
+}
+
+pub(crate) fn open_download_request_window(
+    app: &tauri::AppHandle,
+    request_id: &str,
+) -> Result<(), String> {
+    open_download_window(
+        app,
+        &format!("download-request-{request_id}"),
+        "下载文件信息",
+        900.0,
+        500.0,
+        true,
+    )
+}
+
+fn open_download_progress_window(app: &tauri::AppHandle, task_id: i64) -> Result<(), String> {
+    open_download_window(
+        app,
+        &format!("download-progress-{task_id}"),
+        "下载状态",
+        900.0,
+        560.0,
+        false,
+    )
+}
+
+fn open_download_completed_window(app: &tauri::AppHandle, task_id: i64) -> Result<(), String> {
+    open_download_window(
+        app,
+        &format!("download-complete-{task_id}"),
+        "下载完成",
+        740.0,
+        430.0,
+        true,
+    )
+}
+
+fn open_download_window(
+    app: &tauri::AppHandle,
+    label: &str,
+    title: &str,
+    width: f64,
+    height: f64,
+    always_on_top: bool,
+) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+
+    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(width, height)
+        .min_inner_size(width, height)
+        .resizable(false)
+        .center()
+        .focused(true)
+        .always_on_top(always_on_top)
+        .build()
+        .map(|_| ())
+        .map_err(|e| format!("open download window: {e}"))
+}
+
 fn task_file_path(task: &TaskRow) -> PathBuf {
     let save_path = PathBuf::from(&task.save_path);
     if path_looks_like_file(&save_path, &task.filename) {
@@ -2116,6 +2359,7 @@ pub fn run() {
     let ffmpeg = Ffmpeg::new();
     let app_state = AppState::new(store, ffmpeg);
     let api_state = app_state.clone();
+    let window_event_state = app_state.clone();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -2123,8 +2367,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             fetch_file_info,
             default_download_dir,
+            choose_download_dir,
             list_tasks,
             create_task,
+            get_pending_download,
+            fetch_pending_file_info,
+            confirm_pending_download,
+            cancel_pending_download,
+            get_task,
+            show_download_completed,
             delete_task,
             pause_task,
             pause_all,
@@ -2141,17 +2392,23 @@ pub fn run() {
         .setup(move |app| {
             let port = 17320u16;
             let api_state = api_state.clone();
+            let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                api::server::start_server(port, api_state).await;
+                api::server::start_server(port, api_state, app_handle).await;
             });
             #[cfg(desktop)]
             system::tray::setup_tray(app.handle())?;
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
-                api.prevent_close();
+                let label = window.label();
+                if label == "main" {
+                    let _ = window.hide();
+                    api.prevent_close();
+                } else if let Some(request_id) = label.strip_prefix("download-request-") {
+                    remove_pending_download(&window_event_state, request_id);
+                }
             }
         })
         .run(tauri::generate_context!())

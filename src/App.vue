@@ -1,25 +1,44 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useDownloadStore } from './stores/download'
 import ToolBar from './components/ToolBar.vue'
 import CategoryTree from './components/CategoryTree.vue'
 import DownloadTable from './components/DownloadTable.vue'
 import DetailPanel from './components/DetailPanel.vue'
+import DownloadInfoWindow from './components/DownloadInfoWindow.vue'
+import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
+import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
 
 const store = useDownloadStore()
+const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  ? getCurrentWindow().label
+  : 'main'
+
+const windowMode = computed(() => {
+  if (currentLabel.startsWith('download-request-')) return 'request'
+  if (currentLabel.startsWith('download-progress-')) return 'progress'
+  if (currentLabel.startsWith('download-complete-')) return 'complete'
+  return 'main'
+})
 
 onMounted(async () => {
+  if (windowMode.value !== 'main') return
   await store.loadTasks()
   store.startAutoRefresh()
 })
 
 onBeforeUnmount(() => {
+  if (windowMode.value !== 'main') return
   store.stopAutoRefresh()
 })
 </script>
 
 <template>
-  <main class="app-shell">
+  <DownloadInfoWindow v-if="windowMode === 'request'" />
+  <DownloadProgressWindow v-else-if="windowMode === 'progress'" />
+  <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
+  <main v-else class="app-shell">
     <section class="toolbar glass" aria-label="下载工具栏">
       <ToolBar />
     </section>

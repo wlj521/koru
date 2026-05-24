@@ -965,6 +965,7 @@ function sendDownloadCandidate(candidate: Candidate) {
     pageUrl: effectivePageUrl(candidate),
     referer: effectivePageUrl(candidate),
     formatSelector: candidate.formatSelector || youtubeCandidateFormatSelector(candidate),
+    contentLength: candidate.contentLength,
   })
 }
 
