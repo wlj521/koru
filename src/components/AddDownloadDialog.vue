@@ -18,12 +18,55 @@ const loading = ref(false)
 const error = ref('')
 const fileSize = ref(0)
 const mimeType = ref<string | null>(null)
+const addingCategory = ref(false)
+const categoryDraft = ref('')
 
-const categories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
+const defaultCategories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
+const categories = ref(loadCategories())
+const categoryPaths = ref(loadCategoryPaths())
 
 const displaySize = computed(() => formatSize(fileSize.value))
 const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value)
 const canCreateTask = computed(() => saveAs.value.trim().length > 0 && !loading.value)
+const currentFilename = computed(() => fileNameFromPath(saveAs.value) || fileNameFromUrl(url.value))
+const canAddCategory = computed(() => categoryDraft.value.trim().length > 0)
+
+function loadCategories() {
+  try {
+    const raw = window.localStorage.getItem('video-tool.categories')
+    const saved = raw ? JSON.parse(raw) : []
+    if (Array.isArray(saved)) {
+      return [...new Set([...defaultCategories, ...saved.filter(item => typeof item === 'string' && item.trim())])]
+    }
+  } catch {
+  }
+  return [...defaultCategories]
+}
+
+function saveCategories() {
+  window.localStorage.setItem('video-tool.categories', JSON.stringify(categories.value))
+}
+
+function loadCategoryPaths() {
+  try {
+    const raw = window.localStorage.getItem('video-tool.categoryPaths')
+    const saved = raw ? JSON.parse(raw) : {}
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return saved as Record<string, string>
+    }
+  } catch {
+  }
+  return {}
+}
+
+function saveCategoryPathForCurrent() {
+  if (!useCategoryPath.value || !categoryPath.value.trim()) return
+  categoryPaths.value = {
+    ...categoryPaths.value,
+    [category.value]: withTrailingSeparator(categoryPath.value.trim()),
+  }
+  window.localStorage.setItem('video-tool.categoryPaths', JSON.stringify(categoryPaths.value))
+}
 
 function fileNameFromUrl(rawUrl: string) {
   try {
@@ -41,6 +84,15 @@ function fileNameFromUrl(rawUrl: string) {
 
 function fileNameFromSaveAs(path: string) {
   return path.split(/[\\/]/).filter(Boolean).pop() || 'download'
+}
+
+function fileNameFromPath(path: string) {
+  return path.split(/[\\/]/).filter(Boolean).pop() || ''
+}
+
+function directoryFromSaveAs(path: string) {
+  const index = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
+  return index >= 0 ? path.slice(0, index + 1) : ''
 }
 
 function withTrailingSeparator(path: string) {
@@ -86,6 +138,60 @@ function formatSize(bytes: number) {
   return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
 }
 
+function syncSaveAsFromCategoryPath() {
+  if (!useCategoryPath.value) return
+  saveAs.value = `${withTrailingSeparator(categoryPath.value)}${currentFilename.value}`
+  saveCategoryPathForCurrent()
+}
+
+function applyCategoryPath() {
+  const savedPath = categoryPaths.value[category.value]
+  if (!savedPath || !useCategoryPath.value) return
+  categoryPath.value = withTrailingSeparator(savedPath)
+  syncSaveAsFromCategoryPath()
+}
+
+function openCategoryDialog() {
+  categoryDraft.value = ''
+  addingCategory.value = true
+}
+
+function closeCategoryDialog() {
+  categoryDraft.value = ''
+  addingCategory.value = false
+}
+
+function confirmCategory() {
+  const name = categoryDraft.value.trim()
+  if (!name) return
+  if (!categories.value.includes(name)) {
+    categories.value.push(name)
+    saveCategories()
+  }
+  category.value = name
+  closeCategoryDialog()
+}
+
+function pickerInitialDir() {
+  return directoryFromSaveAs(saveAs.value) || categoryPath.value
+}
+
+async function chooseFolder() {
+  loading.value = true
+  error.value = ''
+  try {
+    const selected = await invoke<string | null>('choose_download_dir', { initialDir: pickerInitialDir() })
+    if (!selected) return
+    categoryPath.value = withTrailingSeparator(selected)
+    useCategoryPath.value = true
+    syncSaveAsFromCategoryPath()
+  } catch (e) {
+    error.value = String(e)
+  } finally {
+    loading.value = false
+  }
+}
+
 async function confirmUrl() {
   if (!canConfirmUrl.value) return
   loading.value = true
@@ -109,7 +215,8 @@ async function confirmUrl() {
     }
 
     category.value = inferCategory(name)
-    saveAs.value = `${categoryPath.value}${name}`
+    applyCategoryPath()
+    saveAs.value = `${withTrailingSeparator(categoryPath.value)}${name}`
     step.value = 'info'
   } catch (e) {
     error.value = String(e)
@@ -182,24 +289,29 @@ onMounted(async () => {
 
             <div class="form-row compact">
               <span class="form-label">分类</span>
-              <select v-model="category" class="text-input select-input">
+              <select v-model="category" class="text-input select-input" @change="applyCategoryPath">
                 <option v-for="item in categories" :key="item" :value="item">{{ item }}</option>
               </select>
-              <button class="square-btn" type="button" title="添加分类">+</button>
+              <button class="square-btn" type="button" title="添加分类" @click="openCategoryDialog">+</button>
             </div>
 
             <div class="form-row save-row">
               <span class="form-label">另存为</span>
               <input v-model="saveAs" class="text-input" />
-              <button class="square-btn" type="button" title="浏览路径">...</button>
+              <button class="square-btn" type="button" title="浏览路径" :disabled="loading" @click="chooseFolder">...</button>
             </div>
 
             <label class="checkbox-row">
-              <input v-model="useCategoryPath" type="checkbox" />
+              <input v-model="useCategoryPath" type="checkbox" @change="syncSaveAsFromCategoryPath" />
               <span>让“{{ category }}”分类使用该路径</span>
             </label>
 
-            <input v-model="categoryPath" class="text-input path-input" :disabled="!useCategoryPath" />
+            <input
+              v-model="categoryPath"
+              class="text-input path-input"
+              :disabled="!useCategoryPath"
+              @input="syncSaveAsFromCategoryPath"
+            />
 
           </div>
         </div>
@@ -214,6 +326,22 @@ onMounted(async () => {
           <button class="btn" type="button" @click="emit('close')">取消</button>
         </footer>
       </section>
+
+      <div v-if="addingCategory" class="category-layer" @click.stop>
+        <form class="category-dialog" role="dialog" aria-modal="true" aria-labelledby="category-title" @submit.prevent="confirmCategory">
+          <header class="category-header">
+            <h3 id="category-title">添加分类</h3>
+          </header>
+          <label class="category-field">
+            <span>分类名称</span>
+            <input v-model="categoryDraft" class="text-input" autofocus />
+          </label>
+          <footer class="category-actions">
+            <button class="btn" type="button" @click="closeCategoryDialog">取消</button>
+            <button class="btn primary" type="submit" :disabled="!canAddCategory">添加</button>
+          </footer>
+        </form>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -469,5 +597,54 @@ onMounted(async () => {
   justify-content: center;
   margin: 0;
   padding: 0 18px 18px;
+}
+
+.category-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(4, 6, 16, 0.36);
+}
+
+.category-dialog {
+  width: min(380px, 100%);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(38, 40, 58, 0.98), rgba(24, 25, 39, 0.98));
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.36);
+}
+
+.category-header {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.category-header h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.category-field {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.category-field span {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.category-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 16px 16px;
 }
 </style>

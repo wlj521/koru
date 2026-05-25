@@ -13,10 +13,15 @@ const error = ref('')
 const filePath = computed(() => {
   if (!task.value) return ''
   const path = task.value.save_path
-  if (path.split(/[\\/]/).pop()?.toLowerCase() === task.value.filename.toLowerCase()) return path
+  if (pathLooksLikeFile(path, task.value.filename)) return path
   const separator = /[\\/]$/.test(path) ? '' : '\\'
   return `${path}${separator}${task.value.filename}`
 })
+
+function pathLooksLikeFile(path: string, filename: string) {
+  const name = path.split(/[\\/]/).filter(Boolean).pop() || ''
+  return name.toLowerCase() === filename.toLowerCase() || /\.[^\\/]+$/.test(name)
+}
 
 function formatSize(bytes: number) {
   if (!bytes || bytes <= 0) return '未知'

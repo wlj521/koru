@@ -21,7 +21,9 @@ interface FileInfo {
 const currentWindow = getCurrentWindow()
 const requestId = currentWindow.label.replace(/^download-request-/, '')
 
-const categories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
+const defaultCategories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
+const categories = ref(loadCategories())
+const categoryPaths = ref(loadCategoryPaths())
 
 const loading = ref(true)
 const submitting = ref(false)
@@ -39,6 +41,9 @@ const description = ref('')
 const fileSize = ref(0)
 const mimeType = ref<string | null>(null)
 const acceptRanges = ref(false)
+const pendingHadSavePath = ref(false)
+const addingCategory = ref(false)
+const categoryDraft = ref('')
 
 const canSubmit = computed(() => {
   return url.value.trim().length > 0 && saveAs.value.trim().length > 0 && !loading.value && !submitting.value
@@ -51,6 +56,44 @@ const metaLine = computed(() => {
 })
 
 const currentFilename = computed(() => fileNameFromSaveAs(saveAs.value) || fileNameFromUrl(url.value))
+const canAddCategory = computed(() => categoryDraft.value.trim().length > 0)
+
+function loadCategories() {
+  try {
+    const raw = window.localStorage.getItem('video-tool.categories')
+    const saved = raw ? JSON.parse(raw) : []
+    if (Array.isArray(saved)) {
+      return [...new Set([...defaultCategories, ...saved.filter(item => typeof item === 'string' && item.trim())])]
+    }
+  } catch {
+  }
+  return [...defaultCategories]
+}
+
+function saveCategories() {
+  window.localStorage.setItem('video-tool.categories', JSON.stringify(categories.value))
+}
+
+function loadCategoryPaths() {
+  try {
+    const raw = window.localStorage.getItem('video-tool.categoryPaths')
+    const saved = raw ? JSON.parse(raw) : {}
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return saved as Record<string, string>
+    }
+  } catch {
+  }
+  return {}
+}
+
+function saveCategoryPathForCurrent() {
+  if (!useCategoryPath.value || !categoryPath.value.trim()) return
+  categoryPaths.value = {
+    ...categoryPaths.value,
+    [category.value]: withTrailingSeparator(categoryPath.value.trim()),
+  }
+  window.localStorage.setItem('video-tool.categoryPaths', JSON.stringify(categoryPaths.value))
+}
 
 function formatSize(bytes: number) {
   if (!bytes || bytes <= 0) return '未知大小'
@@ -89,7 +132,8 @@ function fileNameFromUrl(rawUrl: string) {
 }
 
 function fileNameFromSaveAs(path: string) {
-  return sanitizeFilename(path.split(/[\\/]/).filter(Boolean).pop() || '')
+  const name = path.split(/[\\/]/).filter(Boolean).pop() || ''
+  return name ? sanitizeFilename(name) : ''
 }
 
 function directoryFromSaveAs(path: string) {
@@ -121,11 +165,44 @@ function syncSaveAsFromCategoryPath() {
   if (!useCategoryPath.value) return
   const name = currentFilename.value
   saveAs.value = `${withTrailingSeparator(categoryPath.value)}${name}`
+  saveCategoryPathForCurrent()
+}
+
+function applyCategoryPath() {
+  const savedPath = categoryPaths.value[category.value]
+  if (!savedPath || !useCategoryPath.value) return
+  categoryPath.value = withTrailingSeparator(savedPath)
+  syncSaveAsFromCategoryPath()
+}
+
+function openCategoryDialog() {
+  categoryDraft.value = ''
+  addingCategory.value = true
+}
+
+function closeCategoryDialog() {
+  categoryDraft.value = ''
+  addingCategory.value = false
+}
+
+function confirmCategory() {
+  const name = categoryDraft.value.trim()
+  if (!name) return
+  if (!categories.value.includes(name)) {
+    categories.value.push(name)
+    saveCategories()
+  }
+  category.value = name
+  closeCategoryDialog()
+}
+
+function pickerInitialDir() {
+  return directoryFromSaveAs(saveAs.value) || categoryPath.value
 }
 
 async function chooseFolder() {
   try {
-    const selected = await invoke<string | null>('choose_download_dir')
+    const selected = await invoke<string | null>('choose_download_dir', { initialDir: pickerInitialDir() })
     if (!selected) return
     categoryPath.value = withTrailingSeparator(selected)
     useCategoryPath.value = true
@@ -153,6 +230,7 @@ async function loadPending() {
 
     const name = sanitizeFilename(pending.filename || fileNameFromUrl(pending.url))
     const basePath = pending.save_path || defaultDir || ''
+    pendingHadSavePath.value = Boolean(pending.save_path?.trim())
     if (basePath && pathLooksLikeFile(basePath, name)) {
       saveAs.value = basePath
       categoryPath.value = directoryFromSaveAs(basePath)
@@ -161,6 +239,7 @@ async function loadPending() {
       saveAs.value = `${categoryPath.value}${name}`
     }
     category.value = inferCategory(name)
+    if (!pendingHadSavePath.value) applyCategoryPath()
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -176,6 +255,7 @@ async function loadPending() {
     mimeType.value = info.mime_type
     acceptRanges.value = info.accept_ranges
     category.value = inferCategory(currentFilename.value, info.mime_type)
+    if (!pendingHadSavePath.value) applyCategoryPath()
   } catch {
     infoHint.value = '暂时无法读取完整文件信息，下载时会继续重试。'
   } finally {
@@ -237,10 +317,10 @@ onMounted(() => {
 
         <div class="field-row category-row">
           <span class="field-label">分类</span>
-          <select v-model="category" class="field-control">
+          <select v-model="category" class="field-control" @change="applyCategoryPath">
             <option v-for="item in categories" :key="item" :value="item">{{ item }}</option>
           </select>
-          <button class="icon-button" type="button" title="添加分类">+</button>
+          <button class="icon-button" type="button" title="添加分类" @click="openCategoryDialog">+</button>
         </div>
 
         <div class="field-row save-row">
@@ -284,6 +364,22 @@ onMounted(() => {
         <button class="action-button" type="button" @click="cancel">取消</button>
       </footer>
     </section>
+
+    <div v-if="addingCategory" class="category-layer" @click.stop>
+      <form class="category-dialog" role="dialog" aria-modal="true" aria-labelledby="category-title" @submit.prevent="confirmCategory">
+        <header class="category-header">
+          <h3 id="category-title">添加分类</h3>
+        </header>
+        <label class="category-field">
+          <span>分类名称</span>
+          <input v-model="categoryDraft" class="field-control" autofocus />
+        </label>
+        <footer class="category-actions">
+          <button class="action-button" type="button" @click="closeCategoryDialog">取消</button>
+          <button class="action-button primary" type="submit" :disabled="!canAddCategory">添加</button>
+        </footer>
+      </form>
+    </div>
   </main>
 </template>
 
@@ -529,6 +625,59 @@ onMounted(() => {
   border-color: rgba(255, 255, 255, 0.2);
   background: linear-gradient(135deg, #ff8a3d, #f97316);
   box-shadow: 0 10px 24px rgba(255, 138, 61, 0.24);
+}
+
+.download-request .category-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(4, 6, 16, 0.42);
+}
+
+.download-request .category-dialog {
+  width: min(380px, 100%);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(38, 40, 58, 0.98), rgba(24, 25, 39, 0.98));
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.36);
+}
+
+.download-request .category-header {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.download-request .category-header h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.download-request .category-field {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.download-request .category-field span {
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 12px;
+}
+
+.download-request .category-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.download-request .category-actions .action-button {
+  min-width: 84px;
 }
 
 @media (max-width: 720px) {

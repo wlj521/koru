@@ -114,8 +114,8 @@ async fn default_download_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn choose_download_dir() -> Result<Option<String>, String> {
-    choose_folder_path()
+async fn choose_download_dir(initial_dir: Option<String>) -> Result<Option<String>, String> {
+    choose_folder_path(initial_dir.as_deref())
 }
 
 #[tauri::command]
@@ -131,17 +131,25 @@ async fn create_task(
     platform: Option<String>,
     start_immediately: Option<bool>,
     state: tauri::State<'_, AppState>,
+    app: tauri::AppHandle,
 ) -> Result<i64, String> {
-    create_download_task(
+    let start_immediately = start_immediately.unwrap_or(true);
+    let id = create_download_task(
         state.inner().clone(),
         url,
         Some(filename),
         Some(save_path),
         platform,
         DownloadExtras::default(),
-        start_immediately.unwrap_or(true),
+        start_immediately,
     )
-    .await
+    .await?;
+
+    if start_immediately {
+        open_download_progress_window(&app, id)?;
+    }
+
+    Ok(id)
 }
 
 #[tauri::command]
@@ -1302,18 +1310,30 @@ fn default_download_dir_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn choose_folder_path() -> Result<Option<String>, String> {
+fn choose_folder_path(initial_dir: Option<&str>) -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
     {
+        let initial_dir = folder_picker_initial_path(initial_dir)
+            .unwrap_or_else(default_download_dir_path)
+            .to_string_lossy()
+            .to_string();
         let script = r#"
-$shell = New-Object -ComObject Shell.Application
-$folder = $shell.BrowseForFolder(0, '选择保存文件夹', 0)
-if ($folder -ne $null) {
-  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-  Write-Output $folder.Self.Path
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$initial = [Environment]::GetEnvironmentVariable('VIDEO_TOOL_INITIAL_DIR')
+[void][System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms')
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = '选择保存文件夹'
+$dialog.RootFolder = [System.Environment+SpecialFolder]::Desktop
+$dialog.ShowNewFolderButton = $true
+if ($initial -and (Test-Path -LiteralPath $initial -PathType Container)) {
+  $dialog.SelectedPath = $initial
+}
+if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  Write-Output $dialog.SelectedPath
 }
 "#;
         let output = Command::new("powershell")
+            .env("VIDEO_TOOL_INITIAL_DIR", initial_dir)
             .args(["-NoProfile", "-STA", "-Command", script])
             .output()
             .map_err(|e| format!("open folder picker: {e}"))?;
@@ -1328,6 +1348,28 @@ if ($folder -ne $null) {
     {
         Ok(None)
     }
+}
+
+fn folder_picker_initial_path(initial_dir: Option<&str>) -> Option<PathBuf> {
+    let raw_path = initial_dir
+        .map(str::trim)
+        .filter(|value| !value.is_empty())?;
+    let path = PathBuf::from(raw_path);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        resolve_relative_path(&path)
+    };
+
+    if path.is_file() {
+        return path.parent().map(Path::to_path_buf);
+    }
+    if path.is_dir() {
+        return Some(path);
+    }
+    path.parent()
+        .filter(|parent| parent.is_dir())
+        .map(Path::to_path_buf)
 }
 
 fn media_http_client() -> Result<reqwest::Client, String> {
@@ -2220,7 +2262,7 @@ pub(crate) fn open_download_request_window(
         "下载文件信息",
         900.0,
         500.0,
-        true,
+        false,
     )
 }
 
@@ -2242,7 +2284,7 @@ fn open_download_completed_window(app: &tauri::AppHandle, task_id: i64) -> Resul
         "下载完成",
         740.0,
         430.0,
-        true,
+        false,
     )
 }
 
@@ -2291,8 +2333,13 @@ fn part_file_path(destination: &Path) -> PathBuf {
 
 fn open_path(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let launched = Command::new("cmd")
-        .args(["/C", "start", "", &path.to_string_lossy()])
+    let launched = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Start-Process -LiteralPath $args[0]",
+        ])
+        .arg(path)
         .spawn();
 
     #[cfg(target_os = "macos")]
@@ -2317,7 +2364,8 @@ fn reveal_path(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let launched = if target.is_file() {
         Command::new("explorer")
-            .arg(format!("/select,\"{}\"", target.to_string_lossy()))
+            .arg("/select,")
+            .arg(&target)
             .spawn()
     } else {
         Command::new("explorer").arg(&target).spawn()

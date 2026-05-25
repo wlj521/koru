@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capabilities","local":true,"windows":["main","download-*"],"permissions":["core:default","shell:allow-open"]}}
+{"default":{"identifier":"default","description":"Default capabilities","local":true,"windows":["main","download-*"],"permissions":["core:default","core:window:allow-close","shell:allow-open"]}}
