@@ -18,6 +18,12 @@ const contextMenuStyle = computed(() => ({
   top: `${contextMenu.value.y}px`,
 }))
 
+const contextTaskStatus = computed(() => contextMenu.value.task?.status.toLowerCase() || '')
+const canOpenContextTask = computed(() => contextTaskStatus.value === 'completed')
+const canResumeContextTask = computed(() => ['pending', 'paused', 'failed'].includes(contextTaskStatus.value))
+const canPauseContextTask = computed(() => contextTaskStatus.value === 'downloading')
+const canRestartContextTask = computed(() => contextTaskStatus.value !== 'downloading')
+
 function showContextMenu(task: TaskRow, event: MouseEvent) {
   store.selectTask(task.id)
   contextMenu.value = {
@@ -45,11 +51,31 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
     if (action === 'pause') await store.pauseTask(task.id)
     if (action === 'restart') await store.restartTask(task.id)
     if (action === 'delete') await store.deleteTask(task.id)
-    if (action === 'copy') await navigator.clipboard.writeText(task.url)
+    if (action === 'copy') await copyText(task.url)
     closeContextMenu()
   } catch (error) {
     contextMenu.value.error = String(error)
   }
+}
+
+async function copyText(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    return
+  } catch {
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = value
+  textarea.setAttribute('readonly', 'true')
+  textarea.style.position = 'fixed'
+  textarea.style.left = '-9999px'
+  textarea.style.top = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('复制失败')
 }
 
 async function openRow(task: TaskRow) {
@@ -112,7 +138,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          :disabled="contextMenu.task.status.toLowerCase() !== 'completed'"
+          :disabled="!canOpenContextTask"
           @click="runAction('open')"
         >
           打开文件
@@ -122,7 +148,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          :disabled="contextMenu.task.status.toLowerCase() === 'downloading'"
+          :disabled="!canResumeContextTask"
           @click="runAction('resume')"
         >
           继续下载
@@ -130,7 +156,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          :disabled="contextMenu.task.status.toLowerCase() !== 'downloading'"
+          :disabled="!canPauseContextTask"
           @click="runAction('pause')"
         >
           暂停下载
@@ -138,7 +164,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          :disabled="contextMenu.task.status.toLowerCase() === 'downloading'"
+          :disabled="!canRestartContextTask"
           @click="runAction('restart')"
         >
           重新下载

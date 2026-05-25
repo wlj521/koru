@@ -381,12 +381,31 @@ pub(crate) fn pause_all_downloads(state: &AppState) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn resume_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    spawn_download(state.inner().clone(), task_id)
+async fn resume_task(
+    task_id: i64,
+    state: tauri::State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    let task = state
+        .store
+        .lock()
+        .unwrap()
+        .get_task(task_id)?
+        .ok_or_else(|| format!("task {task_id} not found"))?;
+    if task.status == TaskStatus::Completed {
+        return Err("任务已完成，如需重新下载请使用“重新下载”".to_string());
+    }
+
+    spawn_download(state.inner().clone(), task_id)?;
+    open_download_progress_window(&app, task_id)
 }
 
 #[tauri::command]
-async fn restart_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
+async fn restart_task(
+    task_id: i64,
+    state: tauri::State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
     if let Some(cancel) = state.running.lock().unwrap().get(&task_id) {
         cancel.store(true, Ordering::SeqCst);
         state.store.lock().unwrap().mark_paused(task_id)?;
@@ -401,8 +420,13 @@ async fn restart_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result
         .ok_or_else(|| format!("task {task_id} not found"))?;
     let destination = task_file_path(&task);
     remove_download_artifacts(&destination);
-    state.store.lock().unwrap().update_progress(task_id, 0)?;
-    spawn_download(state.inner().clone(), task_id)
+    {
+        let store = state.store.lock().unwrap();
+        store.update_progress(task_id, 0)?;
+        store.mark_downloading(task_id)?;
+    }
+    spawn_download(state.inner().clone(), task_id)?;
+    open_download_progress_window(&app, task_id)
 }
 
 #[tauri::command]
