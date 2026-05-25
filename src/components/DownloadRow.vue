@@ -121,22 +121,19 @@ function formatRemaining(): string {
     <span class="col-speed">{{ formatSpeed() }}</span>
     <span class="col-remaining">{{ formatRemaining() }}</span>
 
-    <div class="progress-track" aria-hidden="true">
-      <div class="progress-fill" :style="{ width: progress() + '%' }"></div>
-    </div>
   </article>
 </template>
 
 <style scoped>
 .table-row {
   position: relative;
-  min-height: 46px;
+  min-height: 38px;
   display: grid;
   grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
-  margin-bottom: 10px;
-  padding: 12px 20px;
+  margin-bottom: 6px;
+  padding: 8px 16px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-md);
@@ -169,12 +166,12 @@ function formatRemaining(): string {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 11px;
 }
 
 .file-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -185,8 +182,8 @@ function formatRemaining(): string {
 }
 
 .file-icon svg {
-  width: 19px;
-  height: 19px;
+  width: 16px;
+  height: 16px;
 }
 
 .file-icon.video {
@@ -248,11 +245,11 @@ function formatRemaining(): string {
 
 .status-badge {
   width: fit-content;
-  min-height: 28px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 11px;
+  padding: 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   color: var(--color-text-secondary);
@@ -285,25 +282,6 @@ function formatRemaining(): string {
   background: rgba(239, 68, 68, 0.15);
 }
 
-.progress-track {
-  position: absolute;
-  left: 316px;
-  right: 20px;
-  bottom: 22px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-primary), var(--color-accent-violet));
-  box-shadow: 0 0 12px rgba(139, 92, 246, 0.42);
-  transition: width 0.24s ease;
-}
-
 @media (max-width: 1180px) {
   .table-row {
     grid-template-columns: minmax(260px, 1fr) 76px 92px;
@@ -314,8 +292,5 @@ function formatRemaining(): string {
     display: none;
   }
 
-  .progress-track {
-    left: 280px;
-  }
 }
 </style>

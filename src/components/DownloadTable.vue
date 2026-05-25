@@ -158,7 +158,7 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 4px 4px 0;
+  padding: 0 4px 0;
 }
 
 .content-header {
@@ -186,8 +186,8 @@ onBeforeUnmount(() => {
 .table-header {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
-  gap: 14px;
-  padding: 0 20px 12px;
+  gap: 12px;
+  padding: 0 16px 8px;
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 400;
@@ -203,7 +203,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 0 4px 8px 0;
+  padding: 0 4px 6px 0;
 }
 
 .empty {

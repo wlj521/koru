@@ -1138,35 +1138,35 @@ async fn download_bilibili_stream_pair(
     let video_temp = sidecar_path(destination, "video.m4s");
     let audio_temp = sidecar_path(destination, "audio.m4s");
 
-    let video_download = download_media_to_file(
+    let video_download = download_media_to_file(DownloadMediaArgs {
         state,
         task,
-        &task.url,
-        &video_temp,
-        Some("bilibili"),
+        url: &task.url,
+        destination: &video_temp,
+        platform: Some("bilibili"),
         referer,
-        task.request_headers.as_deref(),
-        0,
-        Arc::clone(&cancel),
-    )
+        request_headers: task.request_headers.as_deref(),
+        progress_offset: 0,
+        cancel: Arc::clone(&cancel),
+    })
     .await?;
     let DownloadResult::Completed(video_size) = video_download else {
         return Ok(DownloadResult::Paused);
     };
 
-    let audio_download = download_media_to_file(
+    let audio_download = download_media_to_file(DownloadMediaArgs {
         state,
         task,
-        audio_url,
-        &audio_temp,
-        Some("bilibili"),
+        url: audio_url,
+        destination: &audio_temp,
+        platform: Some("bilibili"),
         referer,
-        task.audio_request_headers
+        request_headers: task.audio_request_headers
             .as_deref()
             .or(task.request_headers.as_deref()),
-        video_size,
+        progress_offset: video_size,
         cancel,
-    )
+    })
     .await?;
     if matches!(audio_download, DownloadResult::Paused) {
         return Ok(DownloadResult::Paused);
@@ -1214,35 +1214,35 @@ async fn download_youtube_stream_pair(
     let video_temp = sidecar_path(destination, "video.stream");
     let audio_temp = sidecar_path(destination, "audio.stream");
 
-    let video_download = download_media_to_file(
+    let video_download = download_media_to_file(DownloadMediaArgs {
         state,
         task,
-        &task.url,
-        &video_temp,
-        Some("youtube"),
+        url: &task.url,
+        destination: &video_temp,
+        platform: Some("youtube"),
         referer,
-        task.request_headers.as_deref(),
-        0,
-        Arc::clone(&cancel),
-    )
+        request_headers: task.request_headers.as_deref(),
+        progress_offset: 0,
+        cancel: Arc::clone(&cancel),
+    })
     .await?;
     let DownloadResult::Completed(video_size) = video_download else {
         return Ok(DownloadResult::Paused);
     };
 
-    let audio_download = download_media_to_file(
+    let audio_download = download_media_to_file(DownloadMediaArgs {
         state,
         task,
-        audio_url,
-        &audio_temp,
-        Some("youtube"),
+        url: audio_url,
+        destination: &audio_temp,
+        platform: Some("youtube"),
         referer,
-        task.audio_request_headers
+        request_headers: task.audio_request_headers
             .as_deref()
             .or(task.request_headers.as_deref()),
-        video_size,
+        progress_offset: video_size,
         cancel,
-    )
+    })
     .await?;
     if matches!(audio_download, DownloadResult::Paused) {
         return Ok(DownloadResult::Paused);
@@ -1432,17 +1432,17 @@ async fn download_bilibili_dash(
     let video_temp = sidecar_path(destination, "video.m4s");
     let audio_temp = sidecar_path(destination, "audio.m4s");
 
-    let video_download = download_media_to_file(
+    let video_download = download_media_to_file(DownloadMediaArgs {
         state,
         task,
-        &video.url,
-        &video_temp,
-        Some("bilibili"),
-        Some(&task.url),
-        task.request_headers.as_deref(),
-        0,
-        Arc::clone(&cancel),
-    )
+        url: &video.url,
+        destination: &video_temp,
+        platform: Some("bilibili"),
+        referer: Some(&task.url),
+        request_headers: task.request_headers.as_deref(),
+        progress_offset: 0,
+        cancel: Arc::clone(&cancel),
+    })
     .await?;
     let DownloadResult::Completed(video_size) = video_download else {
         return Ok(DownloadResult::Paused);
@@ -1450,19 +1450,19 @@ async fn download_bilibili_dash(
 
     let has_audio = audio.is_some();
     if let Some(audio) = audio {
-        let audio_download = download_media_to_file(
+        let audio_download = download_media_to_file(DownloadMediaArgs {
             state,
             task,
-            &audio.url,
-            &audio_temp,
-            Some("bilibili"),
-            Some(&task.url),
-            task.audio_request_headers
+            url: &audio.url,
+            destination: &audio_temp,
+            platform: Some("bilibili"),
+            referer: Some(&task.url),
+            request_headers: task.audio_request_headers
                 .as_deref()
                 .or(task.request_headers.as_deref()),
-            video_size,
+            progress_offset: video_size,
             cancel,
-        )
+        })
         .await?;
         if matches!(audio_download, DownloadResult::Paused) {
             return Ok(DownloadResult::Paused);
@@ -1499,27 +1499,29 @@ async fn download_bilibili_dash(
     Ok(DownloadResult::Completed(final_size))
 }
 
-async fn download_media_to_file(
-    state: &AppState,
-    task: &TaskRow,
-    url: &str,
-    destination: &Path,
-    platform: Option<&str>,
-    referer: Option<&str>,
-    request_headers: Option<&str>,
+struct DownloadMediaArgs<'a> {
+    state: &'a AppState,
+    task: &'a TaskRow,
+    url: &'a str,
+    destination: &'a Path,
+    platform: Option<&'a str>,
+    referer: Option<&'a str>,
+    request_headers: Option<&'a str>,
     progress_offset: u64,
     cancel: Arc<AtomicBool>,
-) -> Result<DownloadResult, String> {
-    let url = normalize_media_url(url);
+}
+
+async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Result<DownloadResult, String> {
+    let url = normalize_media_url(args.url);
     let url = url.as_str();
-    if let Some(parent) = destination.parent() {
+    if let Some(parent) = args.destination.parent() {
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|e| format!("create media directory: {e}"))?;
     }
 
     let client = media_http_client()?;
-    let info = get_file_info_with_headers(&client, url, platform, referer, request_headers)
+    let info = get_file_info_with_headers(&client, url, args.platform, args.referer, args.request_headers)
         .await
         .unwrap_or(FileInfo {
             size: 0,
@@ -1527,44 +1529,44 @@ async fn download_media_to_file(
             mime_type: None,
         });
     let known_total = info.size;
-    if known_total > 0 && progress_offset + known_total > task.total_size {
-        state
+    if known_total > 0 && args.progress_offset + known_total > args.task.total_size {
+        args.state
             .store
             .lock()
             .unwrap()
-            .update_total_size(task.id, progress_offset + known_total)?;
+            .update_total_size(args.task.id, args.progress_offset + known_total)?;
     }
 
     let segment_count = choose_segment_count(known_total);
-    if segment_count > task.segments {
-        state
+    if segment_count > args.task.segments {
+        args.state
             .store
             .lock()
             .unwrap()
-            .update_segments(task.id, segment_count)?;
+            .update_segments(args.task.id, segment_count)?;
     }
     let accepts_ranges = if known_total > 0 && segment_count > 1 {
-        probe_range_support(&client, url, platform, referer, request_headers)
+        probe_range_support(&client, url, args.platform, args.referer, args.request_headers)
             .await
             .unwrap_or(info.accept_ranges)
     } else {
         info.accept_ranges
     };
 
-    let existing_size = tokio::fs::metadata(destination)
+    let existing_size = tokio::fs::metadata(args.destination)
         .await
         .map(|meta| meta.len())
         .unwrap_or(0);
     if known_total > 0 && existing_size >= known_total {
-        state
+        args.state
             .store
             .lock()
             .unwrap()
-            .update_progress(task.id, progress_offset + known_total)?;
+            .update_progress(args.task.id, args.progress_offset + known_total)?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
-    let segment_dir = segment_dir_path(destination);
+    let segment_dir = segment_dir_path(args.destination);
     let has_segment_parts = tokio::fs::metadata(&segment_dir).await.is_ok();
     if known_total > 0
         && accepts_ranges
@@ -1572,18 +1574,18 @@ async fn download_media_to_file(
         && (existing_size == 0 || has_segment_parts)
     {
         return download_segmented_file(
-            state,
-            task,
+            args.state,
+            args.task,
             client.clone(),
             url,
-            platform,
-            referer,
-            request_headers,
-            destination,
+            args.platform,
+            args.referer,
+            args.request_headers,
+            args.destination,
             known_total,
             segment_count,
-            progress_offset,
-            cancel,
+            args.progress_offset,
+            args.cancel,
         )
         .await;
     }
@@ -1595,16 +1597,16 @@ async fn download_media_to_file(
     };
 
     if known_total > 0 && resume_from >= known_total {
-        state
+        args.state
             .store
             .lock()
             .unwrap()
-            .update_progress(task.id, progress_offset + known_total)?;
+            .update_progress(args.task.id, args.progress_offset + known_total)?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
     let mut request = apply_initial_media_range(
-        apply_media_headers(client.get(url), url, platform, referer, request_headers),
+        apply_media_headers(client.get(url), url, args.platform, args.referer, args.request_headers),
         url,
     );
     if resume_from > 0 {
@@ -1618,7 +1620,7 @@ async fn download_media_to_file(
     let mut status = response.status();
     if should_retry_without_range(url, status) {
         resume_from = 0;
-        response = apply_media_headers(client.get(url), url, platform, referer, request_headers)
+        response = apply_media_headers(client.get(url), url, args.platform, args.referer, args.request_headers)
             .send()
             .await
             .map_err(|e| format!("media retry failed: {e}"))?;
@@ -1637,36 +1639,36 @@ async fn download_media_to_file(
     } else {
         resume_from + response_len
     };
-    if total_size > 0 && progress_offset + total_size > task.total_size {
-        state
+    if total_size > 0 && args.progress_offset + total_size > args.task.total_size {
+        args.state
             .store
             .lock()
             .unwrap()
-            .update_total_size(task.id, progress_offset + total_size)?;
+            .update_total_size(args.task.id, args.progress_offset + total_size)?;
     }
 
     let mut file = if resume_from > 0 {
         tokio::fs::OpenOptions::new()
             .append(true)
-            .open(destination)
+            .open(args.destination)
             .await
             .map_err(|e| format!("open media temp file: {e}"))?
     } else {
-        tokio::fs::File::create(destination)
+        tokio::fs::File::create(args.destination)
             .await
             .map_err(|e| format!("create media temp file: {e}"))?
     };
     let mut downloaded = resume_from;
-    state
+    args.state
         .store
         .lock()
         .unwrap()
-        .update_progress(task.id, progress_offset + downloaded)?;
+        .update_progress(args.task.id, args.progress_offset + downloaded)?;
     let mut last_update = Instant::now();
     let mut stream = response.bytes_stream();
 
     while let Some(chunk) = stream.next().await {
-        if cancel.load(Ordering::SeqCst) {
+        if args.cancel.load(Ordering::SeqCst) {
             file.flush()
                 .await
                 .map_err(|e| format!("flush paused media file: {e}"))?;
@@ -1680,11 +1682,11 @@ async fn download_media_to_file(
         downloaded += chunk.len() as u64;
 
         if last_update.elapsed() >= Duration::from_millis(350) {
-            state
+            args.state
                 .store
                 .lock()
                 .unwrap()
-                .update_progress(task.id, progress_offset + downloaded)?;
+                .update_progress(args.task.id, args.progress_offset + downloaded)?;
             last_update = Instant::now();
         }
     }
@@ -1692,11 +1694,11 @@ async fn download_media_to_file(
     file.flush()
         .await
         .map_err(|e| format!("flush media temp file: {e}"))?;
-    state
+    args.state
         .store
         .lock()
         .unwrap()
-        .update_progress(task.id, progress_offset + downloaded)?;
+        .update_progress(args.task.id, args.progress_offset + downloaded)?;
 
     if total_size > 0 && downloaded < total_size {
         return Err(format!(
