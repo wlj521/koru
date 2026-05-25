@@ -257,6 +257,16 @@ impl TaskStore {
         Ok(())
     }
 
+    pub fn update_segments(&self, task_id: i64, segments: u32) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET segments = ?1 WHERE id = ?2",
+                params![segments as i32, task_id],
+            )
+            .map_err(|e| format!("update segments: {e}"))?;
+        Ok(())
+    }
+
     pub fn delete_task(&self, task_id: i64) -> Result<(), String> {
         self.conn
             .execute("DELETE FROM tasks WHERE id = ?1", params![task_id])

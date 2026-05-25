@@ -75,7 +75,6 @@ onMounted(() => {
       <header class="panel-header">
         <div class="done-mark" aria-hidden="true">✓</div>
         <div class="heading">
-          <div class="eyebrow">下载完成</div>
           <div class="filename" :title="task.filename">{{ task.filename }}</div>
         </div>
       </header>

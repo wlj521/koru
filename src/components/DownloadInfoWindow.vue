@@ -257,7 +257,7 @@ async function loadPending() {
     category.value = inferCategory(currentFilename.value, info.mime_type)
     if (!pendingHadSavePath.value) applyCategoryPath()
   } catch {
-    infoHint.value = '暂时无法读取完整文件信息，下载时会继续重试。'
+    infoHint.value = '无法提前读取大小或类型，仍可下载；开始后会自动更新进度。'
   } finally {
     fetchingInfo.value = false
   }
@@ -304,7 +304,7 @@ onMounted(() => {
       <header class="panel-header">
         <div class="mark" aria-hidden="true">↓</div>
         <div class="heading">
-          <div class="title">下载文件信息</div>
+          <div class="title" :title="currentFilename">{{ currentFilename || '待确认文件' }}</div>
           <div class="subtitle">{{ fetchingInfo ? '正在读取文件信息...' : metaLine }}</div>
         </div>
       </header>
@@ -447,10 +447,15 @@ onMounted(() => {
 }
 
 .download-request .title {
+  display: -webkit-box;
+  overflow: hidden;
   color: #fff;
   font-size: 18px;
   font-weight: 760;
   line-height: 1.2;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-all;
 }
 
 .download-request .subtitle {

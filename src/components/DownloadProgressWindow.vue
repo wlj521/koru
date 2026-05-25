@@ -53,7 +53,9 @@ const detailRows = computed(() => {
   return Array.from({ length: count }, (_, index) => {
     const start = index * part
     const size = Math.max(0, Math.min(part, total - start))
-    const downloaded = Math.max(0, Math.min(size, current.downloaded_size - start))
+    const downloaded = total > 0
+      ? Math.max(0, Math.min(size, Math.floor((Math.min(current.downloaded_size, total) / total) * size)))
+      : 0
     return {
       index: index + 1,
       downloaded,
@@ -145,7 +147,6 @@ onBeforeUnmount(() => {
     <section v-if="task" class="progress-panel">
       <header class="panel-header">
         <div class="heading">
-          <div class="eyebrow">下载状态</div>
           <div class="title-line">
             <span class="percent">{{ progress.toFixed(0) }}%</span>
             <div class="filename" :title="task.filename">{{ task.filename }}</div>
