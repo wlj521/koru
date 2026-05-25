@@ -17,6 +17,10 @@ interface Candidate {
   container?: string
   formatSelector?: string
   captureSource?: string
+  awemeId?: string
+  pageKey?: string
+  titleKey?: string
+  capturedAt?: number
 }
 
 interface PlatformFormat {
@@ -37,6 +41,8 @@ interface PlatformFormat {
 
 interface PlatformVideoDetail {
   platform?: string
+  awemeId?: string
+  current?: boolean
   title?: string
   url?: string
   audioUrl?: string
@@ -57,12 +63,14 @@ let periodicTimer: number | null = null
 let scrollFrame: number | null = null
 let fastScanTimer: number | null = null
 let mutationObserver: MutationObserver | null = null
-let activeMenu: HTMLIFrameElement | null = null
+let activeMenu: HTMLDivElement | null = null
 let activeMenuInteractionUntil = 0
 let contextAlive = true
 let extensionEnabled = true
 let lastPageKey = ''
+let videoElementId = 0
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
+const videoElementKeys = new WeakMap<HTMLVideoElement, string>()
 
 function detectPlatform(): string {
   const host = window.location.hostname
@@ -115,11 +123,156 @@ function youtubePageCandidate(): Candidate | null {
   }
 }
 
+function basePageKey() {
+  return window.location.href.split('#')[0]
+}
+
+function douyinAwemeIdFromText(value?: string) {
+  const text = String(value || '')
+  const direct = /(?:aweme_id|awemeId|item_id|itemId|group_id|groupId|modal_id|modalId)[^0-9]{0,24}(\d{8,})/.exec(text)
+  if (direct) return direct[1]
+  const videoPath = /\/(?:share\/)?video\/(\d{8,})/.exec(text)
+  if (videoPath) return videoPath[1]
+  const query = /[?&](?:aweme_id|item_id|modal_id)=(\d{8,})/.exec(text)
+  return query?.[1] || ''
+}
+
+function douyinAwemeIdFromPageUrl() {
+  return douyinAwemeIdFromText(window.location.href)
+}
+
+function douyinVideoContainer(video?: HTMLVideoElement | null) {
+  if (!video) return null
+  const videoRect = video.getBoundingClientRect()
+  let node: HTMLElement | null = video.parentElement
+  let fallback: HTMLElement | null = video.parentElement
+
+  for (let depth = 0; node && depth < 8; depth += 1) {
+    if (node === document.body || node === document.documentElement) break
+    const rect = node.getBoundingClientRect()
+    const text = (node.innerText || '').replace(/\s+/g, ' ').trim()
+    if (rect.width >= videoRect.width * 0.8 && rect.height >= videoRect.height * 0.8) {
+      fallback = node
+    }
+    if (
+      text.length >= 6
+      && rect.width >= MIN_VIDEO_WIDTH
+      && rect.height >= MIN_VIDEO_HEIGHT
+      && rect.height <= window.innerHeight * 1.65
+    ) {
+      return node
+    }
+    node = node.parentElement
+  }
+
+  return fallback
+}
+
+function douyinAwemeIdFromVideo(video?: HTMLVideoElement | null) {
+  const fromPage = douyinAwemeIdFromPageUrl()
+  if (fromPage) return fromPage
+
+  const container = douyinVideoContainer(video)
+  if (!container) return ''
+
+  const anchors = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')].slice(0, 40)
+  for (const anchor of anchors) {
+    const id = douyinAwemeIdFromText(anchor.href)
+    if (id) return id
+  }
+
+  const elements = [container, ...container.querySelectorAll<HTMLElement>('*')].slice(0, 80)
+  for (const element of elements) {
+    for (const attr of [...element.attributes]) {
+      const id = douyinAwemeIdFromText(attr.value)
+      if (id) return id
+    }
+  }
+
+  return douyinAwemeIdFromText(container.innerHTML.slice(0, 24000))
+}
+
+function stableVideoUrlFromElement(video?: HTMLVideoElement | null) {
+  const src = video?.currentSrc || video?.src || video?.querySelector<HTMLSourceElement>('source[src]')?.src || ''
+  if (!src || src.startsWith('blob:')) return ''
+  return contentStableMediaUrl(src)
+}
+
+function videoElementKey(video: HTMLVideoElement) {
+  let key = videoElementKeys.get(video)
+  if (!key) {
+    videoElementId += 1
+    key = `el:${videoElementId}`
+    videoElementKeys.set(video, key)
+  }
+  return key
+}
+
+function shortHash(value: string) {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+function douyinTitleKey(value?: string) {
+  return String(value || '')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/抖音[-_ ]?记录美好生活/gi, '')
+    .replace(/\s*[-_|]\s*抖音(?:短视频)?\s*$/i, '')
+    .replace(/[<>:"/\\|?*#@，。！？、；：,.!?;:\s]+/g, '')
+    .trim()
+    .toLowerCase()
+    .slice(0, 80)
+}
+
+function douyinVisibleText(video?: HTMLVideoElement | null) {
+  const text = douyinVideoContainer(video)?.innerText || ''
+  return text.replace(/\s+/g, ' ').trim().slice(0, 240)
+}
+
+function douyinVisibleTitle(video?: HTMLVideoElement | null) {
+  const raw = douyinVideoContainer(video)?.innerText || ''
+  const lines = raw
+    .split(/\n+/)
+    .map(line => cleanDouyinPageTitle(line))
+    .filter(Boolean)
+    .filter(line => !/^(推荐|精选|关注|朋友|我的|直播|搜索|首页|评论|分享|收藏|点赞|展开|收起|登录|打开App|打开 APP)$/i.test(line))
+    .filter(line => !/^@[^#，。！？,.!?]{1,32}$/.test(line))
+    .filter(line => !/^\d+(\.\d+)?[w万]?$/.test(line))
+    .filter(line => line.length >= 3 && line.length <= 96)
+
+  return lines.find(line => !line.startsWith('@')) || lines[0] || ''
+}
+
+function douyinVideoIdentity(video?: HTMLVideoElement | null) {
+  const awemeId = douyinAwemeIdFromVideo(video)
+  if (awemeId) return `aweme:${awemeId}`
+
+  const src = stableVideoUrlFromElement(video)
+  if (src) return `src:${shortHash(src)}`
+
+  const poster = video?.poster || ''
+  if (poster) return `poster:${shortHash(poster)}`
+
+  const titleKey = douyinTitleKey(douyinVisibleText(video))
+  if (titleKey) return `title:${shortHash(titleKey)}`
+
+  return video ? videoElementKey(video) : ''
+}
+
+function currentDouyinPageKey() {
+  const identity = douyinVideoIdentity(primaryVisibleVideo())
+  return identity ? `${basePageKey()}#${identity}` : basePageKey()
+}
+
 function currentPageKey() {
   if (detectPlatform() === 'youtube') {
     return currentYouTubePageUrl() || window.location.href
   }
-  return window.location.href.split('#')[0]
+  return basePageKey()
 }
 
 function ensurePageStateCurrent() {
@@ -133,9 +286,14 @@ function ensurePageStateCurrent() {
   lastPageKey = pageKey
   candidates = []
   capturedCandidates = []
-  platformCandidates = []
+  const platform = detectPlatform()
+  if (platform !== 'douyin') {
+    platformCandidates = []
+  }
   removeAllButtons()
-  void safeSendMessage({ type: 'PAGE_CHANGED', pageUrl: pageKey })
+  if (platform !== 'douyin') {
+    void safeSendMessage({ type: 'PAGE_CHANGED', pageUrl: pageKey })
+  }
 }
 
 function uniqueCandidates(items: Candidate[]) {
@@ -236,7 +394,7 @@ function detectDouyin(): Candidate[] {
   const video = document.querySelector<HTMLVideoElement>('video')
   const filename = filenameFromPage('douyin')
 
-  if (video?.src) {
+  if (video?.src && !video.src.startsWith('blob:')) {
     items.push({
       url: video.src,
       filename,
@@ -315,6 +473,10 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
   const platform = detail.platform || detectPlatform()
   const title = sanitizeFilename(detail.title || document.title || `${platform}_${Date.now()}`)
   const formats = Array.isArray(detail.formats) ? detail.formats : []
+  const capturedAt = Date.now()
+  const awemeId = detail.awemeId || ''
+  const pageKey = platform === 'douyin' && awemeId ? `${basePageKey()}#aweme:${awemeId}` : currentPageKey()
+  const titleKey = platform === 'douyin' ? douyinTitleKey(title) : undefined
 
   if (platform === 'youtube') {
     const pageCandidate = youtubePageCandidate()
@@ -338,6 +500,7 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         container: format.format,
         formatSelector: format.formatSelector || youtubeFormatSelector(format),
         captureSource: 'player',
+        capturedAt,
       }))
     return sortCandidateOptions(
       mergeCandidateList([pageCandidate, ...formatCandidates].filter(Boolean) as Candidate[]),
@@ -364,6 +527,10 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         qualityLabel: normalizedQualityLabel(format.qualityLabel, format.height),
         container: format.format,
         captureSource: 'player',
+        awemeId,
+        pageKey,
+        titleKey,
+        capturedAt,
       }))
   }
 
@@ -377,6 +544,10 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
       pageUrl: window.location.href,
       referer: window.location.href,
       captureSource: 'player',
+      awemeId,
+      pageKey,
+      titleKey,
+      capturedAt,
     }]
   }
 
@@ -418,6 +589,10 @@ function mergeCandidateMetadata(existing: Candidate, incoming: Candidate): Candi
     container: existing.container || incoming.container,
     formatSelector: existing.formatSelector || incoming.formatSelector,
     captureSource: chooseContentCaptureSource(existing.captureSource, incoming.captureSource),
+    awemeId: existing.awemeId || incoming.awemeId,
+    pageKey: existing.pageKey || incoming.pageKey,
+    titleKey: existing.titleKey || incoming.titleKey,
+    capturedAt: Math.max(existing.capturedAt || 0, incoming.capturedAt || 0) || undefined,
   }
 }
 
@@ -471,6 +646,10 @@ function contentCandidateKey(candidate: Candidate) {
     const details = contentYoutubeMediaDetails(candidate.url)
     const quality = candidate.height || candidate.qualityLabel || details.itag || contentStableMediaUrl(candidate.url)
     return `youtube:${contentYoutubeContainer(candidate.url, details.mime)}:${quality}`
+  }
+  if (candidate.source === 'douyin' && candidate.awemeId) {
+    const quality = candidate.qualityLabel || candidate.height || 'default'
+    return `douyin:${candidate.awemeId}:${quality}:${candidate.bitrate || 0}:${contentStableMediaUrl(candidate.url)}`
   }
   return `${candidate.source}:${contentStableMediaUrl(candidate.url)}`
 }
@@ -533,7 +712,7 @@ function chooseContentCaptureSource(current?: string, next?: string) {
 }
 
 function chooseFilename(current: Candidate, next: Candidate) {
-  const nextHasPlatformMetadata = Boolean(next.qualityLabel || next.height || next.bitrate || next.audioUrl)
+  const nextHasPlatformMetadata = Boolean(next.qualityLabel || next.height || next.bitrate || next.audioUrl || next.awemeId || next.titleKey)
   if (nextHasPlatformMetadata && !isGenericFilename(next.filename)) return next.filename
   if (isGenericFilename(current.filename) && !isGenericFilename(next.filename)) return next.filename
   return current.filename || next.filename || filenameFromPage(detectPlatform())
@@ -590,6 +769,34 @@ function isLikelyPlatformMediaUrl(url: string, platform: string) {
 function sanitizeFilename(value: string) {
   const cleaned = value.trim().replace(/[<>:"/\\|?*]/g, '_')
   return cleaned.length > 0 ? cleaned : 'video.mp4'
+}
+
+function cleanDouyinPageTitle(value?: string) {
+  const cleaned = String(value || '')
+    .replace(/\s+/g, ' ')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/下载此视频/g, '')
+    .replace(/复制此链接.*$/i, '')
+    .replace(/打开抖音.*$/i, '')
+    .replace(/抖音[-_ ]?记录美好生活/gi, '')
+    .replace(/\s*[-_|]\s*抖音(?:短视频)?\s*$/i, '')
+    .trim()
+  if (!cleaned || /^douyin\s*[-_]\s*/i.test(cleaned) || /^抖音$/i.test(cleaned)) return ''
+  return cleaned.length > 96 ? cleaned.slice(0, 96).trim() : cleaned
+}
+
+function douyinTitleFromPage() {
+  const metaTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"], meta[name="title"]')?.content
+  const description = document.querySelector<HTMLMetaElement>('meta[name="description"], meta[property="og:description"]')?.content
+  const visibleTitle = douyinVisibleTitle(primaryVisibleVideo())
+  const visibleText = douyinVisibleText(primaryVisibleVideo())
+  return [
+    visibleTitle,
+    visibleText,
+    metaTitle,
+    description,
+    document.title,
+  ].map(cleanDouyinPageTitle).find(Boolean) || ''
 }
 
 function filenameFromPage(prefix: string) {
@@ -670,16 +877,93 @@ window.addEventListener('message', (event) => {
 
 function handlePlatformDetail(detail?: PlatformVideoDetail) {
   if (!detail) return
+  const nextCandidates = candidatesFromPlatformDetail(detail)
+  if (nextCandidates.length === 0) return
 
   platformCandidates = mergeCandidateList([
     ...platformCandidates,
-    ...candidatesFromPlatformDetail(detail),
+    ...nextCandidates,
   ])
+  if ((detail.platform || detectPlatform()) === 'douyin' && platformCandidates.length > 80) {
+    platformCandidates = [...platformCandidates]
+      .sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0))
+      .slice(0, 80)
+  }
   scheduleRefresh()
 }
 
 function bestCandidate(video?: HTMLVideoElement) {
   return candidatesForVideo(video)[0] || null
+}
+
+function douyinIdentityForVideo(video?: HTMLVideoElement) {
+  const awemeId = douyinAwemeIdFromVideo(video)
+  return {
+    awemeId,
+    pageKey: awemeId ? `${basePageKey()}#aweme:${awemeId}` : currentDouyinPageKey(),
+    stableUrl: stableVideoUrlFromElement(video),
+    titleKey: douyinTitleKey(douyinVisibleText(video)),
+  }
+}
+
+function douyinCandidateMatchesVideo(candidate: Candidate, identity: ReturnType<typeof douyinIdentityForVideo>) {
+  if (identity.awemeId && candidate.awemeId) return candidate.awemeId === identity.awemeId
+  if (identity.pageKey && candidate.pageKey === identity.pageKey) return true
+  if (identity.stableUrl && contentStableMediaUrl(candidate.url) === identity.stableUrl) return true
+  if (identity.titleKey && candidate.titleKey && candidate.titleKey === identity.titleKey) return true
+
+  const filenameKey = douyinTitleKey(candidate.filename)
+  return Boolean(
+    identity.titleKey
+    && filenameKey.length >= 4
+    && (identity.titleKey.includes(filenameKey) || filenameKey.includes(identity.titleKey))
+  )
+}
+
+function douyinCurrentFilename(video?: HTMLVideoElement) {
+  const title = cleanDouyinPageTitle(douyinVisibleTitle(video) || douyinVisibleText(video) || douyinTitleFromPage())
+  return title ? `${sanitizeFilename(title)}.mp4` : ''
+}
+
+function douyinApplyCurrentMetadata(video: HTMLVideoElement | undefined, items: Candidate[]) {
+  const awemeId = douyinAwemeIdFromVideo(video)
+  const pageKey = awemeId ? `${basePageKey()}#aweme:${awemeId}` : currentDouyinPageKey()
+  const filename = douyinCurrentFilename(video)
+  const titleKey = filename ? douyinTitleKey(filename) : douyinTitleKey(douyinVisibleText(video))
+  return items.map(candidate => ({
+    ...candidate,
+    filename: filename && (candidate.captureSource === 'dom' || candidate.captureSource === 'network' || isGenericFilename(candidate.filename))
+      ? filename
+      : candidate.filename,
+    awemeId: candidate.awemeId || awemeId,
+    pageKey: candidate.pageKey || pageKey,
+    titleKey: candidate.titleKey || titleKey,
+  }))
+}
+
+function douyinCandidatesForVideo(video: HTMLVideoElement | undefined, items: Candidate[]) {
+  const identity = douyinIdentityForVideo(video)
+  const matched = items.filter(candidate => douyinCandidateMatchesVideo(candidate, identity))
+  if (matched.length > 0) return douyinApplyCurrentMetadata(video, matched)
+
+  const directDom = items.filter(candidate => candidate.captureSource === 'dom')
+  const recentCutoff = Date.now() - 20000
+  const recentNetwork = items.filter(candidate =>
+    candidate.captureSource === 'network' && (candidate.capturedAt || 0) >= recentCutoff
+  )
+  const recentPlayer = items.filter(candidate =>
+    candidate.captureSource === 'player' && (candidate.capturedAt || 0) >= Date.now() - 3000
+  )
+  const recentAwemeIds = new Set(recentPlayer.map(candidate => candidate.awemeId).filter(Boolean))
+  const safeRecentPlayer = recentAwemeIds.size <= 1 ? recentPlayer : []
+  const currentLike = mergeCandidateList([...directDom, ...safeRecentPlayer, ...recentNetwork])
+  if (currentLike.length > 0) {
+    return douyinApplyCurrentMetadata(video, currentLike)
+  }
+
+  return douyinApplyCurrentMetadata(video, [...items]
+    .sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0))
+    .slice(0, 3))
 }
 
 function candidatesForVideo(video?: HTMLVideoElement) {
@@ -760,7 +1044,10 @@ function candidateScore(candidate: Candidate, platform: string) {
 }
 
 function sortCandidateOptions(items: Candidate[], platform: string) {
-  const sorted = [...items].sort((a, b) => candidateScore(b, platform) - candidateScore(a, platform))
+  const sorted = [...items].sort((a, b) =>
+    candidateScore(b, platform) - candidateScore(a, platform)
+    || (b.capturedAt || 0) - (a.capturedAt || 0)
+  )
   if (platform !== 'youtube') return sorted
 
   const page = sorted.filter(isYoutubePageCandidate).slice(0, 1)
@@ -917,7 +1204,7 @@ function menuCandidateOptions(items: Candidate[]) {
   let menuItems = platform === 'youtube' && items.some(candidate => !isYoutubePageCandidate(candidate))
     ? items.filter(candidate => !isYoutubePageCandidate(candidate))
     : items
-  const platformFormats = platform !== 'youtube'
+  const platformFormats = platform !== 'youtube' && platform !== 'douyin'
     ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
     : []
   if (platformFormats.length > 0) menuItems = platformFormats
@@ -929,7 +1216,9 @@ function menuCandidateOptions(items: Candidate[]) {
     const urlKey = quality ? '' : contentStableMediaUrl(candidate.url)
     const key = isYoutubePageCandidate(candidate)
       ? `youtube:page:${youtubePageUrlFrom(candidate.url)}`
-      : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${Boolean(candidate.audioUrl)}:${urlKey}`
+      : candidate.source === 'douyin'
+        ? `${candidate.source}:${quality}:${candidate.bitrate || 0}:${candidate.contentLength || 0}:${contentStableMediaUrl(candidate.url)}`
+        : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${Boolean(candidate.audioUrl)}:${urlKey}`
     if (seen.has(key)) continue
     seen.add(key)
     result.push(candidate)
@@ -995,102 +1284,93 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   closeCandidateMenu()
 
   const visibleOptions = menuCandidateOptions(options)
-  const menu = document.createElement('iframe')
+  if (visibleOptions.length === 0) return
+
+  const menu = document.createElement('div')
   menu.className = MENU_CLASS
   menu.title = 'Video Tool download choices'
   menu.style.cssText = `
+    all: initial;
     position: fixed;
     z-index: 2147483647;
     width: 314px;
     height: ${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px;
-    border: 0;
+    display: block;
+    box-sizing: border-box;
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: #111827;
+    background: rgba(255, 255, 255, 0.98);
+    border: 1px solid rgba(17, 24, 39, 0.14);
     border-radius: 6px;
     box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
-    background: transparent;
     pointer-events: auto;
+    font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
   `
-  const renderMenu = () => {
-    const doc = menu.contentDocument
-    if (!doc?.body || doc.body.dataset.videoToolRendered === '1') return
-    doc.body.dataset.videoToolRendered = '1'
 
-    doc.body.style.cssText = `
-      margin: 0;
-      padding: 6px;
-      height: 100%;
-      max-height: 100%;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      color: #111827;
-      background: rgba(255, 255, 255, 0.98);
-      border: 1px solid rgba(17, 24, 39, 0.14);
-      border-radius: 6px;
+  menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
+  menu.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
+
+  visibleOptions.forEach((candidate, index) => {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.style.cssText = `
+      all: unset;
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      gap: 8px;
+      width: 100%;
+      min-height: 42px;
+      padding: 7px 8px;
       box-sizing: border-box;
+      border-radius: 4px;
+      color: #111827;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+      letter-spacing: 0;
       font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
     `
-    doc.documentElement.style.cssText = 'margin: 0; height: 100%; overflow: hidden;'
-    doc.body.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
-    doc.body.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
 
-    visibleOptions.forEach((candidate, index) => {
-      const item = doc.createElement('button')
-      item.type = 'button'
-      item.style.cssText = `
-        display: grid;
-        grid-template-columns: 76px minmax(0, 1fr);
-        gap: 8px;
-        width: 100%;
-        min-height: 42px;
-        padding: 7px 8px;
-        border: 0;
-        border-radius: 4px;
-        color: #111827;
-        background: transparent;
-        cursor: pointer;
-        text-align: left;
-        letter-spacing: 0;
-      `
+    const quality = document.createElement('span')
+    quality.textContent = menuCandidatePrimaryLabel(candidate, index)
+    quality.style.cssText = `
+      align-self: center;
+      min-width: 0;
+      overflow: hidden;
+      color: #dc2626;
+      font-weight: 700;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    `
 
-      const quality = doc.createElement('span')
-      quality.textContent = menuCandidatePrimaryLabel(candidate, index)
-      quality.style.cssText = `
-        align-self: center;
-        min-width: 0;
-        overflow: hidden;
-        color: #dc2626;
-        font-weight: 700;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      `
+    const detail = document.createElement('span')
+    detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
 
-      const detail = doc.createElement('span')
-      detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
+    const title = document.createElement('span')
+    title.textContent = menuCandidateTitleLabel(candidate)
+    title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
 
-      const title = doc.createElement('span')
-      title.textContent = menuCandidateTitleLabel(candidate)
-      title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
+    const meta = document.createElement('span')
+    meta.textContent = menuCandidateSecondaryLabel(candidate)
+    meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
 
-      const meta = doc.createElement('span')
-      meta.textContent = menuCandidateSecondaryLabel(candidate)
-      meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
-
-      detail.append(title, meta)
-      item.append(quality, detail)
-      item.addEventListener('mouseenter', () => {
-        item.style.background = 'rgba(220, 38, 38, 0.08)'
-      })
-      item.addEventListener('mouseleave', () => {
-        item.style.background = 'transparent'
-      })
-      item.addEventListener('click', event => {
-        event.preventDefault()
-        event.stopPropagation()
-        sendDownloadCandidate(candidate)
-      })
-      doc.body.appendChild(item)
+    detail.append(title, meta)
+    item.append(quality, detail)
+    item.addEventListener('mouseenter', () => {
+      item.style.background = 'rgba(220, 38, 38, 0.08)'
     })
-  }
-  menu.addEventListener('load', renderMenu)
+    item.addEventListener('mouseleave', () => {
+      item.style.background = 'transparent'
+    })
+    item.addEventListener('click', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      sendDownloadCandidate(candidate)
+    })
+    menu.appendChild(item)
+  })
 
   document.documentElement.appendChild(menu)
   activeMenu = menu
@@ -1100,7 +1380,6 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   const menuHeight = menu.offsetHeight || Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
-  renderMenu()
   window.setTimeout(() => document.addEventListener('pointerdown', closeCandidateMenuOnOutside, true), 0)
 }
 
@@ -1109,12 +1388,10 @@ function visibleVideos() {
   return [...document.querySelectorAll<HTMLVideoElement>('video')]
     .filter(video => {
       const rect = video.getBoundingClientRect()
-      return rect.width >= MIN_VIDEO_WIDTH
-        && rect.height >= MIN_VIDEO_HEIGHT
-        && rect.bottom > 0
-        && rect.right > 0
-        && rect.top < window.innerHeight
-        && rect.left < window.innerWidth
+      const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
+      const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0)
+      return visibleWidth >= MIN_VIDEO_WIDTH
+        && visibleHeight >= MIN_VIDEO_HEIGHT
         && getComputedStyle(video).visibility !== 'hidden'
         && getComputedStyle(video).display !== 'none'
     })
@@ -1196,9 +1473,9 @@ function createButton(video: HTMLVideoElement) {
 async function downloadVideo(video: HTMLVideoElement, button: HTMLButtonElement) {
   if (!extensionEnabled || !contextAlive) return
   await refreshCandidates()
-  const options = candidatesForVideo(video)
+  let options = candidatesForVideo(video)
   if (options.length === 0) return
-  if (options.length === 1) {
+  if (options.length === 1 && detectPlatform() !== 'douyin') {
     sendDownloadCandidate(options[0])
     return
   }
@@ -1258,11 +1535,25 @@ function syncVideoButtons() {
 
 function primaryVisibleVideo() {
   return visibleVideos()
-    .sort((a, b) => {
-      const aRect = a.getBoundingClientRect()
-      const bRect = b.getBoundingClientRect()
-      return (bRect.width * bRect.height) - (aRect.width * aRect.height)
-    })[0] || null
+    .sort((a, b) => videoViewportScore(b) - videoViewportScore(a))[0] || null
+}
+
+function videoViewportScore(video: HTMLVideoElement) {
+  const rect = video.getBoundingClientRect()
+  const visibleWidth = Math.max(0, Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0))
+  const visibleHeight = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0))
+  const visibleArea = visibleWidth * visibleHeight
+  if (visibleArea <= 0) return -Infinity
+
+  const visibleRatio = visibleArea / Math.max(1, rect.width * rect.height)
+  const centerX = Math.max(0, Math.min(window.innerWidth, rect.left + rect.width / 2))
+  const centerY = Math.max(0, Math.min(window.innerHeight, rect.top + rect.height / 2))
+  const distance = Math.hypot(
+    (centerX - window.innerWidth / 2) / Math.max(1, window.innerWidth),
+    (centerY - window.innerHeight / 2) / Math.max(1, window.innerHeight),
+  )
+  const playingBonus = !video.paused && !video.ended ? visibleArea * 0.35 : 0
+  return visibleArea * (1 + visibleRatio) + playingBonus - distance * visibleArea
 }
 
 function scheduleRefresh(delay = 350) {
@@ -1295,6 +1586,9 @@ function handleViewportChange(event?: Event) {
   }
   closeCandidateMenu()
   scheduleButtonSync()
+  if (detectPlatform() === 'douyin') {
+    scheduleRefresh(120)
+  }
 }
 
 function handlePageNavigation() {

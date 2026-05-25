@@ -84,6 +84,24 @@ function labelFromDouyinGear(gear?: string) {
   return text
 }
 
+function isLikelyDouyinVideoUrl(url: string) {
+  const lower = url.toLowerCase()
+  if (/\.(jpe?g|png|webp|gif|avif|svg|css|js)(\?|$)/i.test(lower)) return false
+  if (lower.includes('douyinvod.com')) return true
+  if (/\.(mp4|m4v|webm|m3u8|mpd)(\?|$)/i.test(lower)) return true
+  return lower.includes('/obj/') && (lower.includes('video') || lower.includes('tos-') || lower.includes('play'))
+}
+
+function labelFromDouyinKey(key: string) {
+  const text = String(key || '').trim()
+  if (/bytevc|h265|265|hevc/i.test(text)) return 'H265'
+  if (/h264|264/i.test(text)) return 'H264'
+  if (/download/i.test(text)) return 'download'
+  if (/origin|source/i.test(text)) return 'source'
+  if (/low/i.test(text)) return 'low bitrate'
+  return labelFromDouyinGear(text) || 'default'
+}
+
 function qualityLabelFromBitrate(item: DouyinBitrate, address?: DouyinAddress) {
   const height = douyinNumber(address?.height)
   if (height > 0) return `${height}p`
@@ -106,7 +124,7 @@ function pushAddressFormat(
   bitrate = 0,
 ) {
   const url = pickAddressUrl(address)
-  if (!url) return
+  if (!url || !isLikelyDouyinVideoUrl(url)) return
   const height = douyinNumber(address?.height || video.height)
   pushUniqueFormat(formats, {
     url,
@@ -118,6 +136,47 @@ function pushAddressFormat(
     format: 'mp4',
     mimeType: 'video/mp4',
   })
+}
+
+function walkDouyinFormatAddresses(
+  node: unknown,
+  key: string,
+  owner: any,
+  formats: DouyinFormat[],
+  depth = 0,
+  seen = new WeakSet<object>(),
+) {
+  if (!node || typeof node !== 'object' || depth > 6) return
+  if (seen.has(node as object)) return
+  seen.add(node as object)
+
+  const obj = node as any
+  if (Array.isArray(obj.url_list)) {
+    pushAddressFormat(
+      formats,
+      obj as DouyinAddress,
+      owner || obj,
+      labelFromDouyinKey(key),
+      douyinNumber(owner?.bit_rate || owner?.bitrate || obj.bit_rate || obj.bitrate),
+    )
+  }
+
+  for (const childKey of Object.keys(obj).slice(0, 80)) {
+    if (/cover|avatar|image|poster|thumb|music|audio|sound|sticker|effect/i.test(childKey)) continue
+    const child = obj[childKey]
+    if (!child || typeof child !== 'object') continue
+    if (
+      depth <= 1
+      || /play|download|addr|url|bit[_-]?rate|video|stream|h26|bytevc|dash|format|src/i.test(childKey)
+      || Array.isArray(child)
+    ) {
+      if (Array.isArray(child)) {
+        child.slice(0, 24).forEach(item => walkDouyinFormatAddresses(item, childKey, item || owner, formats, depth + 1, seen))
+      } else {
+        walkDouyinFormatAddresses(child, childKey, obj, formats, depth + 1, seen)
+      }
+    }
+  }
 }
 
 function collectDouyinFormats(video: any): DouyinFormat[] {
@@ -168,6 +227,7 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
   for (const [address, label] of extraAddresses) {
     pushAddressFormat(formats, address, video, label, douyinNumber(video.bit_rate))
   }
+  walkDouyinFormatAddresses(video, 'video', video, formats)
 
   return formats.sort((a, b) =>
     (b.height || 0) - (a.height || 0)
@@ -191,6 +251,48 @@ function detailFromAweme(aweme: any) {
       || `douyin_${Date.now()}`,
     formats,
   }
+}
+
+function detailKey(detail: any) {
+  return detail?.awemeId || detail?.formats?.[0]?.url || detail?.title || ''
+}
+
+function collectDouyinDetails(value: unknown, depth = 0, seen = new WeakSet<object>(), results: any[] = []) {
+  if (!value || typeof value !== 'object' || depth > 8 || results.length >= 24) return results
+  if (seen.has(value as object)) return results
+  seen.add(value as object)
+
+  const direct = detailFromAweme(value as any)
+  if (direct) {
+    const key = detailKey(direct)
+    if (key && !results.some(item => detailKey(item) === key)) results.push(direct)
+    return results
+  }
+
+  const obj = value as any
+  const priorityKeys = ['aweme_detail', 'aweme', 'detail', 'item', 'data', 'video']
+  for (const key of priorityKeys) {
+    collectDouyinDetails(obj[key], depth + 1, seen, results)
+    if (results.length >= 24) return results
+  }
+
+  const lists = [obj.aweme_list, obj.item_list, obj.items, obj.list, obj.data]
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue
+    for (const item of list.slice(0, 24)) {
+      collectDouyinDetails(item, depth + 1, seen, results)
+      if (results.length >= 24) return results
+    }
+  }
+
+  if (depth >= 3) return results
+  for (const key of Object.keys(obj).slice(0, 80)) {
+    if (priorityKeys.includes(key)) continue
+    collectDouyinDetails(obj[key], depth + 1, seen, results)
+    if (results.length >= 24) return results
+  }
+
+  return results
 }
 
 function findDouyinDetail(value: unknown, depth = 0, seen = new WeakSet<object>()): any {

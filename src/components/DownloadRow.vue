@@ -67,6 +67,19 @@ function formatRemaining(): string {
   const restSeconds = seconds % 60
   return `${minutes}分${restSeconds.toString().padStart(2, '0')}秒`
 }
+
+function formatDownloadTime(value: string): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
 </script>
 
 <template>
@@ -112,6 +125,7 @@ function formatRemaining(): string {
       <span class="file-name" :title="task.filename">{{ task.filename }}</span>
     </div>
 
+    <span class="col-time">{{ formatDownloadTime(task.created_at) }}</span>
     <span class="col-size">{{ formatSize(task.total_size) }}</span>
 
     <span class="status-badge" :class="normalizedStatus()">
@@ -129,8 +143,8 @@ function formatRemaining(): string {
   position: relative;
   min-height: 38px;
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
-  gap: 12px;
+  grid-template-columns: minmax(180px, 1fr) 88px 64px 78px 68px 58px;
+  gap: 8px;
   align-items: center;
   margin-bottom: 6px;
   padding: 8px 16px;
@@ -227,6 +241,7 @@ function formatRemaining(): string {
   white-space: nowrap;
 }
 
+.col-time,
 .col-size,
 .col-speed,
 .col-remaining {
@@ -236,6 +251,10 @@ function formatRemaining(): string {
   font-weight: 400;
   text-align: right;
   white-space: nowrap;
+}
+
+.col-time {
+  text-align: left;
 }
 
 .col-speed {
@@ -284,7 +303,7 @@ function formatRemaining(): string {
 
 @media (max-width: 1180px) {
   .table-row {
-    grid-template-columns: minmax(260px, 1fr) 76px 92px;
+    grid-template-columns: minmax(180px, 1fr) 88px 64px 78px;
   }
 
   .col-speed,

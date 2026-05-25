@@ -104,6 +104,7 @@ onBeforeUnmount(() => {
   <div class="download-table">
     <div class="table-header" aria-hidden="true">
       <span class="th-name">文件名</span>
+      <span class="th-time">下载时间</span>
       <span class="th-size">大小</span>
       <span class="th-status">状态</span>
       <span class="th-speed">速度</span>
@@ -211,12 +212,16 @@ onBeforeUnmount(() => {
 
 .table-header {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) 76px 92px 84px 88px;
-  gap: 12px;
+  grid-template-columns: minmax(180px, 1fr) 88px 64px 78px 68px 58px;
+  gap: 8px;
   padding: 0 16px 8px;
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 400;
+}
+
+.th-time {
+  text-align: left;
 }
 
 .th-size,
@@ -304,7 +309,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1180px) {
   .table-header {
-    grid-template-columns: minmax(260px, 1fr) 76px 92px;
+    grid-template-columns: minmax(180px, 1fr) 88px 64px 78px;
   }
 
   .th-speed,

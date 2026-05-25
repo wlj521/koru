@@ -23,6 +23,10 @@ interface Candidate {
   container?: string
   formatSelector?: string
   captureSource?: string
+  awemeId?: string
+  pageKey?: string
+  titleKey?: string
+  capturedAt?: number
 }
 
 const tabCandidates = new Map<number, Candidate[]>()
@@ -335,12 +339,21 @@ function mergeCandidates(first: Candidate[], second: Candidate[]) {
       container: existing.container || candidate.container,
       formatSelector: existing.formatSelector || candidate.formatSelector,
       captureSource: chooseServiceCaptureSource(existing.captureSource, candidate.captureSource),
+      awemeId: existing.awemeId || candidate.awemeId,
+      pageKey: existing.pageKey || candidate.pageKey,
+      titleKey: existing.titleKey || candidate.titleKey,
+      capturedAt: Math.max(existing.capturedAt || 0, candidate.capturedAt || 0) || undefined,
       filename: isGenericMediaFilename(existing.filename) && !isGenericMediaFilename(candidate.filename)
         ? candidate.filename
         : existing.filename,
     } : candidate)
   }
-  return preferYoutubePageCandidates([...merged.values()]).slice(0, 30)
+  return preferYoutubePageCandidates([...merged.values()])
+    .sort((a, b) => {
+      if (a.source === 'youtube' || b.source === 'youtube') return 0
+      return (b.capturedAt || 0) - (a.capturedAt || 0)
+    })
+    .slice(0, 30)
 }
 
 function isUnusableServiceCandidate(candidate: Candidate) {
@@ -409,6 +422,10 @@ function candidateKey(candidate: Candidate) {
     }
     const quality = candidate.qualityLabel || candidate.height || details.quality || candidate.itag || details.itag || stableServiceMediaUrl(candidate.url)
     return `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+  }
+  if (candidate.source === 'douyin' && candidate.awemeId) {
+    const quality = candidate.qualityLabel || candidate.height || 'default'
+    return `douyin:${candidate.awemeId}:${quality}:${candidate.bitrate || 0}:${stableServiceMediaUrl(candidate.url)}`
   }
   return `${candidate.source}:${stableServiceMediaUrl(candidate.url)}`
 }
@@ -795,6 +812,7 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
       itag: mediaDetails.itag || undefined,
       formatSelector: youtubeFormatSelectorForDetails(mediaDetails),
       captureSource: 'network',
+      capturedAt: Date.now(),
     }
 
     if (isAudio) {
@@ -821,6 +839,7 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
       qualityLabel: youtubeQualityFromUrl(mediaUrl) || undefined,
       height: youtubeHeightFromQuality(youtubeQualityFromUrl(mediaUrl)),
       captureSource: 'network',
+      capturedAt: Date.now(),
   })
 }, { urls: ['<all_urls>'] }, ['responseHeaders'])
 
