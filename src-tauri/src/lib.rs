@@ -8,6 +8,7 @@ mod task;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use tauri_plugin_dialog::DialogExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -122,8 +123,24 @@ async fn default_download_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn choose_download_dir(initial_dir: Option<String>) -> Result<Option<String>, String> {
-    choose_folder_path(initial_dir.as_deref())
+async fn choose_download_dir(app_handle: tauri::AppHandle, initial_dir: Option<String>) -> Result<Option<String>, String> {
+    let mut builder = app_handle.dialog().file()
+        .set_title("选择保存文件夹");
+
+    if let Some(ref dir) = initial_dir {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            builder = builder.set_directory(&path);
+        }
+    }
+
+    match builder.blocking_pick_folder() {
+        Some(folder) => {
+            let path = folder.into_path().map_err(|e| e.to_string())?;
+            Ok(Some(path.to_string_lossy().to_string()))
+        }
+        None => Ok(None),
+    }
 }
 
 #[tauri::command]
@@ -1914,76 +1931,6 @@ fn default_download_dir_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn choose_folder_path(initial_dir: Option<&str>) -> Result<Option<String>, String> {
-    #[cfg(target_os = "windows")]
-    {
-        let initial_dir = folder_picker_initial_path(initial_dir)
-            .unwrap_or_else(default_download_dir_path)
-            .to_string_lossy()
-            .to_string();
-        let script = r#"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$initial = [Environment]::GetEnvironmentVariable('VIDEO_TOOL_INITIAL_DIR')
-[void][System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms')
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = '选择保存文件夹'
-$dialog.RootFolder = [System.Environment+SpecialFolder]::Desktop
-$dialog.ShowNewFolderButton = $true
-if ($initial -and (Test-Path -LiteralPath $initial -PathType Container)) {
-  $dialog.SelectedPath = $initial
-}
-if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-  Write-Output $dialog.SelectedPath
-}
-"#;
-        let output = Command::new("powershell")
-            .env("VIDEO_TOOL_INITIAL_DIR", initial_dir)
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-STA",
-                "-Command",
-                script,
-            ])
-            .output()
-            .map_err(|e| format!("open folder picker: {e}"))?;
-        if !output.status.success() {
-            return Err("选择文件夹失败".to_string());
-        }
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        Ok((!text.is_empty()).then_some(text))
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        Ok(None)
-    }
-}
-
-fn folder_picker_initial_path(initial_dir: Option<&str>) -> Option<PathBuf> {
-    let raw_path = initial_dir
-        .map(str::trim)
-        .filter(|value| !value.is_empty())?;
-    let path = PathBuf::from(raw_path);
-    let path = if path.is_absolute() {
-        path
-    } else {
-        resolve_relative_path(&path)
-    };
-
-    if path.is_file() {
-        return path.parent().map(Path::to_path_buf);
-    }
-    if path.is_dir() {
-        return Some(path);
-    }
-    path.parent()
-        .filter(|parent| parent.is_dir())
-        .map(Path::to_path_buf)
-}
-
 fn media_http_client() -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder();
     if let Some(proxy_url) = configured_proxy_url() {
@@ -3055,6 +3002,7 @@ pub fn run() {
     let window_event_state = app_state.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
