@@ -19,6 +19,10 @@ use tauri::Manager;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
+#[cfg(target_os = "windows")]
+use winreg::enums::HKEY_CURRENT_USER;
+#[cfg(target_os = "windows")]
+use winreg::RegKey;
 
 use crate::download::engine::get_file_info;
 use crate::download::types::{FileInfo, TaskStatus};
@@ -1892,7 +1896,15 @@ if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
 "#;
         let output = Command::new("powershell")
             .env("VIDEO_TOOL_INITIAL_DIR", initial_dir)
-            .args(["-NoProfile", "-STA", "-Command", script])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-STA",
+                "-Command",
+                script,
+            ])
             .output()
             .map_err(|e| format!("open folder picker: {e}"))?;
         if !output.status.success() {
@@ -1957,54 +1969,21 @@ fn env_proxy_url() -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn windows_internet_proxy_url() -> Option<String> {
-    let output = Command::new("reg.exe")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-        ])
-        .output()
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let settings = hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
         .ok()?;
-    if !output.status.success() {
+    let proxy_enabled: u32 = settings.get_value("ProxyEnable").ok()?;
+    if proxy_enabled == 0 {
         return None;
     }
-
-    let text = String::from_utf8_lossy(&output.stdout);
-    if !registry_dword_enabled(&text, "ProxyEnable") {
-        return None;
-    }
-    let proxy_server = registry_string_value(&text, "ProxyServer")?;
+    let proxy_server: String = settings.get_value("ProxyServer").ok()?;
     proxy_from_proxy_server(&proxy_server).map(normalize_proxy_url)
 }
 
 #[cfg(not(target_os = "windows"))]
 fn windows_internet_proxy_url() -> Option<String> {
     None
-}
-
-fn registry_dword_enabled(text: &str, name: &str) -> bool {
-    text.lines().any(|line| {
-        let parts = line.split_whitespace().collect::<Vec<_>>();
-        parts.first().is_some_and(|value| value.eq_ignore_ascii_case(name))
-            && parts
-                .last()
-                .is_some_and(|value| value.eq_ignore_ascii_case("0x1"))
-    })
-}
-
-fn registry_string_value(text: &str, name: &str) -> Option<String> {
-    text.lines().find_map(|line| {
-        let trimmed = line.trim();
-        if !trimmed
-            .to_ascii_lowercase()
-            .starts_with(&name.to_ascii_lowercase())
-        {
-            return None;
-        }
-        let marker = "REG_SZ";
-        let index = trimmed.find(marker)?;
-        let value = trimmed[index + marker.len()..].trim();
-        (!value.is_empty()).then(|| value.to_string())
-    })
 }
 
 fn proxy_from_proxy_server(value: &str) -> Option<String> {
@@ -2534,11 +2513,11 @@ fn build_browser_integration_info(_app: &tauri::AppHandle) -> BrowserIntegration
         native_host_path: native_host_path.to_string_lossy().to_string(),
         native_manifest_path: native_manifest_path.to_string_lossy().to_string(),
         chrome_registered: native_host_registry_matches(
-            chrome_native_host_registry_key(),
+            chrome_native_host_registry_subkey(),
             &native_manifest_path,
         ),
         edge_registered: native_host_registry_matches(
-            edge_native_host_registry_key(),
+            edge_native_host_registry_subkey(),
             &native_manifest_path,
         ),
     }
@@ -2727,28 +2706,41 @@ fn edge_native_host_registry_key() -> &'static str {
 }
 
 #[cfg(target_os = "windows")]
+fn chrome_native_host_registry_subkey() -> &'static str {
+    r"Software\Google\Chrome\NativeMessagingHosts\com.videotool.native"
+}
+
+#[cfg(not(target_os = "windows"))]
+fn chrome_native_host_registry_subkey() -> &'static str {
+    chrome_native_host_registry_key()
+}
+
+#[cfg(target_os = "windows")]
+fn edge_native_host_registry_subkey() -> &'static str {
+    r"Software\Microsoft\Edge\NativeMessagingHosts\com.videotool.native"
+}
+
+#[cfg(not(target_os = "windows"))]
+fn edge_native_host_registry_subkey() -> &'static str {
+    edge_native_host_registry_key()
+}
+
+#[cfg(target_os = "windows")]
 fn register_native_host_registry(manifest_path: &Path) -> Result<(), String> {
     let manifest_path = manifest_path.to_string_lossy().to_string();
-    for key in [
-        chrome_native_host_registry_key(),
-        edge_native_host_registry_key(),
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    for (display_key, subkey) in [
+        (
+            chrome_native_host_registry_key(),
+            chrome_native_host_registry_subkey(),
+        ),
+        (edge_native_host_registry_key(), edge_native_host_registry_subkey()),
     ] {
-        let status = Command::new("reg.exe")
-            .args([
-                "add",
-                key,
-                "/ve",
-                "/t",
-                "REG_SZ",
-                "/d",
-                &manifest_path,
-                "/f",
-            ])
-            .status()
-            .map_err(|e| format!("run reg.exe: {e}"))?;
-        if !status.success() {
-            return Err(format!("register native host failed: {key}"));
-        }
+        let (key, _) = hkcu
+            .create_subkey(subkey)
+            .map_err(|e| format!("open registry key {display_key}: {e}"))?;
+        key.set_value("", &manifest_path)
+            .map_err(|e| format!("write registry key {display_key}: {e}"))?;
     }
     Ok(())
 }
@@ -2760,14 +2752,16 @@ fn register_native_host_registry(_manifest_path: &Path) -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 fn native_host_registry_matches(key: &str, manifest_path: &Path) -> bool {
-    let Ok(output) = Command::new("reg.exe").args(["query", key, "/ve"]).output() else {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(reg_key) = hkcu.open_subkey(key) else {
         return false;
     };
-    if !output.status.success() {
+    let Ok(value): Result<String, _> = reg_key.get_value("") else {
         return false;
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout).to_lowercase();
-    stdout.contains(&manifest_path.to_string_lossy().to_lowercase())
+    };
+    value
+        .to_lowercase()
+        .contains(&manifest_path.to_string_lossy().to_lowercase())
 }
 
 #[cfg(not(target_os = "windows"))]

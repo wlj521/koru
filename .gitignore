@@ -16,6 +16,9 @@ src-tauri/target/
 # NMH
 nmh/target/
 
+# Release build output
+release/
+
 # Generated Tauri bundle resources
 src-tauri/resources/extension/
 src-tauri/resources/nmh/
