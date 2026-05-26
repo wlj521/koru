@@ -31,7 +31,6 @@ interface YoutubePlatformFormat {
 
 const YOUTUBE_PLAYER_API_PATTERNS = [
   /\/youtubei\/v1\/player/i,
-  /\/youtubei\/v1\/next/i,
 ]
 
 function normalizeYoutubeUrl(url?: string) {
@@ -41,6 +40,11 @@ function normalizeYoutubeUrl(url?: string) {
   } catch {
     return url
   }
+}
+
+function youtubePageUrlFromVideoId(videoId?: string) {
+  const normalized = String(videoId || '').trim()
+  return normalized ? `https://www.youtube.com/watch?v=${normalized}` : ''
 }
 
 function urlFromYoutubeFormat(format: YoutubeFormat) {
@@ -167,6 +171,8 @@ function isAudioFormat(format: YoutubeFormat) {
 function collectYoutubeDetail(player: any) {
   if (!player || typeof player !== 'object') return null
   const streamingData = player.streamingData || {}
+  const videoId = String(player.videoDetails?.videoId || '').trim()
+  if (!videoId) return null
   const formats = [
     ...(Array.isArray(streamingData.formats) ? streamingData.formats : []),
     ...(Array.isArray(streamingData.adaptiveFormats) ? streamingData.adaptiveFormats : []),
@@ -229,6 +235,7 @@ function collectYoutubeDetail(player: any) {
   return {
     platform: 'youtube',
     title: cleanYoutubeTitle(player.videoDetails?.title),
+    pageUrl: youtubePageUrlFromVideoId(videoId),
     formats: videoFormats,
   }
 }

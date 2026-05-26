@@ -232,6 +232,30 @@ function youtubePageUrl(url?: string) {
   return undefined
 }
 
+function youtubeVideoId(url?: string) {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      return parsed.pathname.split('/').filter(Boolean)[0] || undefined
+    }
+    if (!host.endsWith('youtube.com')) return undefined
+    if (parsed.pathname === '/watch') {
+      return parsed.searchParams.get('v') || undefined
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    return match?.[2] || undefined
+  } catch {
+    return undefined
+  }
+}
+
+function youtubePageKey(url?: string) {
+  const videoId = youtubeVideoId(url)
+  return videoId ? `youtube:${videoId}` : undefined
+}
+
 function shouldForwardRequestHeader(name: string) {
   return [
     'accept',
@@ -408,20 +432,43 @@ function chooseServiceCaptureSource(current?: string, next?: string) {
   return serviceCaptureSourceRank(next) > serviceCaptureSourceRank(current) ? next : current
 }
 
+function serviceYoutubeCandidatePageKey(candidate: Candidate) {
+  if (candidate.source !== 'youtube') return undefined
+  return candidate.pageKey
+    || youtubePageKey(candidate.pageUrl)
+    || youtubePageKey(candidate.referer)
+    || youtubePageKey(candidate.url)
+}
+
+function filterYoutubeCandidatesForPage(items: Candidate[], currentUrl?: string) {
+  const currentPageKey = youtubePageKey(currentUrl)
+  if (!currentPageKey) return items
+  const scopedYoutubeItems = items.filter(candidate => candidate.source === 'youtube' && serviceYoutubeCandidatePageKey(candidate))
+  if (scopedYoutubeItems.length === 0) return items
+  return items.filter(candidate => candidate.source !== 'youtube' || serviceYoutubeCandidatePageKey(candidate) === currentPageKey)
+}
+
 function candidateKey(candidate: Candidate) {
   const pageUrl = candidate.source === 'youtube' ? youtubePageUrl(candidate.url) : undefined
+  const pageScope = serviceYoutubeCandidatePageKey(candidate)
   if (pageUrl) return `youtube:page:${pageUrl}`
   if (candidate.source === 'youtube' && candidate.formatSelector) {
     const quality = candidate.qualityLabel || candidate.height || candidate.itag || candidate.formatSelector
-    return `youtube:format:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
+    return pageScope
+      ? `youtube:format:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
+      : `youtube:format:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
   }
   if (candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url)) {
     const details = serviceYoutubeMediaDetails(candidate.url)
     if (isAudioRequest(candidate.url)) {
-      return `youtube:audio:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
+      return pageScope
+        ? `youtube:audio:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
+        : `youtube:audio:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
     }
     const quality = candidate.qualityLabel || candidate.height || details.quality || candidate.itag || details.itag || stableServiceMediaUrl(candidate.url)
-    return `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+    return pageScope
+      ? `youtube:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+      : `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
   }
   if (candidate.source === 'douyin' && candidate.awemeId) {
     const quality = candidate.qualityLabel || candidate.height || 'default'
@@ -639,7 +686,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ candidates: [] })
       return true
     }
-    sendResponse({ candidates: tabCandidates.get(sender.tab?.id ?? -1) || [] })
+    sendResponse({
+      candidates: filterYoutubeCandidatesForPage(
+        tabCandidates.get(sender.tab?.id ?? -1) || [],
+        sender.tab?.url,
+      ),
+    })
     return true
   }
 
@@ -675,17 +727,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         : candidate
     })
     const merged = mergeCandidates(tabCandidates.get(sender.tab?.id ?? -1) || [], incoming)
+    const filtered = filterYoutubeCandidatesForPage(merged, sender.tab?.url)
     if (sender.tab?.id !== undefined) {
-      tabCandidates.set(sender.tab.id, merged)
+      tabCandidates.set(sender.tab.id, filtered)
     }
     if (nativePort) {
       postNativeMessage({
         type: 'candidates',
-        candidates: merged,
+        candidates: filtered,
         tabId: sender.tab?.id,
       })
     }
-    chrome.storage.local.set({ candidates: merged })
+    chrome.storage.local.set({ candidates: filtered })
   }
 
   if (msg.type === 'DOWNLOAD_NOW') {

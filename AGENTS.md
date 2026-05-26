@@ -26,6 +26,10 @@ ffmpeg/        # Bundled ffmpeg.exe + ffprobe.exe
 | Frontend typecheck | `npx vue-tsc --noEmit` |
 | Extension build | `cd extension && pnpm build` |
 
+## Extension Sync
+
+- After any Chrome extension change, sync the unpacked extension files to `C:\Users\51237\AppData\Local\VideoTool\Extension`
+
 ## Rust Gotchas
 
 - **rusqlite 0.39**: `u64` has no `ToSql`/`FromSql`. Cast to `i64` for DB ops: `total_size as i64`, `row.get::<_, i64>(4)? as u64`

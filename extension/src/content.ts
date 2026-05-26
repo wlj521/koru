@@ -44,6 +44,7 @@ interface PlatformVideoDetail {
   awemeId?: string
   current?: boolean
   title?: string
+  pageUrl?: string
   url?: string
   audioUrl?: string
   formats?: PlatformFormat[]
@@ -103,14 +104,43 @@ function youtubePageUrlFrom(value?: string) {
   return ''
 }
 
+function youtubeVideoIdFrom(value?: string) {
+  if (!value) return ''
+  try {
+    const parsed = new URL(value)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      return parsed.pathname.split('/').filter(Boolean)[0] || ''
+    }
+    if (!host.endsWith('youtube.com')) return ''
+    if (parsed.pathname === '/watch') {
+      return parsed.searchParams.get('v') || ''
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    return match?.[2] || ''
+  } catch {
+    return ''
+  }
+}
+
+function youtubePageKeyFrom(value?: string) {
+  const videoId = youtubeVideoIdFrom(value)
+  return videoId ? `youtube:${videoId}` : ''
+}
+
 function currentYouTubePageUrl() {
   const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
   return youtubePageUrlFrom(canonical) || youtubePageUrlFrom(window.location.href)
 }
 
+function currentYouTubePageKey() {
+  return youtubePageKeyFrom(currentYouTubePageUrl()) || youtubePageKeyFrom(window.location.href)
+}
+
 function youtubePageCandidate(): Candidate | null {
   const pageUrl = currentYouTubePageUrl()
   if (!pageUrl) return null
+  const pageKey = currentYouTubePageKey()
   return {
     url: pageUrl,
     filename: filenameFromPage('youtube'),
@@ -118,6 +148,7 @@ function youtubePageCandidate(): Candidate | null {
     source: 'youtube',
     pageUrl,
     referer: pageUrl,
+    pageKey: pageKey || undefined,
     qualityLabel: '\u6700\u4f73',
     captureSource: 'page',
   }
@@ -278,7 +309,7 @@ function currentDouyinPageKey() {
 
 function currentPageKey() {
   if (detectPlatform() === 'youtube') {
-    return currentYouTubePageUrl() || window.location.href
+    return currentYouTubePageKey() || currentYouTubePageUrl() || window.location.href
   }
   return basePageKey()
 }
@@ -488,6 +519,12 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
 
   if (platform === 'youtube') {
     const pageCandidate = youtubePageCandidate()
+    const detailPageUrl = youtubePageUrlFrom(detail.pageUrl)
+    const detailPageKey = youtubePageKeyFrom(detail.pageUrl)
+    if (!detailPageUrl || !detailPageKey) {
+      return pageCandidate ? [pageCandidate] : []
+    }
+    const effectivePageUrl = detailPageUrl
     const formatCandidates = formats
       .filter(youtubePlatformFormatUsable)
       .filter(format => !isLikelyAudioUrl(format.url || ''))
@@ -497,8 +534,8 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         mimeType: format.mimeType || 'video/mp4',
         source: platform,
         audioUrl: format.audioUrl || detail.audioUrl,
-        pageUrl: currentYouTubePageUrl() || window.location.href,
-        referer: currentYouTubePageUrl() || window.location.href,
+        pageUrl: effectivePageUrl,
+        referer: effectivePageUrl,
         height: format.height || 0,
         fps: format.fps || 0,
         bitrate: format.bandwidth || format.bitrate || 0,
@@ -508,6 +545,7 @@ function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] 
         container: format.format,
         formatSelector: format.formatSelector || youtubeFormatSelector(format),
         captureSource: 'player',
+        pageKey: detailPageKey,
         capturedAt,
       }))
     return sortCandidateOptions(
@@ -643,17 +681,25 @@ function normalizedQualityLabel(label?: string, height?: number) {
 }
 
 function contentCandidateKey(candidate: Candidate) {
+  const youtubePageScope = candidate.pageKey
+    || youtubePageKeyFrom(candidate.pageUrl)
+    || youtubePageKeyFrom(candidate.referer)
   if (candidate.source === 'youtube' && youtubePageUrlFrom(candidate.url)) {
     return `youtube:page:${youtubePageUrlFrom(candidate.url)}`
   }
   if (candidate.source === 'youtube' && candidate.formatSelector) {
     const quality = candidate.qualityLabel || candidate.height || candidate.itag || candidate.formatSelector
-    return `youtube:format:${candidateExtension(candidate)}:${quality}`
+    return youtubePageScope
+      ? `youtube:format:${youtubePageScope}:${candidateExtension(candidate)}:${quality}`
+      : `youtube:format:${candidateExtension(candidate)}:${quality}`
   }
   if (candidate.source === 'youtube' && isYoutubeMediaCandidateUrl(candidate.url)) {
     const details = contentYoutubeMediaDetails(candidate.url)
     const quality = candidate.height || candidate.qualityLabel || details.itag || contentStableMediaUrl(candidate.url)
-    return `youtube:${contentYoutubeContainer(candidate.url, details.mime)}:${quality}`
+    const container = contentYoutubeContainer(candidate.url, details.mime)
+    return youtubePageScope
+      ? `youtube:${youtubePageScope}:${container}:${quality}`
+      : `youtube:${container}:${quality}`
   }
   if (candidate.source === 'douyin' && candidate.awemeId) {
     const quality = candidate.qualityLabel || candidate.height || 'default'
@@ -861,7 +907,9 @@ function candidateFromVideo(video: HTMLVideoElement): Candidate | null {
 async function loadCapturedCandidates() {
   try {
     const response = await safeSendMessage<{ candidates?: Candidate[] }>({ type: 'GET_TAB_CANDIDATES' })
-    capturedCandidates = Array.isArray(response?.candidates) ? response.candidates as Candidate[] : []
+    capturedCandidates = filterYoutubeCandidatesForCurrentPage(
+      Array.isArray(response?.candidates) ? response.candidates as Candidate[] : [],
+    )
   } catch {
     capturedCandidates = []
   }
@@ -915,6 +963,14 @@ window.addEventListener('message', (event) => {
 
 function handlePlatformDetail(detail?: PlatformVideoDetail) {
   if (!detail) return
+  const platform = detail.platform || detectPlatform()
+  if (platform === 'youtube') {
+    if (!detail.pageUrl) return
+    const detailPageKey = youtubePageKeyFrom(detail.pageUrl)
+    const currentPageKey = currentYouTubePageKey()
+    if (!detailPageKey) return
+    if (currentPageKey && detailPageKey !== currentPageKey) return
+  }
   const nextCandidates = candidatesFromPlatformDetail(detail)
   if (nextCandidates.length === 0) return
 
@@ -922,7 +978,7 @@ function handlePlatformDetail(detail?: PlatformVideoDetail) {
     ...platformCandidates,
     ...nextCandidates,
   ])
-  if ((detail.platform || detectPlatform()) === 'douyin' && platformCandidates.length > 80) {
+  if (platform === 'douyin' && platformCandidates.length > 80) {
     platformCandidates = [...platformCandidates]
       .sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0))
       .slice(0, 80)
@@ -1019,7 +1075,7 @@ function candidatesForVideo(video?: HTMLVideoElement) {
     const merged = mergeCandidateList(items.filter(candidate =>
       !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
     ))
-    return sortCandidateOptions(merged, platform)
+    return sortCandidateOptions(filterYoutubeCandidatesForCurrentPage(merged), platform)
   }
 
   const direct = video ? candidateFromVideo(video) : null
@@ -1212,6 +1268,23 @@ function candidateTitleLabel(candidate: Candidate) {
 
 function isYoutubePageCandidate(candidate: Candidate) {
   return candidate.source === 'youtube' && Boolean(youtubePageUrlFrom(candidate.url))
+}
+
+function contentYoutubeCandidatePageKey(candidate: Candidate) {
+  if (candidate.source !== 'youtube') return ''
+  return candidate.pageKey
+    || youtubePageKeyFrom(candidate.pageUrl)
+    || youtubePageKeyFrom(candidate.referer)
+    || youtubePageKeyFrom(candidate.url)
+}
+
+function filterYoutubeCandidatesForCurrentPage(items: Candidate[]) {
+  if (detectPlatform() !== 'youtube') return items
+  const currentPageKey = currentYouTubePageKey()
+  if (!currentPageKey) return items
+  const scopedYoutubeItems = items.filter(candidate => candidate.source === 'youtube' && contentYoutubeCandidatePageKey(candidate))
+  if (scopedYoutubeItems.length === 0) return items
+  return items.filter(candidate => candidate.source !== 'youtube' || contentYoutubeCandidatePageKey(candidate) === currentPageKey)
 }
 
 function trimMenuText(value: string, max = 42) {
@@ -1483,7 +1556,10 @@ async function refreshCandidates() {
     }
   }
 
-  candidates = sortCandidateOptions([...byKey.values()], platform)
+  const nextCandidates = [...byKey.values()]
+  candidates = platform === 'youtube'
+    ? sortCandidateOptions(filterYoutubeCandidatesForCurrentPage(nextCandidates), platform)
+    : sortCandidateOptions(nextCandidates, platform)
   sendCandidates()
   syncVideoButtons()
 }
