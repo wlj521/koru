@@ -697,9 +697,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'PAGE_CHANGED') {
     if (sender.tab?.id !== undefined) {
-      tabCandidates.delete(sender.tab.id)
-      tabAudioCandidates.delete(sender.tab.id)
-      chrome.storage.local.set({ candidates: [] })
+      const tabId = sender.tab.id
+      const currentTabUrl = sender.tab?.url
+      const isYoutubeTab = Boolean(
+        currentTabUrl
+        && ['youtube.com', 'youtu.be'].some(host => hostFromUrl(currentTabUrl).includes(host)),
+      )
+      if (isYoutubeTab) {
+        const filteredCandidates = filterYoutubeCandidatesForPage(
+          tabCandidates.get(tabId) || [],
+          currentTabUrl,
+        )
+        const filteredAudios = filterYoutubeCandidatesForPage(
+          tabAudioCandidates.get(tabId) || [],
+          currentTabUrl,
+        )
+        tabCandidates.set(tabId, filteredCandidates)
+        tabAudioCandidates.set(tabId, filteredAudios)
+        chrome.storage.local.set({ candidates: filteredCandidates })
+      } else {
+        tabCandidates.delete(tabId)
+        tabAudioCandidates.delete(tabId)
+        chrome.storage.local.set({ candidates: [] })
+      }
     }
     return true
   }

@@ -256,6 +256,12 @@ function tryDispatchYoutubePlayer() {
   dispatchYoutubeRepeated(collectYoutubeDetail(readYoutubePlayerResponse()))
 }
 
+window.addEventListener('__video_tool_refresh_youtube_player', () => {
+  tryDispatchYoutubePlayer()
+  window.setTimeout(tryDispatchYoutubePlayer, 200)
+  window.setTimeout(tryDispatchYoutubePlayer, 800)
+})
+
 const youtubeOriginalFetch = window.fetch
 window.fetch = async function (...args: Parameters<typeof fetch>) {
   const input = args[0]

@@ -70,6 +70,7 @@ let contextAlive = true
 let extensionEnabled = true
 let lastPageKey = ''
 let videoElementId = 0
+const youtubeDetailCache = new Map<string, PlatformVideoDetail>()
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
 const videoElementKeys = new WeakMap<HTMLVideoElement, string>()
 
@@ -128,13 +129,71 @@ function youtubePageKeyFrom(value?: string) {
   return videoId ? `youtube:${videoId}` : ''
 }
 
+function currentYouTubeVideoId() {
+  const hrefId = youtubeVideoIdFrom(window.location.href)
+  if (hrefId) return hrefId
+
+  const watchFlexy = document.querySelector<HTMLElement>('ytd-watch-flexy')
+  const flexyId = String(
+    watchFlexy?.getAttribute('video-id')
+      || watchFlexy?.getAttribute('current-video-id')
+      || '',
+  ).trim()
+  if (flexyId) return flexyId
+
+  const metaId = document.querySelector<HTMLMetaElement>('meta[itemprop="videoId"]')?.content?.trim()
+  if (metaId) return metaId
+
+  try {
+    const videoData = (window as any).movie_player?.getVideoData?.()
+    const playerId = String(videoData?.video_id || videoData?.videoId || '').trim()
+    if (playerId) return playerId
+  } catch {
+    // ignore player access errors
+  }
+
+  const direct = String((window as any).ytInitialPlayerResponse?.videoDetails?.videoId || '').trim()
+  if (direct) return direct
+
+  return ''
+}
+
 function currentYouTubePageUrl() {
   const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
-  return youtubePageUrlFrom(canonical) || youtubePageUrlFrom(window.location.href)
+  const currentVideoId = currentYouTubeVideoId()
+  if (currentVideoId) return `https://www.youtube.com/watch?v=${currentVideoId}`
+  return youtubePageUrlFrom(window.location.href) || youtubePageUrlFrom(canonical)
 }
 
 function currentYouTubePageKey() {
+  const currentVideoId = currentYouTubeVideoId()
+  if (currentVideoId) return `youtube:${currentVideoId}`
   return youtubePageKeyFrom(currentYouTubePageUrl()) || youtubePageKeyFrom(window.location.href)
+}
+
+function cacheYoutubeDetail(detail: PlatformVideoDetail) {
+  const pageKey = youtubePageKeyFrom(detail.pageUrl)
+  if (!pageKey) return
+  youtubeDetailCache.delete(pageKey)
+  youtubeDetailCache.set(pageKey, detail)
+  while (youtubeDetailCache.size > 8) {
+    const oldestKey = youtubeDetailCache.keys().next().value
+    if (!oldestKey) break
+    youtubeDetailCache.delete(oldestKey)
+  }
+}
+
+function hydrateYoutubeCandidatesFromCache() {
+  const pageKey = currentYouTubePageKey()
+  if (!pageKey) return
+  const cachedDetail = youtubeDetailCache.get(pageKey)
+  if (!cachedDetail) return
+  const nextCandidates = candidatesFromPlatformDetail(cachedDetail)
+  if (nextCandidates.length === 0) return
+  platformCandidates = mergeCandidateList([
+    ...platformCandidates,
+    ...nextCandidates,
+  ])
 }
 
 function youtubePageCandidate(): Candidate | null {
@@ -328,6 +387,9 @@ function ensurePageStateCurrent() {
   const platform = detectPlatform()
   if (platform !== 'douyin') {
     platformCandidates = []
+  }
+  if (platform === 'youtube') {
+    hydrateYoutubeCandidatesFromCache()
   }
   removeAllButtons()
   if (platform !== 'douyin') {
@@ -965,6 +1027,7 @@ function handlePlatformDetail(detail?: PlatformVideoDetail) {
   if (!detail) return
   const platform = detail.platform || detectPlatform()
   if (platform === 'youtube') {
+    cacheYoutubeDetail(detail)
     if (!detail.pageUrl) return
     const detailPageKey = youtubePageKeyFrom(detail.pageUrl)
     const currentPageKey = currentYouTubePageKey()
@@ -1282,6 +1345,18 @@ function isYoutubePageCandidate(candidate: Candidate) {
   return candidate.source === 'youtube' && Boolean(youtubePageUrlFrom(candidate.url))
 }
 
+function youtubeHasMediaCandidate(items: Candidate[]) {
+  return items.some(candidate => !isYoutubePageCandidate(candidate))
+}
+
+function youtubeButtonReady(video?: HTMLVideoElement) {
+  return youtubeHasMediaCandidate(candidatesForVideo(video))
+}
+
+function waitFor(milliseconds: number) {
+  return new Promise<void>(resolve => window.setTimeout(resolve, milliseconds))
+}
+
 function replaceFilenameExtension(filename: string, extension: string) {
   const normalized = extension.replace(/^\./, '')
   const base = filename.replace(/\.[^.]+$/, '') || filename || 'audio'
@@ -1414,6 +1489,11 @@ function filterYoutubeCandidatesForCurrentPage(items: Candidate[]) {
   const scopedYoutubeItems = items.filter(candidate => candidate.source === 'youtube' && contentYoutubeCandidatePageKey(candidate))
   if (scopedYoutubeItems.length === 0) return items
   return items.filter(candidate => candidate.source !== 'youtube' || contentYoutubeCandidatePageKey(candidate) === currentPageKey)
+}
+
+function requestYouTubePlayerRefresh() {
+  if (detectPlatform() !== 'youtube') return
+  window.dispatchEvent(new CustomEvent('__video_tool_refresh_youtube_player'))
 }
 
 function trimMenuText(value: string, max = 42) {
@@ -1765,8 +1845,18 @@ async function downloadVideo(video: HTMLVideoElement, button: HTMLButtonElement)
   if (!extensionEnabled || !contextAlive) return
   await refreshCandidates()
   let options = candidatesForVideo(video)
+  if (detectPlatform() === 'youtube' && !youtubeHasMediaCandidate(options)) {
+    requestYouTubePlayerRefresh()
+    for (const delay of [180, 360, 700, 1100]) {
+      await waitFor(delay)
+      if (!extensionEnabled || !contextAlive) return
+      await refreshCandidates()
+      options = candidatesForVideo(video)
+      if (youtubeHasMediaCandidate(options)) break
+    }
+  }
   if (options.length === 0) return
-  if (options.length === 1 && detectPlatform() !== 'douyin') {
+  if (options.length === 1 && detectPlatform() !== 'douyin' && detectPlatform() !== 'youtube') {
     sendDownloadCandidate(options[0])
     return
   }
@@ -1805,6 +1895,10 @@ function syncVideoButtons() {
   }
   const pageKey = currentPageKey()
   const targetVideo = primaryVisibleVideo()
+  if (detectPlatform() === 'youtube' && (!targetVideo || !youtubeButtonReady(targetVideo))) {
+    removeAllButtons()
+    return
+  }
   const activeVideos = new Set(targetVideo ? [targetVideo] : [])
 
   activeVideos.forEach(video => {
@@ -1883,9 +1977,20 @@ function handleViewportChange(event?: Event) {
 }
 
 function handlePageNavigation() {
+  if (detectPlatform() === 'youtube') {
+    console.debug('[Video Tool][YouTube Debug] Navigation', {
+      currentVideoId: currentYouTubeVideoId(),
+      currentPageKey: currentYouTubePageKey(),
+      currentPageUrl: currentYouTubePageUrl(),
+      href: window.location.href,
+      canonical: document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href || '',
+    })
+    requestYouTubePlayerRefresh()
+  }
   ensurePageStateCurrent()
+  startFastButtonScan()
   scheduleButtonSync()
-  scheduleRefresh(250)
+  scheduleRefresh(detectPlatform() === 'youtube' ? 0 : 250)
 }
 
 function removeAllButtons() {
