@@ -1347,7 +1347,9 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     all: initial;
     position: fixed;
     z-index: 2147483647;
-    width: 314px;
+    min-width: 280px;
+    max-width: min(520px, 90vw);
+    width: fit-content;
     height: ${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px;
     display: block;
     box-sizing: border-box;
@@ -1360,7 +1362,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     border-radius: 6px;
     box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
     pointer-events: auto;
-    font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font: 11px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
   `
 
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
@@ -1384,7 +1386,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
       cursor: pointer;
       text-align: left;
       letter-spacing: 0;
-      font: 12px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      font: 11px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
     `
 
     const quality = document.createElement('span')
@@ -1404,7 +1406,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
     const title = document.createElement('span')
     title.textContent = menuCandidateTitleLabel(candidate)
-    title.style.cssText = 'overflow: hidden; color: #111827; font-weight: 600; white-space: nowrap; text-overflow: ellipsis;'
+    title.style.cssText = 'overflow: visible; color: #111827; white-space: nowrap;'
 
     const meta = document.createElement('span')
     meta.textContent = menuCandidateSecondaryLabel(candidate)
@@ -1430,7 +1432,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   activeMenu = menu
 
   const rect = button.getBoundingClientRect()
-  const menuWidth = menu.offsetWidth || 314
+  const menuWidth = menu.offsetWidth || 280
   const menuHeight = menu.offsetHeight || Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
