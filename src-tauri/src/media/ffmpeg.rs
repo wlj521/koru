@@ -112,6 +112,36 @@ impl Ffmpeg {
         Ok(())
     }
 
+    pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
+        let status = Command::new(&self.bin)
+            .args([
+                "-y",
+                "-i",
+                &input.to_string_lossy(),
+                "-vn",
+                "-map",
+                "0:a:0?",
+                "-c:a",
+                "libmp3lame",
+                "-q:a",
+                "2",
+                &output.to_string_lossy(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(|e| format!("ffmpeg mp3: {e}"))?;
+
+        if !status.success() {
+            return Err(format!(
+                "ffmpeg mp3 conversion failed with exit code {:?}",
+                status.code()
+            ));
+        }
+        Ok(())
+    }
+
     pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
         let status = Command::new(&self.bin)
             .args([

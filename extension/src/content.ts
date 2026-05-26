@@ -1044,7 +1044,7 @@ function douyinApplyCurrentMetadata(video: HTMLVideoElement | undefined, items: 
 function douyinCandidatesForVideo(video: HTMLVideoElement | undefined, items: Candidate[]) {
   const identity = douyinIdentityForVideo(video)
   const matched = items.filter(candidate => douyinCandidateMatchesVideo(candidate, identity))
-  if (matched.length > 0) return douyinApplyCurrentMetadata(video, matched)
+  if (matched.length > 0) return douyinFinalizeCandidates(video, matched)
 
   const directDom = items.filter(candidate => candidate.captureSource === 'dom')
   const recentCutoff = Date.now() - 20000
@@ -1058,10 +1058,10 @@ function douyinCandidatesForVideo(video: HTMLVideoElement | undefined, items: Ca
   const safeRecentPlayer = recentAwemeIds.size <= 1 ? recentPlayer : []
   const currentLike = mergeCandidateList([...directDom, ...safeRecentPlayer, ...recentNetwork])
   if (currentLike.length > 0) {
-    return douyinApplyCurrentMetadata(video, currentLike)
+    return douyinFinalizeCandidates(video, currentLike)
   }
 
-  return douyinApplyCurrentMetadata(video, [...items]
+  return douyinFinalizeCandidates(video, [...items]
     .sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0))
     .slice(0, 3))
 }
@@ -1136,6 +1136,10 @@ function candidateScore(candidate: Candidate, platform: string) {
   if (platform === 'xiaohongshu') {
     if (lower.includes('xhscdn') || lower.includes('sns-video')) score += 140
     if (lower.includes('xiaohongshu.com/explore/')) score += 30
+  }
+
+  if (platform === 'douyin' && candidateLooksAudioOnly(candidate)) {
+    score -= 420
   }
 
   if (platform === 'youtube') {
@@ -1235,6 +1239,14 @@ function candidateExtension(candidate: Candidate) {
   const match = /\.([a-z0-9]{2,5})$/i.exec(lower)
   if (candidate.audioUrl && haystack.includes('webm')) return 'MKV'
   if (candidate.audioUrl) return 'MP4'
+  if (candidateLooksAudioOnly(candidate)) {
+    if (haystack.includes('mp3')) return 'MP3'
+    if (haystack.includes('aac')) return 'AAC'
+    if (haystack.includes('ogg')) return 'OGG'
+    if (haystack.includes('opus')) return 'OPUS'
+    if (haystack.includes('webm')) return 'WEBM'
+    return 'M4A'
+  }
   if (haystack.includes('webm')) return 'WEBM'
   if (match) return match[1].toUpperCase()
   if (candidate.mimeType.includes('mpegurl')) return 'M3U8'
@@ -1270,6 +1282,123 @@ function isYoutubePageCandidate(candidate: Candidate) {
   return candidate.source === 'youtube' && Boolean(youtubePageUrlFrom(candidate.url))
 }
 
+function replaceFilenameExtension(filename: string, extension: string) {
+  const normalized = extension.replace(/^\./, '')
+  const base = filename.replace(/\.[^.]+$/, '') || filename || 'audio'
+  return `${base}.${normalized}`
+}
+
+function douyinAudioExtension(candidate: Candidate) {
+  return 'mp3'
+}
+
+function douyinAudioMimeType(extension: string) {
+  switch (extension) {
+    case 'mp3':
+      return 'audio/mpeg'
+    case 'aac':
+      return 'audio/aac'
+    case 'ogg':
+      return 'audio/ogg'
+    case 'opus':
+      return 'audio/opus'
+    case 'webm':
+      return 'audio/webm'
+    default:
+      return 'audio/mp4'
+  }
+}
+
+function hasAudioOnlyUrlSignature(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('/media-audio-')
+    || lower.includes('audio-und-mp4a')
+    || (lower.includes('mp4a') && !lower.includes('avc1') && !lower.includes('h264') && !lower.includes('bytevc'))
+}
+
+function candidateLooksAudioOnly(candidate: Candidate) {
+  if (candidate.audioUrl) return false
+  const mime = String(candidate.mimeType || '').toLowerCase()
+  const container = String(candidate.container || '').toLowerCase()
+  const label = String(candidate.qualityLabel || '').toLowerCase()
+  return mime.startsWith('audio/')
+    || isLikelyAudioUrl(candidate.url)
+    || hasAudioOnlyUrlSignature(candidate.url)
+    || ['m4a', 'aac', 'mp3', 'ogg', 'opus'].includes(container)
+    || label === '音频'
+}
+
+function douyinLikelyAudioCandidate(candidate: Candidate, items: Candidate[]) {
+  if (candidate.source !== 'douyin' && candidate.source !== 'video') return false
+  if (candidateLooksAudioOnly(candidate)) return true
+  if (candidate.captureSource === 'player' || candidate.captureSource === 'dom') return false
+  if (candidate.qualityLabel || candidate.height) return false
+
+  const size = candidate.contentLength || 0
+  if (size <= 0) return false
+
+  const referenceSize = Math.max(
+    0,
+    ...items
+      .filter(item =>
+        item !== candidate
+        && (item.source === 'douyin' || item.source === 'video')
+        && !String(item.mimeType || '').toLowerCase().startsWith('audio/')
+        && !isLikelyAudioUrl(item.url)
+        && (
+          item.captureSource === 'player'
+          || item.captureSource === 'dom'
+          || Boolean(item.qualityLabel)
+          || Boolean(item.height)
+        )
+      )
+      .map(item => item.contentLength || 0),
+  )
+
+  return referenceSize > 0 && size * 1.8 <= referenceSize
+}
+
+function douyinNormalizeLikelyAudioCandidates(items: Candidate[]) {
+  return items.map(candidate => {
+    if (!douyinLikelyAudioCandidate(candidate, items)) return candidate
+    const extension = douyinAudioExtension(candidate)
+    return {
+      ...candidate,
+      mimeType: douyinAudioMimeType(extension),
+      filename: replaceFilenameExtension(candidate.filename, extension),
+      qualityLabel: '音频',
+      container: extension,
+      height: undefined,
+      fps: undefined,
+    }
+  })
+}
+
+function douyinFinalizeCandidates(video: HTMLVideoElement | undefined, items: Candidate[]) {
+  const normalized = douyinApplyCurrentMetadata(video, items).map(candidate => ({
+    ...candidate,
+    source: 'douyin',
+  }))
+  const finalized = douyinNormalizeLikelyAudioCandidates(normalized)
+  console.groupCollapsed('[Video Tool][Douyin Debug] Final candidates')
+  console.table(finalized.map((candidate, index) => ({
+    index: index + 1,
+    label: candidate.qualityLabel || '',
+    ext: candidateExtension(candidate),
+    looksAudio: candidateLooksAudioOnly(candidate),
+    source: candidate.source,
+    captureSource: candidate.captureSource || '',
+    mime: candidate.mimeType || '',
+    container: candidate.container || '',
+    sizeMB: candidate.contentLength ? (candidate.contentLength / 1024 / 1024).toFixed(2) : '',
+    bitrate: candidate.bitrate || '',
+    height: candidate.height || '',
+    url: candidate.url,
+  })))
+  console.groupEnd()
+  return finalized
+}
+
 function contentYoutubeCandidatePageKey(candidate: Candidate) {
   if (candidate.source !== 'youtube') return ''
   return candidate.pageKey
@@ -1293,6 +1422,14 @@ function trimMenuText(value: string, max = 42) {
 
 function menuCandidatePrimaryLabel(candidate: Candidate, index: number) {
   if (isYoutubePageCandidate(candidate)) return '\u63a8\u8350'
+  if (candidate.source === 'douyin') {
+    const label = candidate.qualityLabel || (candidate.height ? `${candidate.height}P` : '')
+    return label
+      ? (candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
+        ? `${label} ${Math.round(candidate.fps)}fps`
+        : label)
+      : String(index + 1)
+  }
   const label = candidate.qualityLabel
     || (candidate.height ? `${candidate.height}P` : '')
     || (index === 0 ? '\u63a8\u8350' : `\u9009\u9879 ${index + 1}`)
@@ -1328,9 +1465,23 @@ function menuCandidateOptions(items: Candidate[]) {
   let menuItems = platform === 'youtube' && items.some(candidate => !isYoutubePageCandidate(candidate))
     ? items.filter(candidate => !isYoutubePageCandidate(candidate))
     : items
-  const platformFormats = platform !== 'youtube' && platform !== 'douyin'
-    ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
-    : []
+  const platformFormats = platform === 'douyin'
+    ? (() => {
+      const videoFormats = menuItems.filter(candidate =>
+        candidate.source === 'douyin'
+        && candidate.captureSource === 'player'
+        && (candidate.qualityLabel || candidate.height)
+        && !candidateLooksAudioOnly(candidate)
+      )
+      const audioFormats = menuItems.filter(candidate =>
+        candidate.source === 'douyin'
+        && candidateLooksAudioOnly(candidate)
+      )
+      return videoFormats.length > 0 ? mergeCandidateList([...videoFormats, ...audioFormats]) : []
+    })()
+    : platform !== 'youtube'
+      ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
+      : []
   if (platformFormats.length > 0) menuItems = platformFormats
   const seen = new Set<string>()
   const result: Candidate[] = []
@@ -1368,7 +1519,11 @@ function closeCandidateMenuOnOutside(event: PointerEvent) {
 function sendDownloadCandidate(candidate: Candidate) {
   closeCandidateMenu()
   const filename = candidate.source === 'douyin'
-    ? douyinCurrentFilename(primaryVisibleVideo() || undefined) || candidate.filename
+    ? (
+      candidateLooksAudioOnly(candidate)
+        ? candidate.filename
+        : douyinCurrentFilename(primaryVisibleVideo() || undefined) || candidate.filename
+    )
     : candidate.filename
   void safeSendMessage({
     type: 'DOWNLOAD_NOW',
@@ -1443,12 +1598,16 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
   visibleOptions.forEach((candidate, index) => {
     const item = document.createElement('button')
+    const primaryLabel = menuCandidatePrimaryLabel(candidate, index)
+    const audioPrimaryLabel = String(candidate.qualityLabel || '').toLowerCase() === '音频'
+      || String(candidate.qualityLabel || '').toLowerCase() === '闊抽'
+    const qualityColumnWidth = /^\d+$/.test(primaryLabel) ? '14px' : audioPrimaryLabel ? '30px' : '64px'
     item.type = 'button'
     item.style.cssText = `
       all: unset;
       display: grid;
-      grid-template-columns: 76px minmax(0, 1fr);
-      gap: 8px;
+      grid-template-columns: ${qualityColumnWidth} minmax(0, 1fr);
+      gap: 2px;
       width: 100%;
       min-height: 42px;
       padding: 7px 8px;
@@ -1463,7 +1622,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     `
 
     const quality = document.createElement('span')
-    quality.textContent = menuCandidatePrimaryLabel(candidate, index)
+    quality.textContent = primaryLabel
     quality.style.cssText = `
       align-self: center;
       min-width: 0;

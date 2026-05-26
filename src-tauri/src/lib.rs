@@ -667,6 +667,7 @@ async fn download_direct_file(
 
     if known_total > 0 && resume_from >= known_total {
         finalize_part_file(&part_path, destination).await?;
+        maybe_finalize_audio_output(state, task, destination).await?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
@@ -785,6 +786,7 @@ async fn download_direct_file(
     }
 
     finalize_part_file(&part_path, destination).await?;
+    maybe_finalize_audio_output(state, task, destination).await?;
     Ok(DownloadResult::Completed(downloaded))
 }
 
@@ -828,6 +830,7 @@ async fn download_segmented_file(
     if existing_total >= total_size {
         merge_segment_parts(destination, &segment_dir, &ranges).await?;
         let _ = tokio::fs::remove_dir_all(&segment_dir).await;
+        maybe_finalize_audio_output(state, task, destination).await?;
         return Ok(DownloadResult::Completed(total_size));
     }
 
@@ -922,6 +925,7 @@ async fn download_segmented_file(
 
     merge_segment_parts(destination, &segment_dir, &ranges).await?;
     let _ = tokio::fs::remove_dir_all(&segment_dir).await;
+    maybe_finalize_audio_output(state, task, destination).await?;
     Ok(DownloadResult::Completed(total_size))
 }
 
@@ -1749,6 +1753,44 @@ async fn finalize_part_file(part_path: &Path, destination: &Path) -> Result<(), 
     Ok(())
 }
 
+fn is_douyin_mp3_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("douyin"))
+        && task.filename.to_ascii_lowercase().ends_with(".mp3")
+}
+
+async fn maybe_finalize_audio_output(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+) -> Result<(), String> {
+    if !is_douyin_mp3_task(task) {
+        return Ok(());
+    }
+
+    let mp3_temp = sidecar_path(destination, "audio.mp3");
+    if tokio::fs::metadata(&mp3_temp).await.is_ok() {
+        tokio::fs::remove_file(&mp3_temp)
+            .await
+            .map_err(|e| format!("replace temporary mp3: {e}"))?;
+    }
+
+    state
+        .ffmpeg
+        .extract_audio_to_mp3(destination, &mp3_temp)
+        .await?;
+
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace audio output: {e}"))?;
+    }
+
+    tokio::fs::rename(&mp3_temp, destination)
+        .await
+        .map_err(|e| format!("finalize mp3 output: {e}"))?;
+    Ok(())
+}
+
 fn choose_segment_count(size: u64) -> u32 {
     match size {
         0..=10_485_760 => 1,
@@ -2488,7 +2530,7 @@ fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
 
 fn remove_download_artifacts(destination: &Path) {
     remove_single_download_artifact(destination);
-    for suffix in ["video.m4s", "audio.m4s", "video.stream", "audio.stream"] {
+    for suffix in ["video.m4s", "audio.m4s", "video.stream", "audio.stream", "audio.mp3"] {
         let sidecar = sidecar_path(destination, suffix);
         remove_single_download_artifact(&sidecar);
     }
