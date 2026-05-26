@@ -106,13 +106,21 @@ function extractJsonAfterMarker(text: string, marker: string) {
 }
 
 function readYoutubePlayerResponse(): any {
+  try {
+    const player = (window as any).movie_player
+    const playerResponse = typeof player?.getPlayerResponse === 'function' ? player.getPlayerResponse() : null
+    if (playerResponse?.streamingData) return playerResponse
+  } catch {
+    // ignore player access errors
+  }
+
   const direct = (window as any).ytInitialPlayerResponse
   if (direct?.streamingData) return direct
 
-  const playerResponse = (window as any).ytplayer?.config?.args?.player_response
-  if (typeof playerResponse === 'string') {
+  const playerConfig = (window as any).ytplayer?.config?.args?.player_response
+  if (typeof playerConfig === 'string') {
     try {
-      const parsed = JSON.parse(playerResponse)
+      const parsed = JSON.parse(playerConfig)
       if (parsed?.streamingData) return parsed
     } catch {
       // keep scanning
