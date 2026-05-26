@@ -233,16 +233,24 @@ function douyinVisibleText(video?: HTMLVideoElement | null) {
   return text.replace(/\s+/g, ' ').trim().slice(0, 240)
 }
 
+function isLikelyDouyinTitleLine(line: string) {
+  return Boolean(
+    line
+    && !/^(推荐|精选|关注|朋友|我的|直播|搜索|首页|评论|分享|收藏|点赞|展开|收起|登录|打开App|打开 APP)$/i.test(line)
+    && !/^@[^#，。！？,.!?]{1,32}$/.test(line)
+    && !/^\d+(\.\d+)?[w万]?$/.test(line)
+    && line.length >= 3
+    && line.length <= 96
+  )
+}
+
 function douyinVisibleTitle(video?: HTMLVideoElement | null) {
   const raw = douyinVideoContainer(video)?.innerText || ''
   const lines = raw
     .split(/\n+/)
     .map(line => cleanDouyinPageTitle(line))
     .filter(Boolean)
-    .filter(line => !/^(推荐|精选|关注|朋友|我的|直播|搜索|首页|评论|分享|收藏|点赞|展开|收起|登录|打开App|打开 APP)$/i.test(line))
-    .filter(line => !/^@[^#，。！？,.!?]{1,32}$/.test(line))
-    .filter(line => !/^\d+(\.\d+)?[w万]?$/.test(line))
-    .filter(line => line.length >= 3 && line.length <= 96)
+    .filter(isLikelyDouyinTitleLine)
 
   return lines.find(line => !line.startsWith('@')) || lines[0] || ''
 }
@@ -785,18 +793,48 @@ function cleanDouyinPageTitle(value?: string) {
   return cleaned.length > 96 ? cleaned.slice(0, 96).trim() : cleaned
 }
 
-function douyinTitleFromPage() {
+function douyinTitleFromSelectors(video?: HTMLVideoElement | null) {
+  const roots = [douyinVideoContainer(video), document].filter(Boolean) as Array<Document | HTMLElement>
+  const selectors = [
+    '[data-e2e="browse-video-desc"]',
+    '[data-e2e="feed-active-video-desc"]',
+    '[data-e2e="video-desc"]',
+    '[data-e2e="note-desc"]',
+    '[data-e2e*="desc"]',
+    'h1',
+  ]
+  const seen = new Set<string>()
+
+  for (const root of roots) {
+    for (const selector of selectors) {
+      const elements = [...root.querySelectorAll<HTMLElement>(selector)].slice(0, 12)
+      for (const element of elements) {
+        const title = cleanDouyinPageTitle(element.innerText || element.textContent || '')
+        if (!title || seen.has(title)) continue
+        seen.add(title)
+        if (isLikelyDouyinTitleLine(title)) return title
+      }
+    }
+  }
+
+  return ''
+}
+
+function douyinTitleFromPage(video?: HTMLVideoElement | null) {
   const metaTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"], meta[name="title"]')?.content
   const description = document.querySelector<HTMLMetaElement>('meta[name="description"], meta[property="og:description"]')?.content
-  const visibleTitle = douyinVisibleTitle(primaryVisibleVideo())
-  const visibleText = douyinVisibleText(primaryVisibleVideo())
-  return [
+  const visibleTitle = douyinVisibleTitle(video)
+  const visibleText = cleanDouyinPageTitle(douyinVisibleText(video))
+  const titles = [
+    douyinTitleFromSelectors(video),
     visibleTitle,
-    visibleText,
     metaTitle,
-    description,
     document.title,
-  ].map(cleanDouyinPageTitle).find(Boolean) || ''
+    description,
+    visibleText.length <= 48 ? visibleText : '',
+  ].map(cleanDouyinPageTitle).filter(Boolean)
+
+  return titles.find(isLikelyDouyinTitleLine) || titles[0] || ''
 }
 
 function filenameFromPage(prefix: string) {
@@ -902,7 +940,7 @@ function douyinIdentityForVideo(video?: HTMLVideoElement) {
     awemeId,
     pageKey: awemeId ? `${basePageKey()}#aweme:${awemeId}` : currentDouyinPageKey(),
     stableUrl: stableVideoUrlFromElement(video),
-    titleKey: douyinTitleKey(douyinVisibleText(video)),
+    titleKey: douyinTitleKey(douyinTitleFromPage(video) || douyinVisibleText(video)),
   }
 }
 
@@ -921,7 +959,7 @@ function douyinCandidateMatchesVideo(candidate: Candidate, identity: ReturnType<
 }
 
 function douyinCurrentFilename(video?: HTMLVideoElement) {
-  const title = cleanDouyinPageTitle(douyinVisibleTitle(video) || douyinVisibleText(video) || douyinTitleFromPage())
+  const title = douyinTitleFromPage(video) || cleanDouyinPageTitle(douyinVisibleText(video))
   return title ? `${sanitizeFilename(title)}.mp4` : ''
 }
 
@@ -929,15 +967,21 @@ function douyinApplyCurrentMetadata(video: HTMLVideoElement | undefined, items: 
   const awemeId = douyinAwemeIdFromVideo(video)
   const pageKey = awemeId ? `${basePageKey()}#aweme:${awemeId}` : currentDouyinPageKey()
   const filename = douyinCurrentFilename(video)
-  const titleKey = filename ? douyinTitleKey(filename) : douyinTitleKey(douyinVisibleText(video))
+  const titleKey = filename ? douyinTitleKey(filename) : douyinTitleKey(douyinTitleFromPage(video) || douyinVisibleText(video))
   return items.map(candidate => ({
     ...candidate,
-    filename: filename && (candidate.captureSource === 'dom' || candidate.captureSource === 'network' || isGenericFilename(candidate.filename))
+    filename: filename && (
+      candidate.captureSource === 'dom'
+      || candidate.captureSource === 'network'
+      || isGenericFilename(candidate.filename)
+      || !candidate.titleKey
+      || candidate.titleKey !== titleKey
+    )
       ? filename
       : candidate.filename,
     awemeId: candidate.awemeId || awemeId,
     pageKey: candidate.pageKey || pageKey,
-    titleKey: candidate.titleKey || titleKey,
+    titleKey: titleKey || candidate.titleKey,
   }))
 }
 
@@ -985,6 +1029,9 @@ function candidatesForVideo(video?: HTMLVideoElement) {
   const merged = mergeCandidateList(items.filter(candidate =>
     !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
   ))
+  if (platform === 'douyin') {
+    return sortCandidateOptions(douyinCandidatesForVideo(video, merged), platform)
+  }
   return sortCandidateOptions(merged, platform)
 }
 
@@ -1195,6 +1242,10 @@ function menuCandidateSecondaryLabel(candidate: Candidate) {
 }
 
 function menuCandidateTitleLabel(candidate: Candidate) {
+  if (candidate.source === 'douyin') {
+    const title = douyinCurrentFilename(primaryVisibleVideo() || undefined).replace(/\.[^.]+$/, '')
+    if (title) return trimMenuText(title)
+  }
   const title = candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video'
   return trimMenuText(title)
 }
@@ -1243,10 +1294,13 @@ function closeCandidateMenuOnOutside(event: PointerEvent) {
 
 function sendDownloadCandidate(candidate: Candidate) {
   closeCandidateMenu()
+  const filename = candidate.source === 'douyin'
+    ? douyinCurrentFilename(primaryVisibleVideo() || undefined) || candidate.filename
+    : candidate.filename
   void safeSendMessage({
     type: 'DOWNLOAD_NOW',
     url: effectiveDownloadUrl(candidate),
-    filename: candidate.filename,
+    filename,
     platform: candidate.source,
     audioUrl: candidate.audioUrl,
     requestHeaders: candidate.requestHeaders,

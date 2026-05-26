@@ -54,15 +54,77 @@ function cleanDouyinTitle(value?: string) {
   const text = String(value || '')
     .replace(/\s+/g, ' ')
     .replace(/\u0000/g, '')
+    .replace(/抖音[-_ ]?记录美好生活/gi, '')
+    .replace(/\s*[-_|]\s*抖音(?:短视频)?\s*$/i, '')
     .trim()
   if (!text || /^douyin\s*[-_]\s*/i.test(text)) return ''
   return text
 }
 
+function pageTitleFromSelectors() {
+  const selectors = [
+    '[data-e2e="browse-video-desc"]',
+    '[data-e2e="feed-active-video-desc"]',
+    '[data-e2e="video-desc"]',
+    '[data-e2e="note-desc"]',
+    '[data-e2e*="desc"]',
+    'h1',
+  ]
+  for (const selector of selectors) {
+    const elements = [...document.querySelectorAll<HTMLElement>(selector)].slice(0, 12)
+    for (const element of elements) {
+      const title = cleanDouyinTitle(element.innerText || element.textContent || '')
+      if (title) return title
+    }
+  }
+  return ''
+}
+
 function pageTitleFallback() {
   const metaTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"], meta[name="title"]')?.content
   const description = document.querySelector<HTMLMetaElement>('meta[name="description"], meta[property="og:description"]')?.content
-  return cleanDouyinTitle(metaTitle) || cleanDouyinTitle(description) || cleanDouyinTitle(document.title)
+  return pageTitleFromSelectors() || cleanDouyinTitle(metaTitle) || cleanDouyinTitle(document.title) || cleanDouyinTitle(description)
+}
+
+function douyinAwemeId(value: any) {
+  const directValues = [
+    value?.aweme_id,
+    value?.awemeId,
+    value?.item_id,
+    value?.itemId,
+    value?.group_id,
+    value?.groupId,
+  ]
+  for (const directValue of directValues) {
+    const text = String(directValue || '').trim()
+    if (/^\d{8,}$/.test(text)) return text
+  }
+
+  const textValues = [
+    value?.share_url,
+    value?.share_info?.share_url,
+    value?.seo_info?.canonical_url,
+    value?.schema,
+  ]
+  for (const textValue of textValues) {
+    const text = String(textValue || '')
+    const match = /(?:aweme_id|awemeId|item_id|itemId|group_id|groupId|modal_id|modalId)[^0-9]{0,24}(\d{8,})/.exec(text)
+      || /\/(?:share\/)?video\/(\d{8,})/.exec(text)
+    if (match?.[1]) return match[1]
+  }
+
+  return ''
+}
+
+function currentPageAwemeId() {
+  const text = `${window.location.href} ${window.location.pathname}`
+  const match = /\/video\/(\d{8,})/.exec(text)
+    || /(?:aweme_id|awemeId|item_id|itemId|group_id|groupId|modal_id|modalId)[^0-9]{0,24}(\d{8,})/.exec(text)
+  return match?.[1] || ''
+}
+
+function isGenericDouyinTitle(title?: string) {
+  return !title || /^douyin_\d+$/i.test(title)
 }
 
 function douyinNumber(value: unknown) {
@@ -242,13 +304,28 @@ function detailFromAweme(aweme: any) {
   const formats = collectDouyinFormats(video)
   if (formats.length === 0) return null
 
+  const awemeId = douyinAwemeId(aweme)
+  const metadataTitle = cleanDouyinTitle(aweme.desc)
+    || cleanDouyinTitle(aweme.title)
+    || cleanDouyinTitle(aweme.preview_title)
+    || cleanDouyinTitle(aweme.share_info?.share_title)
+    || cleanDouyinTitle(aweme.seo_info?.title)
+  const fallbackTitle = pageTitleFallback()
+  const hasMetadata = Boolean(
+    awemeId
+    || metadataTitle
+    || aweme.share_info
+    || aweme.seo_info
+    || aweme.statistics
+    || aweme.author
+    || aweme.mix_info
+  )
+  if (!hasMetadata && !fallbackTitle) return null
+
   return {
     platform: 'douyin',
-    title: cleanDouyinTitle(aweme.desc)
-      || cleanDouyinTitle(aweme.preview_title)
-      || cleanDouyinTitle(aweme.share_info?.share_title)
-      || pageTitleFallback()
-      || `douyin_${Date.now()}`,
+    awemeId,
+    title: metadataTitle || fallbackTitle || `douyin_${Date.now()}`,
     formats,
   }
 }
@@ -266,7 +343,7 @@ function collectDouyinDetails(value: unknown, depth = 0, seen = new WeakSet<obje
   if (direct) {
     const key = detailKey(direct)
     if (key && !results.some(item => detailKey(item) === key)) results.push(direct)
-    return results
+    if (results.length >= 24) return results
   }
 
   const obj = value as any
@@ -295,40 +372,25 @@ function collectDouyinDetails(value: unknown, depth = 0, seen = new WeakSet<obje
   return results
 }
 
-function findDouyinDetail(value: unknown, depth = 0, seen = new WeakSet<object>()): any {
-  if (!value || typeof value !== 'object' || depth > 8) return null
-  if (seen.has(value as object)) return null
-  seen.add(value as object)
+function detailScore(detail: any) {
+  const pageAwemeId = currentPageAwemeId()
+  let score = 0
+  if (detail?.awemeId) score += 80
+  if (detail?.awemeId && pageAwemeId && detail.awemeId === pageAwemeId) score += 240
+  if (detail?.title && !isGenericDouyinTitle(detail.title)) score += 180
+  if (detail?.title && detail.title.length >= 6) score += 40
+  if (Array.isArray(detail?.formats)) score += Math.min(40, detail.formats.length * 10)
+  if (detail?.current) score += 120
+  return score
+}
 
-  const direct = detailFromAweme(value as any)
-  if (direct) return direct
-
-  const obj = value as any
-  const priorityKeys = ['aweme_detail', 'aweme', 'detail', 'item', 'data', 'video']
-  for (const key of priorityKeys) {
-    const nested = obj[key]
-    if (!nested) continue
-    const result = findDouyinDetail(nested, depth + 1, seen)
-    if (result) return result
-  }
-
-  const lists = [obj.aweme_list, obj.item_list, obj.items, obj.list]
-  for (const list of lists) {
-    if (!Array.isArray(list)) continue
-    for (const item of list.slice(0, 8)) {
-      const result = findDouyinDetail(item, depth + 1, seen)
-      if (result) return result
-    }
-  }
-
-  if (depth >= 3) return null
-  for (const key of Object.keys(obj).slice(0, 60)) {
-    if (priorityKeys.includes(key)) continue
-    const result = findDouyinDetail(obj[key], depth + 1, seen)
-    if (result) return result
-  }
-
-  return null
+function bestDouyinDetail(details: any[]) {
+  if (!Array.isArray(details) || details.length === 0) return null
+  return [...details].sort((a, b) =>
+    detailScore(b) - detailScore(a)
+    || Number(Boolean(b?.awemeId)) - Number(Boolean(a?.awemeId))
+    || Number(!isGenericDouyinTitle(b?.title)) - Number(!isGenericDouyinTitle(a?.title))
+  )[0] || null
 }
 
 function parseDouyinPayload(payload: unknown) {
@@ -340,7 +402,12 @@ function parseDouyinPayload(payload: unknown) {
       return null
     }
   }
-  return findDouyinDetail(data)
+  const details = collectDouyinDetails(data)
+  const best = bestDouyinDetail(details)
+  if (best) {
+    best.current = Boolean(best.awemeId && best.awemeId === currentPageAwemeId())
+  }
+  return best
 }
 
 function dispatchDouyinVideo(detail: any) {
