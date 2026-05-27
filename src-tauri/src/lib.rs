@@ -3038,7 +3038,7 @@ fn reveal_path(path: &Path) -> Result<(), String> {
 pub fn run() {
     let db_path = dirs_next::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("video-tool")
+        .join("VideoTool")
         .join("tasks.db");
 
     std::fs::create_dir_all(db_path.parent().unwrap()).ok();
