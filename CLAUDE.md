@@ -15,8 +15,8 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 |------|---------|
 | Dev mode | `pnpm tauri dev` (from root) |
 | Frontend only | `pnpm dev` |
-| Production build | `cd src-tauri && cargo tauri build` |
-| Rust tests | `cd src-tauri && cargo test` (23 tests) |
+| Production build | `pnpm build:release`（输出到 `release/`） |
+| Rust tests | `cd src-tauri && cargo test` |
 | Clippy | `cd src-tauri && cargo clippy` |
 | Frontend typecheck | `npx vue-tsc --noEmit` |
 | Extension build | `cd extension && pnpm build` |
@@ -36,18 +36,20 @@ src-tauri/          # Rust 后端 (Tauri lib + main)
     lib.rs          # Tauri 入口 + IPC 命令注册
     main.rs         # 启动入口 + 托盘 + HTTP 服务
 src/                # Vue 3 前端
-  components/       # ToolBar, CategoryTree, DownloadTable, DownloadRow, DetailPanel, StatusBar, AddDownloadDialog, OptionsDialog
+  components/       # 11 个 UI 组件
   stores/           # Pinia download store
   App.vue           # 三分区布局: 分类树 / 下载列表 / 详情面板
   router.ts         # Vue Router (createMemoryHistory)
 extension/          # Chrome 扩展 MV3
   src/
-    detectors/      # 平台 URL/内容检测
+    platforms/      # 平台检测器 (bilibili/douyin/xiaohongshu/youtube)
     content.ts      # Content Script: 浮动下载按钮
     service.ts      # Service Worker: Native Messaging + HTTP API
     popup.ts/html   # 扩展弹出面板
 nmh/                # Native Messaging Host (Rust 二进制)
-ffmpeg/             # 捆绑的 ffmpeg.exe + ffprobe.exe
+ffmpeg/             # 捆绑的 ffmpeg.exe + ffprobe.exe + yt-dlp.exe
+scripts/            # 构建脚本 (build-release.ps1, prepare-browser-assets.ps1)
+release/            # 打包输出目录 (pnpm build:release)
 ```
 
 ## Architecture — Communication Flow
@@ -60,12 +62,16 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 ### IPC Commands (Tauri → Rust)
 
-`fetch_file_info`, `list_tasks`, `create_task`, `delete_task`, `check_ffmpeg`
+`fetch_file_info`, `list_tasks`, `create_task`, `delete_task`, `check_ffmpeg`,
+`browser_integration_info`, `prepare_browser_integration`, `reveal_browser_extension_dir`,
+`open_browser_extensions`, `check_extension_update`
 
 ### Runtime Paths
 
-- SQLite DB: `%APPDATA%/com.videotool.app/video-tool.db`
-- HTTP API port: `%TEMP%/video-tool-port.txt` (written at startup)
+- SQLite DB: `%APPDATA%\VideoTool\tasks.db`
+- 浏览器扩展: `%LOCALAPPDATA%\VideoTool\Extension\`
+- Native Messaging Host: `%LOCALAPPDATA%\VideoTool\NativeMessagingHosts\`
+- HTTP API port: `%TEMP%\video-tool-port.txt` (written at startup)
 - Tauri dev server: `http://localhost:1420`
 - Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
 
@@ -73,6 +79,16 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 Chrome 扩展修改后，需要同步到本地安装目录：
 `C:\Users\51237\AppData\Local\VideoTool\Extension`
+
+## Extension Auto-Update
+
+启动时自动检测 `resources/extension/manifest.json` 的版本号与 `%LOCALAPPDATA%\VideoTool\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示。
+
+## Build & Release
+
+- `pnpm build:release` 会先清空 `release/` 目录，再构建并复制安装包和扩展
+- 安装包支持中文：NSIS（`SimpChinese` + `English`）、MSI（`zh-CN`）
+- 产品名 `VideoTool`（无空格），安装目录为 `%LOCALAPPDATA%\VideoTool`
 
 ## Rust Gotchas
 
@@ -85,7 +101,7 @@ Chrome 扩展修改后，需要同步到本地安装目录：
 ## Frontend Gotchas
 
 - **vue-router 5**: Uses `createMemoryHistory()` (not `createWebHistory`) — Tauri doesn't need browser history
-- CSS variables in scoped `<style>` blocks may not resolve after Vue 3.5 upgrade. `AddDownloadDialog.vue` uses hardcoded values as workaround
+- CSS variables in scoped `<style>` blocks may not resolve after Vue 3.5 upgrade. Use hardcoded values as workaround
 - `@tauri-apps/api` v2 imports from `@tauri-apps/api/core` (not `@tauri-apps/api`)
 
 ## No CI / No Linter
