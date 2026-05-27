@@ -76,11 +76,14 @@ pnpm dev
 ### 构建发布版
 
 ```bash
-cd src-tauri
-cargo tauri build
+pnpm build:release
 ```
 
-发布版生成在 `src-tauri/target/release/bundle/`。
+发布版安装包生成在项目根目录的 `release/` 文件夹下：
+- `Video Tool_1.0.0_x64-setup.exe` — NSIS 安装包（推荐，支持中/英文切换）
+- `Video Tool_1.0.0_x64_zh-CN.msi` — MSI 安装包（中文）
+- `VideoTool-1.0.0/` — 浏览器扩展文件夹
+- `VideoTool-1.0.0-package.zip` — 扩展 zip 包
 
 ### 运行 Rust 测试
 

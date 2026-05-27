@@ -8,7 +8,8 @@
     "build": "vue-tsc --noEmit && vite build",
     "prepare:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-browser-assets.ps1",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",
