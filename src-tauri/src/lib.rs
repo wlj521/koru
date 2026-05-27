@@ -2357,13 +2357,15 @@ fn find_yt_dlp_binary() -> Option<String> {
         PathBuf::from("../yt-dlp/yt-dlp.exe"),
         PathBuf::from("ffmpeg/yt-dlp.exe"),
         PathBuf::from("../ffmpeg/yt-dlp.exe"),
-        PathBuf::from("resources/yt-dlp.exe"),
-        PathBuf::from("src-tauri/resources/yt-dlp.exe"),
+        PathBuf::from("_up_/ffmpeg/yt-dlp.exe"),
     ];
 
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         let local_app_data = PathBuf::from(local_app_data);
-        candidates.push(local_app_data.join("VideoTool").join("yt-dlp.exe"));
+        let vt = local_app_data.join("VideoTool");
+        candidates.push(vt.join("yt-dlp.exe"));
+        candidates.push(vt.join("ffmpeg").join("yt-dlp.exe"));
+        candidates.push(vt.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
         candidates.push(
             local_app_data
                 .join("Microsoft")
@@ -2377,7 +2379,7 @@ fn find_yt_dlp_binary() -> Option<String> {
         for ancestor in current_exe.ancestors().take(8) {
             candidates.push(ancestor.join("yt-dlp.exe"));
             candidates.push(ancestor.join("ffmpeg").join("yt-dlp.exe"));
-            candidates.push(ancestor.join("resources").join("yt-dlp.exe"));
+            candidates.push(ancestor.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
         }
     }
 

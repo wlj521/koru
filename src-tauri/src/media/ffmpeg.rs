@@ -22,21 +22,45 @@ impl Ffmpeg {
     }
 
     pub fn find_binary() -> Option<String> {
-        let candidates = [
-            "ffmpeg",
-            "ffmpeg.exe",
-            "ffmpeg/ffmpeg.exe",
-            "../ffmpeg/ffmpeg.exe",
-        ];
+        use std::path::PathBuf;
+
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_default();
+
+        let mut candidates: Vec<PathBuf> = Vec::new();
+
+        for base in &[cwd, exe_dir] {
+            candidates.push(base.join("ffmpeg.exe"));
+            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("..").join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("resources").join("ffmpeg.exe"));
+        }
+
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let base = PathBuf::from(local).join("VideoTool");
+            candidates.push(base.join("ffmpeg.exe"));
+            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
+        }
+
+        candidates.push(PathBuf::from("ffmpeg"));
+        candidates.push(PathBuf::from("ffmpeg.exe"));
+
+        // Find first candidate where the file actually exists on disk
         candidates
-            .iter()
-            .find(|name| {
-                std::process::Command::new(name)
+            .into_iter()
+            .filter(|p| p.exists())
+            .find(|p| {
+                std::process::Command::new(p)
                     .arg("-version")
                     .output()
                     .is_ok()
             })
-            .map(|s| s.to_string())
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     pub fn is_available(&self) -> bool {
