@@ -6,6 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书。技术栈：**Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3**。
 
+- 包管理器：**pnpm**（不要使用 npm）
+- ffmpeg 已捆绑在 `ffmpeg/ffmpeg.exe` + `ffmpeg/ffprobe.exe`
+
 ## Development Commands
 
 | Task | Command |
@@ -19,43 +22,41 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 | Extension build | `cd extension && pnpm build` |
 | NMH build | `cd nmh && cargo build --release` |
 
-## Architecture
+## Project Structure
 
-### Three-Tier Structure
+```
+src-tauri/          # Rust 后端 (Tauri lib + main)
+  src/
+    download/       # 下载引擎 (engine/segment/merge/manager/types)
+    extractor/      # 平台提取器 (youtube/bilibili/douyin/xiaohongshu/generic)
+    task/           # SQLite 持久化 (store.rs)
+    media/          # ffmpeg 封装 (HLS→MP4, 音视频合并, 分片拼接)
+    api/            # 本地 HTTP API (axum)
+    system/         # 系统托盘
+    lib.rs          # Tauri 入口 + IPC 命令注册
+    main.rs         # 启动入口 + 托盘 + HTTP 服务
+src/                # Vue 3 前端
+  components/       # ToolBar, CategoryTree, DownloadTable, DownloadRow, DetailPanel, StatusBar, AddDownloadDialog, OptionsDialog
+  stores/           # Pinia download store
+  App.vue           # 三分区布局: 分类树 / 下载列表 / 详情面板
+  router.ts         # Vue Router (createMemoryHistory)
+extension/          # Chrome 扩展 MV3
+  src/
+    detectors/      # 平台 URL/内容检测
+    content.ts      # Content Script: 浮动下载按钮
+    service.ts      # Service Worker: Native Messaging + HTTP API
+    popup.ts/html   # 扩展弹出面板
+nmh/                # Native Messaging Host (Rust 二进制)
+ffmpeg/             # 捆绑的 ffmpeg.exe + ffprobe.exe
+```
 
-1. **Rust Backend (src-tauri/src/)** — Tauri desktop app + HTTP API server
-2. **Vue 3 Frontend (src/)** — 7 UI components, Pinia store, Vue Router
-3. **Chrome Extension (extension/)** — MV3 with content script, service worker, popup
+## Architecture — Communication Flow
 
-### Rust Backend Modules
-
-- **`download/`** — Download engine: `engine.rs` (HEAD + file info), `segment.rs` (range requests + retry), `merge.rs` (segment concatenation), `manager.rs` (scheduling), `types.rs` (data structures)
-- **`extractor/`** — Platform extractors: `youtube.rs`, `bilibili.rs`, `douyin.rs`, `xiaohongshu.rs`, `generic.rs` — parse platform-specific HTML/API to extract video URLs
-- **`task/`** — SQLite persistence via `store.rs` (CRUD for tasks, segments, settings)
-- **`media/ffmpeg.rs`** — ffmpeg wrapper: HLS→MP4, audio/video merge, segment concat
-- **`api/server.rs`** — Local HTTP API (axum): `/health`, `/tasks`, `/download`
-- **`system/tray.rs`** — System tray: minimize-to-tray, context menu
-- **`lib.rs`** — Tauri entry + IPC command registration
-- **`main.rs`** — App entry + tray + HTTP server bootstrap
-
-### Frontend Structure
-
-- **`stores/download.ts`** — Pinia store for download state management
-- **`router.ts`** — Vue Router (uses `createMemoryHistory` for Tauri)
-- **`components/`** — `ToolBar`, `CategoryTree`, `DownloadTable`, `DownloadRow`, `DetailPanel`, `StatusBar`, `AddDownloadDialog`, `OptionsDialog`
-- **`App.vue`** — Three-zone layout: category tree / download list / detail panel
-
-### Browser Extension
-
-- **`detectors/`** — Platform-specific URL/content detection (`youtube.ts`, `bilibili.ts`, `douyin.ts`, `xiaohongshu.ts`, `generic.ts`)
-- **`content.ts`** — Content script: floating download button, DOM detection
-- **`service.ts`** — Service Worker: Native Messaging + HTTP API communication
-- **`popup.ts` / `popup.html`** — Extension popup panel
-
-### Native Messaging Host
-
-- **`nmh/src/main.rs`** — Rust binary: stdin/stdout → HTTP forwarder to Tauri
-- **`nmh/manifest.chrome.json`** — Chrome extension registration
+```
+Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri Rust backend → SQLite
+                    ↓
+              Direct HTTP API call (fallback)
+```
 
 ### IPC Commands (Tauri → Rust)
 
@@ -66,6 +67,12 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 - SQLite DB: `%APPDATA%/com.videotool.app/video-tool.db`
 - HTTP API port: `%TEMP%/video-tool-port.txt` (written at startup)
 - Tauri dev server: `http://localhost:1420`
+- Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
+
+## Extension Sync
+
+Chrome 扩展修改后，需要同步到本地安装目录：
+`C:\Users\51237\AppData\Local\VideoTool\Extension`
 
 ## Rust Gotchas
 
@@ -80,14 +87,6 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 - **vue-router 5**: Uses `createMemoryHistory()` (not `createWebHistory`) — Tauri doesn't need browser history
 - CSS variables in scoped `<style>` blocks may not resolve after Vue 3.5 upgrade. `AddDownloadDialog.vue` uses hardcoded values as workaround
 - `@tauri-apps/api` v2 imports from `@tauri-apps/api/core` (not `@tauri-apps/api`)
-
-## Communication Flow
-
-```
-Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri Rust backend → SQLite
-                    ↓
-              Direct HTTP API call (fallback)
-```
 
 ## No CI / No Linter
 

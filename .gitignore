@@ -28,3 +28,6 @@ src-tauri/resources/nmh/
 .vscode/
 *.swp
 *.swo
+
+# Codex
+.codex-run/
