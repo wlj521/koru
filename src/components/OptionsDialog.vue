@@ -5,7 +5,6 @@ import { invoke } from '@tauri-apps/api/core'
 const emit = defineEmits<{ close: [] }>()
 
 interface BrowserIntegrationInfo {
-  extensionId: string
   extensionPath: string
   extensionInstalled: boolean
   nativeHostPath: string
@@ -16,7 +15,6 @@ interface BrowserIntegrationInfo {
 
 const info = ref<BrowserIntegrationInfo | null>(null)
 const busyPreparing = ref(false)
-const copied = ref<'path' | 'id' | null>(null)
 const statusText = ref('')
 
 const nativeReadyText = computed(() => {
@@ -44,15 +42,6 @@ async function prepareIntegration() {
   }
 }
 
-async function copyValue(value: string | undefined, type: 'path' | 'id') {
-  if (!value) return
-  await navigator.clipboard.writeText(value)
-  copied.value = type
-  window.setTimeout(() => {
-    copied.value = null
-  }, 1400)
-}
-
 async function revealExtensionDir() {
   try {
     await invoke('reveal_browser_extension_dir')
@@ -62,9 +51,17 @@ async function revealExtensionDir() {
   }
 }
 
-async function openExtensions(browser: 'chrome' | 'edge') {
+async function openBrowserChrome() {
   try {
-    await invoke('open_browser_extensions', { browser })
+    await invoke('open_browser_extensions', { browser: 'chrome' })
+  } catch (error) {
+    statusText.value = String(error)
+  }
+}
+
+async function openBrowserEdge() {
+  try {
+    await invoke('open_browser_extensions', { browser: 'edge' })
   } catch (error) {
     statusText.value = String(error)
   }
@@ -86,59 +83,20 @@ onMounted(refreshInfo)
           </div>
           <div>
             <h2 id="options-title">浏览器集成</h2>
-            <p>扩展 ID 固定，Native Messaging 自动写入 Chrome / Edge 当前用户配置。</p>
           </div>
         </header>
 
         <div class="dialog-body">
-          <section class="status-row">
-            <div>
-              <span class="eyebrow">扩展 ID</span>
-              <strong>{{ info?.extensionId || '读取中' }}</strong>
-            </div>
-            <button class="icon-btn" type="button" title="复制扩展 ID" @click="copyValue(info?.extensionId, 'id')">
-              <svg v-if="copied !== 'id'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="9" y="9" width="13" height="13" rx="2"/>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-              </svg>
-              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M20 6L9 17l-5-5"/>
-              </svg>
-            </button>
-          </section>
-
-          <section class="status-grid">
-            <div class="status-cell">
-              <span class="eyebrow">扩展目录</span>
-              <strong :class="{ muted: !info?.extensionInstalled }">
-                {{ info?.extensionInstalled ? '已准备' : '未准备' }}
-              </strong>
-            </div>
-            <div class="status-cell">
-              <span class="eyebrow">NMH</span>
-              <strong :class="{ muted: nativeReadyText === '未注册' }">{{ nativeReadyText }}</strong>
-            </div>
-          </section>
-
-          <section class="option-section">
-            <label class="option-label" for="extension-path">加载已解压扩展时选择这个目录</label>
-            <div class="option-input-row">
-              <input id="extension-path" :value="info?.extensionPath || ''" readonly class="option-input" />
-              <button class="btn btn-copy" type="button" @click="copyValue(info?.extensionPath, 'path')">
-                <svg v-if="copied !== 'path'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2"/>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                </svg>
-                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M20 6L9 17l-5-5"/>
-                </svg>
-                {{ copied === 'path' ? '已复制' : '复制' }}
-              </button>
-            </div>
-          </section>
+          <p class="guide-text">
+            点击<span class="hl">「准备浏览器集成」</span>→ 点击<span class="hl">「打开」</span>找到 Extension 文件夹 →
+            在浏览器地址栏输入 <code>chrome://extensions</code>（Chrome）或
+            <code>edge://extensions</code>（Edge），开启<span class="hl">「开发者模式」</span>→
+            点击<span class="hl">「加载已解压的扩展程序」</span>，选择该 Extension 文件夹即可。
+          </p>
 
           <div class="action-row">
             <button class="btn primary" type="button" :disabled="busyPreparing" @click="prepareIntegration">
+              <span class="step-badge">1</span>
               <svg v-if="!busyPreparing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 3v12"/>
                 <path d="M7 10l5 5 5-5"/>
@@ -147,33 +105,43 @@ onMounted(refreshInfo)
               <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-6.2-8.6"/>
               </svg>
-              {{ busyPreparing ? '准备中' : '准备浏览器集成' }}
-            </button>
-            <button class="btn" type="button" @click="revealExtensionDir">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                <path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h4"/>
-              </svg>
-              打开目录
+              {{ busyPreparing ? '准备中...' : '准备浏览器集成' }}
             </button>
           </div>
 
+          <section class="option-section">
+            <label class="option-label" for="extension-path">加载已解压扩展时选择这个目录</label>
+            <div class="option-input-row">
+              <input id="extension-path" :value="info?.extensionPath || ''" readonly class="option-input" />
+              <button class="btn" type="button" @click="revealExtensionDir">
+                <span class="step-badge">2</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                  <path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h4"/>
+                </svg>
+                打开
+              </button>
+            </div>
+          </section>
+
           <div class="action-row">
-            <button class="btn btn-link" type="button" @click="openExtensions('chrome')">
+            <button class="btn btn-link" type="button" @click="openBrowserChrome">
+              <span class="step-badge">3</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
                 <path d="M10 14L21 3"/>
               </svg>
-              Chrome 扩展页
+              打开 Chrome
             </button>
-            <button class="btn btn-link" type="button" @click="openExtensions('edge')">
+            <button class="btn btn-link" type="button" @click="openBrowserEdge">
+              <span class="step-badge">3</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
                 <path d="M10 14L21 3"/>
               </svg>
-              Edge 扩展页
+              打开 Edge
             </button>
           </div>
 
@@ -242,12 +210,6 @@ onMounted(refreshInfo)
   line-height: 1.2;
 }
 
-.dialog-header p {
-  margin-top: 4px;
-  color: var(--color-text-muted);
-  font-size: 11px;
-}
-
 .dialog-body {
   display: flex;
   flex-direction: column;
@@ -255,20 +217,35 @@ onMounted(refreshInfo)
   padding: 18px 20px;
 }
 
-.status-row,
+.guide-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.guide-text code {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--color-accent-teal);
+}
+
+.guide-text .hl {
+  color: var(--color-primary);
+}
+
 .status-grid,
 .option-section {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: var(--radius-md);
   background: rgba(255, 255, 255, 0.055);
-}
-
-.status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
 }
 
 .status-grid {
@@ -347,8 +324,7 @@ strong.muted {
   border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
-.btn,
-.icon-btn {
+.btn {
   height: 36px;
   display: inline-flex;
   align-items: center;
@@ -366,20 +342,27 @@ strong.muted {
   padding: 0 14px;
 }
 
-.icon-btn {
-  width: 36px;
-  padding: 0;
-  flex: 0 0 auto;
-}
-
-.btn svg,
-.icon-btn svg {
+.btn svg {
   width: 15px;
   height: 15px;
 }
 
-.btn:hover:not(:disabled),
-.icon-btn:hover:not(:disabled) {
+.step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  flex: 0 0 auto;
+  margin-right: 2px;
+}
+
+.btn:hover:not(:disabled) {
   color: white;
   background: rgba(255, 255, 255, 0.11);
 }
@@ -399,10 +382,6 @@ strong.muted {
   color: var(--color-accent-teal);
   border-color: rgba(45, 212, 191, 0.2);
   background: rgba(45, 212, 191, 0.09);
-}
-
-.btn-copy {
-  min-width: 84px;
 }
 
 .btn-close {

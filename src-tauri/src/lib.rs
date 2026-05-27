@@ -502,7 +502,7 @@ async fn reveal_browser_extension_dir(app: tauri::AppHandle) -> Result<(), Strin
     } else {
         prepare_browser_extension_files(&app)?
     };
-    reveal_path(&path)
+    reveal_path(path.parent().unwrap_or(&path))
 }
 
 #[tauri::command]
