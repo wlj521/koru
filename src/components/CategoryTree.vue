@@ -114,10 +114,10 @@ function toggleNode(key: string) {
   align-items: center;
   justify-content: space-between;
   padding: 0 5px 7px;
-  color: white;
+  color: var(--color-text);
   font-size: 11px;
   font-weight: 400;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .panel-close {
@@ -133,8 +133,8 @@ function toggleNode(key: string) {
 }
 
 .panel-close:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .tree-list,
@@ -163,7 +163,7 @@ function toggleNode(key: string) {
   bottom: 11px;
   left: 0;
   width: 1px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--color-border);
 }
 
 .tree-item {
@@ -183,12 +183,12 @@ function toggleNode(key: string) {
 }
 
 .tree-item:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .tree-item.active {
-  color: white;
+  color: var(--color-text);
   background: var(--color-active-sidebar-bg);
   border-color: var(--color-active-sidebar-border);
 }
@@ -203,10 +203,10 @@ function toggleNode(key: string) {
   display: inline-grid;
   place-items: center;
   justify-self: center;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--color-border);
   border-radius: 2px;
-  color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-muted);
+  background: var(--color-panel);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
@@ -214,9 +214,9 @@ function toggleNode(key: string) {
 }
 
 .expander:hover {
-  color: white;
-  border-color: rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+  background: var(--color-panel-hover);
 }
 
 .expander-placeholder {
@@ -228,7 +228,7 @@ function toggleNode(key: string) {
 .branch {
   width: 13px;
   height: 1px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--color-border);
 }
 
 .node-icon {
@@ -270,14 +270,14 @@ function toggleNode(key: string) {
   padding: 1px 5px;
   border-radius: 999px;
   color: var(--color-text-muted);
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--color-panel);
   font-family: var(--font-mono);
   font-size: 10px;
   text-align: center;
 }
 
 .active .node-count {
-  color: white;
-  background: rgba(255, 255, 255, 0.15);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 </style>

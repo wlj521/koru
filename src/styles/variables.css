@@ -2,6 +2,7 @@
 :root {
   --color-primary: #ff8a3d;
   --color-primary-hover: #f97316;
+  --color-primary-text: #ffffff;
   --color-primary-soft: rgba(255, 138, 61, 0.18);
   --color-primary-glow: rgba(255, 138, 61, 0.36);
 
@@ -25,7 +26,15 @@
 
   --color-success: #10b981;
   --color-warning: #f59e0b;
+  --color-warning-glow: rgba(245, 158, 11, 0.6);
   --color-error: #ef4444;
+  --color-error-light: #fecaca;
+  --color-error-btn-bg: rgba(239, 68, 68, 0.12);
+  --color-error-btn-border: rgba(239, 68, 68, 0.22);
+  --color-error-btn-bg-hover: rgba(239, 68, 68, 0.16);
+  --color-error-btn-border-hover: rgba(239, 68, 68, 0.34);
+  --color-warning-box-bg: rgba(245, 158, 11, 0.11);
+  --color-warning-box-border: rgba(245, 158, 11, 0.25);
   --color-info: #3b82f6;
   --color-pending: #94a3b8;
 
@@ -148,6 +157,7 @@
 [data-theme="moyin"] {
   --color-primary: #e8e8e8;
   --color-primary-hover: #d0d0d0;
+  --color-primary-text: #0a0a0a;
   --color-primary-soft: rgba(232, 232, 232, 0.1);
   --color-primary-glow: rgba(232, 232, 232, 0);
 
@@ -171,7 +181,15 @@
 
   --color-success: #6b9e7a;
   --color-warning: #b8a060;
+  --color-warning-glow: rgba(184, 160, 96, 0.5);
   --color-error: #c47070;
+  --color-error-light: #e0baba;
+  --color-error-btn-bg: rgba(196, 112, 112, 0.1);
+  --color-error-btn-border: rgba(196, 112, 112, 0.2);
+  --color-error-btn-bg-hover: rgba(196, 112, 112, 0.16);
+  --color-error-btn-border-hover: rgba(196, 112, 112, 0.3);
+  --color-warning-box-bg: rgba(184, 160, 96, 0.1);
+  --color-warning-box-border: rgba(184, 160, 96, 0.2);
   --color-info: #7cb3d4;
   --color-pending: #555555;
 
@@ -259,6 +277,7 @@
 [data-theme="wubai"] {
   --color-primary: #2c2825;
   --color-primary-hover: #44403c;
+  --color-primary-text: #ffffff;
   --color-primary-soft: rgba(44, 40, 37, 0.1);
   --color-primary-glow: rgba(44, 40, 37, 0);
 
@@ -282,7 +301,15 @@
 
   --color-success: #22c55e;
   --color-warning: #eab308;
+  --color-warning-glow: rgba(234, 179, 8, 0.5);
   --color-error: #ef4444;
+  --color-error-light: #fecaca;
+  --color-error-btn-bg: rgba(239, 68, 68, 0.08);
+  --color-error-btn-border: rgba(239, 68, 68, 0.18);
+  --color-error-btn-bg-hover: rgba(239, 68, 68, 0.14);
+  --color-error-btn-border-hover: rgba(239, 68, 68, 0.3);
+  --color-warning-box-bg: rgba(234, 179, 8, 0.08);
+  --color-warning-box-border: rgba(234, 179, 8, 0.18);
   --color-info: #3b82f6;
   --color-pending: #a8a29e;
 
@@ -370,6 +397,7 @@
 [data-theme="yanhui"] {
   --color-primary: #3b82f6;
   --color-primary-hover: #2563eb;
+  --color-primary-text: #ffffff;
   --color-primary-soft: rgba(59, 130, 246, 0.15);
   --color-primary-glow: rgba(59, 130, 246, 0);
 
@@ -393,7 +421,15 @@
 
   --color-success: #22c55e;
   --color-warning: #eab308;
+  --color-warning-glow: rgba(234, 179, 8, 0.5);
   --color-error: #ef4444;
+  --color-error-light: #fecaca;
+  --color-error-btn-bg: rgba(239, 68, 68, 0.1);
+  --color-error-btn-border: rgba(239, 68, 68, 0.2);
+  --color-error-btn-bg-hover: rgba(239, 68, 68, 0.16);
+  --color-error-btn-border-hover: rgba(239, 68, 68, 0.3);
+  --color-warning-box-bg: rgba(234, 179, 8, 0.1);
+  --color-warning-box-border: rgba(234, 179, 8, 0.2);
   --color-info: #3b82f6;
   --color-pending: #52525b;
 
@@ -482,6 +518,7 @@
 [data-theme="nuansha"] {
   --color-primary: #d4a574;
   --color-primary-hover: #c89060;
+  --color-primary-text: #1a1714;
   --color-primary-soft: rgba(212, 165, 116, 0.15);
   --color-primary-glow: rgba(212, 165, 116, 0);
 
@@ -505,7 +542,15 @@
 
   --color-success: #8bc5a0;
   --color-warning: #d4a574;
+  --color-warning-glow: rgba(212, 165, 116, 0.5);
   --color-error: #d88080;
+  --color-error-light: #e8baba;
+  --color-error-btn-bg: rgba(216, 128, 128, 0.1);
+  --color-error-btn-border: rgba(216, 128, 128, 0.2);
+  --color-error-btn-bg-hover: rgba(216, 128, 128, 0.16);
+  --color-error-btn-border-hover: rgba(216, 128, 128, 0.3);
+  --color-warning-box-bg: rgba(212, 165, 116, 0.1);
+  --color-warning-box-border: rgba(212, 165, 116, 0.18);
   --color-info: #7db4d8;
   --color-pending: #6a6058;
 

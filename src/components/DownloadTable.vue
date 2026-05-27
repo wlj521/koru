@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
 }
 
 .content-header h1 {
-  color: white;
+  color: var(--color-text);
   font-size: 11px;
   font-weight: 400;
   line-height: 1.15;
@@ -286,8 +286,8 @@ onBeforeUnmount(() => {
 }
 
 .task-menu button.danger:hover {
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.14);
+  color: var(--color-error-light);
+  background: var(--color-error-btn-bg);
 }
 
 .menu-separator {
@@ -301,8 +301,8 @@ onBeforeUnmount(() => {
   margin: 6px 4px 2px;
   padding: 7px 8px;
   border-radius: 5px;
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.13);
+  color: var(--color-error-light);
+  background: var(--color-error-btn-bg);
   font-size: 11px;
   line-height: 1.35;
 }

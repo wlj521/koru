@@ -479,7 +479,7 @@ onMounted(async () => {
 }
 
 .btn.primary {
-  color: var(--color-text);
+  color: var(--color-primary-text);
   border-color: var(--color-primary);
   background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);
@@ -512,7 +512,7 @@ onMounted(async () => {
 }
 
 .select-input option {
-  color: #10111d;
+  color: var(--color-bg);
 }
 
 .square-btn {

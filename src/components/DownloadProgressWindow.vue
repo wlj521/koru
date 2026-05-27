@@ -307,7 +307,7 @@ onBeforeUnmount(() => {
   padding: 5px 8px;
   border-radius: 7px;
   color: var(--color-text);
-  background: linear-gradient(135deg, #ff8a3d, #f97316);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
   font-size: 17px;
   font-weight: 800;
   line-height: 1;

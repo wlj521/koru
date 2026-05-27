@@ -91,7 +91,7 @@ function ffmpegText() {
   height: 7px;
   border-radius: 999px;
   background: var(--color-warning);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.6);
+  box-shadow: 0 0 12px var(--color-warning-glow);
 }
 
 .ffmpeg.ok {

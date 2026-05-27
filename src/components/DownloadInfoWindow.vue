@@ -430,7 +430,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  color: var(--color-text);
+  color: var(--color-primary-text);
   background: var(--color-primary);
   font-size: 18px;
   font-weight: 800;
@@ -578,15 +578,15 @@ onMounted(() => {
 }
 
 .download-request .hint-box {
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  border: 1px solid var(--color-warning-box-border);
   color: var(--color-status-paused);
-  background: rgba(245, 158, 11, 0.11);
+  background: var(--color-warning-box-bg);
 }
 
 .download-request .error-box {
-  border: 1px solid rgba(239, 68, 68, 0.34);
+  border: 1px solid var(--color-error-btn-border);
   color: var(--color-status-failed);
-  background: rgba(239, 68, 68, 0.12);
+  background: var(--color-error-btn-bg);
 }
 
 .download-request .actions {
@@ -621,7 +621,7 @@ onMounted(() => {
 }
 
 .download-request .action-button.primary {
-  color: var(--color-text);
+  color: var(--color-primary-text);
   border-color: var(--color-primary);
   background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);

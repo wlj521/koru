@@ -155,7 +155,7 @@ function formatDate(value: string | null): string {
 .detail-header h2 {
   display: -webkit-box;
   overflow: hidden;
-  color: white;
+  color: var(--color-text);
   font-size: 16px;
   line-height: 1.35;
   -webkit-box-orient: vertical;
@@ -171,7 +171,7 @@ function formatDate(value: string | null): string {
   padding: 0 10px;
   border-radius: 999px;
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-panel);
   font-size: 11px;
   font-weight: 800;
 }
@@ -199,9 +199,9 @@ function formatDate(value: string | null): string {
 .progress-card {
   margin: 18px 0 14px;
   padding: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--color-panel);
 }
 
 .progress-copy {
@@ -224,7 +224,7 @@ function formatDate(value: string | null): string {
   margin-top: 11px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-panel);
 }
 
 .progress-fill {
@@ -242,7 +242,7 @@ function formatDate(value: string | null): string {
 
 .detail-list div {
   padding: 11px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--color-border);
 }
 
 .detail-list dt {
@@ -266,10 +266,10 @@ function formatDate(value: string | null): string {
 .error-box {
   margin-top: 12px;
   padding: 10px;
-  border: 1px solid rgba(239, 68, 68, 0.24);
+  border: 1px solid var(--color-error-btn-border);
   border-radius: var(--radius-md);
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-error-light);
+  background: var(--color-error-btn-bg);
   font-size: 12px;
 }
 
@@ -280,17 +280,17 @@ function formatDate(value: string | null): string {
   justify-content: center;
   gap: 8px;
   margin-top: 14px;
-  border: 1px solid rgba(239, 68, 68, 0.22);
+  border: 1px solid var(--color-error-btn-border);
   border-radius: var(--radius-md);
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.11);
+  color: var(--color-error-light);
+  background: var(--color-error-btn-bg);
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 
 .delete-btn:hover {
-  border-color: rgba(239, 68, 68, 0.34);
-  background: rgba(239, 68, 68, 0.16);
+  border-color: var(--color-error-btn-border-hover);
+  background: var(--color-error-btn-bg-hover);
 }
 
 .delete-btn svg {

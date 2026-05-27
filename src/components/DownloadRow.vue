@@ -149,10 +149,10 @@ function formatDownloadTime(value: string): string {
   margin-bottom: 6px;
   padding: 8px 16px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--color-panel);
   cursor: pointer;
   opacity: 0;
   transform: translateY(10px);
@@ -164,8 +164,8 @@ function formatDownloadTime(value: string): string {
 .table-row:focus-visible {
   outline: none;
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.075);
+  border-color: var(--color-border-strong);
+  background: var(--color-panel-hover);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2);
 }
 
@@ -188,9 +188,9 @@ function formatDownloadTime(value: string): string {
   place-items: center;
   flex: 0 0 auto;
   border-radius: var(--radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--color-panel);
 }
 
 .file-icon svg {
@@ -231,7 +231,7 @@ function formatDownloadTime(value: string): string {
 .file-name {
   min-width: 0;
   overflow: hidden;
-  color: white;
+  color: var(--color-text);
   font-size: 11px;
   font-weight: 400;
   line-height: 1.2;
@@ -267,10 +267,10 @@ function formatDownloadTime(value: string): string {
   align-items: center;
   justify-content: center;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border);
   border-radius: 999px;
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--color-panel);
   font-size: 11px;
   font-weight: 400;
 }

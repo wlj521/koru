@@ -305,7 +305,7 @@ onMounted(() => {
 }
 
 .download-complete .action-button.primary {
-  color: var(--color-text);
+  color: var(--color-primary-text);
   border-color: var(--color-primary);
   background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);

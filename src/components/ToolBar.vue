@@ -222,19 +222,16 @@ async function deleteAll() {
 }
 
 .tool-btn.primary {
-  color: var(--color-text);
+  color: var(--color-primary-text);
   background: var(--color-primary);
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-glow-primary);
 }
 
 .tool-btn.danger:not(:disabled):hover {
-  color: #fecaca;
-}
-
-.tool-btn.danger:not(:disabled):hover {
-  border-color: rgba(239, 68, 68, 0.28);
-  background: rgba(239, 68, 68, 0.13);
+  color: var(--color-error-light);
+  border-color: var(--color-error-btn-border);
+  background: var(--color-error-btn-bg);
 }
 
 .toolbar-spacer {

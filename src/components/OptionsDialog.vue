@@ -123,7 +123,7 @@ onMounted(async () => {
             <label class="option-label" for="extension-path">加载已解压扩展时选择这个目录</label>
             <div class="option-input-row">
               <input id="extension-path" :value="info?.extensionPath || ''" readonly class="option-input" />
-              <button class="btn" type="button" @click="revealExtensionDir">
+              <button class="btn primary" type="button" @click="revealExtensionDir">
                 <span class="step-badge">2</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
@@ -393,19 +393,37 @@ strong.muted {
 }
 
 .primary {
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: var(--color-panel);
+}
+
+.primary:hover:not(:disabled) {
   color: var(--color-text);
   border-color: var(--color-accent-teal);
   background: var(--color-primary-soft);
 }
 
 .btn-link {
-  color: var(--color-accent-teal);
-  border-color: var(--color-primary-soft);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: var(--color-panel);
+}
+
+.btn-link:hover:not(:disabled) {
+  color: var(--color-text);
+  border-color: var(--color-accent-teal);
   background: var(--color-primary-soft);
 }
 
 .btn-close {
-  color: var(--color-text);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: var(--color-panel);
+}
+
+.btn-close:hover {
+  color: var(--color-primary-text);
   border-color: var(--color-primary);
   background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);
