@@ -16,6 +16,7 @@ interface BrowserIntegrationInfo {
 const info = ref<BrowserIntegrationInfo | null>(null)
 const busyPreparing = ref(false)
 const statusText = ref('')
+const extensionUpdated = ref(false)
 
 const nativeReadyText = computed(() => {
   if (!info.value) return '检查中'
@@ -67,7 +68,12 @@ async function openBrowserEdge() {
   }
 }
 
-onMounted(refreshInfo)
+onMounted(async () => {
+  await refreshInfo()
+  try {
+    extensionUpdated.value = await invoke<boolean>('check_extension_update')
+  } catch {}
+})
 </script>
 
 <template>
@@ -87,6 +93,10 @@ onMounted(refreshInfo)
         </header>
 
         <div class="dialog-body">
+          <div v-if="extensionUpdated" class="update-banner">
+            扩展已更新，请在浏览器中点击扩展图标刷新，或重新加载已解压的扩展程序。
+          </div>
+
           <p class="guide-text">
             点击<span class="hl">「准备浏览器集成」</span>→ 点击<span class="hl">「打开」</span>找到 Extension 文件夹 →
             在浏览器地址栏输入 <code>chrome://extensions</code>（Chrome）或
@@ -239,6 +249,16 @@ onMounted(refreshInfo)
 
 .guide-text .hl {
   color: var(--color-primary);
+}
+
+.update-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 138, 61, 0.12);
+  border: 1px solid rgba(255, 138, 61, 0.24);
+  color: var(--color-primary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .status-grid,

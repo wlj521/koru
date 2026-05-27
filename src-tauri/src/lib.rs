@@ -36,6 +36,7 @@ pub(crate) struct AppState {
     ffmpeg: Ffmpeg,
     running: Arc<Mutex<HashMap<i64, Arc<AtomicBool>>>>,
     pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
+    extension_updated: Arc<AtomicBool>,
 }
 
 const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
@@ -74,6 +75,7 @@ impl AppState {
             ffmpeg,
             running: Arc::new(Mutex::new(HashMap::new())),
             pending_downloads: Arc::new(Mutex::new(HashMap::new())),
+            extension_updated: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -508,6 +510,13 @@ async fn reveal_browser_extension_dir(app: tauri::AppHandle) -> Result<(), Strin
 #[tauri::command]
 async fn open_browser_extensions(browser: String) -> Result<(), String> {
     open_browser_extension_page(&browser)
+}
+
+#[tauri::command]
+async fn check_extension_update(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    Ok(state
+        .extension_updated
+        .swap(false, Ordering::Relaxed))
 }
 
 fn spawn_download(state: AppState, task_id: i64) -> Result<(), String> {
@@ -2531,7 +2540,46 @@ fn prepare_browser_extension_files(app: &tauri::AppHandle) -> Result<PathBuf, St
     }
     copy_dir_contents(&source.join("dist"), &dist_destination)?;
 
+    // Write version marker for auto-update detection
+    if let Ok(manifest) = std::fs::read_to_string(source.join("manifest.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&manifest) {
+            if let Some(ver) = val.get("version").and_then(|v| v.as_str()) {
+                let _ = std::fs::write(destination.join("version.txt"), ver);
+            }
+        }
+    }
+
     Ok(destination)
+}
+
+/// Auto-update extension if bundled version differs from installed version.
+/// Returns true if an update was applied.
+fn auto_update_extension(app: &tauri::AppHandle) -> bool {
+    let source = match find_extension_source_dir(app) {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    let destination = installed_extension_dir();
+    let version_file = destination.join("version.txt");
+
+    // Read bundled version from source manifest.json
+    let bundled_version = std::fs::read_to_string(source.join("manifest.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("version")?.as_str().map(String::from));
+
+    // Read installed version
+    let installed_version = std::fs::read_to_string(&version_file)
+        .ok()
+        .map(|s| s.trim().to_string());
+
+    match (bundled_version, installed_version) {
+        (Some(bundled), Some(installed)) if bundled == installed => false,
+        _ => {
+            let _ = prepare_browser_extension_files(app);
+            true
+        }
+    }
 }
 
 fn register_native_messaging_host(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -3029,11 +3077,21 @@ pub fn run() {
             prepare_browser_integration,
             reveal_browser_extension_dir,
             open_browser_extensions,
+            check_extension_update,
         ])
         .setup(move |app| {
             let port = 17320u16;
             let api_state = api_state.clone();
             let app_handle = app.handle().clone();
+
+            // Auto-update extension on startup
+            if auto_update_extension(app.handle()) {
+                app_handle
+                    .state::<AppState>()
+                    .extension_updated
+                    .store(true, Ordering::Relaxed);
+            }
+
             tauri::async_runtime::spawn(async move {
                 api::server::start_server(port, api_state, app_handle).await;
             });
