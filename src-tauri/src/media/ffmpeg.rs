@@ -74,13 +74,20 @@ impl Ffmpeg {
         &self.bin
     }
 
+    fn new_command(&self) -> Command {
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd
+    }
+
     pub async fn merge_audio_video(
         &self,
         audio: &Path,
         video: &Path,
         output: &Path,
     ) -> Result<(), String> {
-        let output_result = Command::new(&self.bin)
+        let output_result = self.new_command()
             .args([
                 "-y",
                 "-hide_banner",
@@ -113,7 +120,7 @@ impl Ffmpeg {
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let status = self.new_command()
             .args([
                 "-i",
                 &input.to_string_lossy(),
@@ -137,7 +144,7 @@ impl Ffmpeg {
     }
 
     pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let status = self.new_command()
             .args([
                 "-y",
                 "-i",
@@ -167,7 +174,7 @@ impl Ffmpeg {
     }
 
     pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let status = self.new_command()
             .args([
                 "-i",
                 m3u8,
@@ -193,7 +200,7 @@ impl Ffmpeg {
     }
 
     pub async fn concat_segments(&self, file_list: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let status = self.new_command()
             .args([
                 "-f",
                 "concat",

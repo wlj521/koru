@@ -3,11 +3,14 @@ mod download;
 mod extractor;
 mod media;
 mod system;
+
 mod task;
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use tauri_plugin_dialog::DialogExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1358,13 +1361,17 @@ async fn download_youtube_with_yt_dlp(
             .map_err(|e| format!("replace existing output: {e}"))?;
     }
 
-    let mut command = tokio::process::Command::new(yt_dlp);
     let format_selector = task
         .format_selector
         .as_deref()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b");
-    command
+
+    // 使用 std::process::Command（确保 creation_flags 生效）
+    let mut cmd = std::process::Command::new(&yt_dlp);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    cmd
         .arg("--no-playlist")
         .arg("--no-progress")
         .arg("--no-part")
@@ -1387,20 +1394,19 @@ async fn download_youtube_with_yt_dlp(
         .arg("-o")
         .arg(destination)
         .arg(&page_url);
-
     if let Some(proxy) = configured_proxy_url() {
-        command.arg("--proxy").arg(proxy);
+        cmd.arg("--proxy").arg(proxy);
     }
     if let Some(referer) = task
         .referer
         .as_deref()
         .filter(|value| !value.trim().is_empty())
     {
-        command.arg("--referer").arg(referer);
+        cmd.arg("--referer").arg(referer);
     }
-    append_yt_dlp_headers(&mut command, task.request_headers.as_deref());
+    append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
 
-    let mut child = command
+    let mut child = cmd
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -1408,20 +1414,21 @@ async fn download_youtube_with_yt_dlp(
 
     loop {
         if cancel.load(Ordering::SeqCst) {
-            let _ = child.kill().await;
+            let _ = child.kill();
             return Ok(DownloadResult::Paused);
         }
         match child.try_wait().map_err(|e| format!("wait yt-dlp: {e}"))? {
             Some(status) => {
-                let output = child
-                    .wait_with_output()
-                    .await
-                    .map_err(|e| format!("read yt-dlp output: {e}"))?;
                 if !status.success() {
+                    let mut stderr_buf = String::new();
+                    if let Some(ref mut stderr) = child.stderr {
+                        use std::io::Read;
+                        let _ = stderr.read_to_string(&mut stderr_buf);
+                    }
                     return Err(format!(
                         "yt-dlp failed with exit code {:?}: {}",
                         status.code(),
-                        yt_dlp_error_message(&output)
+                        stderr_buf.lines().last().unwrap_or("").trim()
                     ));
                 }
                 break;
@@ -1430,9 +1437,9 @@ async fn download_youtube_with_yt_dlp(
         }
     }
 
-    let final_size = tokio::fs::metadata(destination)
+    // yt-dlp 输出文件可能扩展名有变化，用 fallback 查找
+    let final_size = resolve_output_file_size(destination)
         .await
-        .map(|meta| meta.len())
         .map_err(|e| format!("read yt-dlp output file: {e}"))?;
     state
         .store
@@ -2396,20 +2403,7 @@ fn yt_dlp_binary_is_usable(path: &Path) -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-fn yt_dlp_error_message(output: &std::process::Output) -> String {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    stderr
-        .lines()
-        .rev()
-        .chain(stdout.lines().rev())
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or("no error output")
-        .to_string()
-}
-
-fn append_yt_dlp_headers(command: &mut tokio::process::Command, headers: Option<&str>) {
+fn append_yt_dlp_std_headers_std(command: &mut std::process::Command, headers: Option<&str>) {
     let Some(headers) = headers.and_then(|value| serde_json::from_str::<HashMap<String, String>>(value).ok()) else {
         return;
     };
@@ -2433,6 +2427,52 @@ fn append_yt_dlp_headers(command: &mut tokio::process::Command, headers: Option<
         }
         command.arg("--add-header").arg(format!("{lower}: {value}"));
     }
+}
+
+async fn resolve_output_file_size(destination: &Path) -> Result<u64, String> {
+    // 先尝试目标路径
+    if let Ok(meta) = tokio::fs::metadata(destination).await {
+        return Ok(meta.len());
+    }
+
+    // yt-dlp 可能加上了额外的后缀，在父目录找最新文件
+    if let Some(parent) = destination.parent() {
+        let mut dir = tokio::fs::read_dir(parent)
+            .await
+            .map_err(|e| format!("read output dir: {e}"))?;
+        let mut latest: Option<(std::time::SystemTime, u64, std::path::PathBuf)> = None;
+        while let Ok(Some(entry)) = dir.next_entry().await {
+            if let Ok(meta) = entry.metadata().await {
+                if meta.is_file() {
+                    if let Ok(modified) = meta.modified() {
+                        let elapsed = modified.elapsed().ok();
+                        // 只考虑最近 60 秒内修改的文件
+                        if elapsed.map(|d| d.as_secs() < 60).unwrap_or(false) {
+                            let size = meta.len();
+                            if size > 0 {
+                                match &latest {
+                                    None => latest = Some((modified, size, entry.path())),
+                                    Some((prev_time, _, _)) if modified > *prev_time => {
+                                        latest = Some((modified, size, entry.path()));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, size, _)) = latest {
+            return Ok(size);
+        }
+    }
+
+    // 实在找不到就尝试重新读取目标路径，返回准确错误
+    tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .map_err(|e| format!("找不到输出文件: {e}"))
 }
 
 fn is_bilibili_page_task(task: &TaskRow) -> bool {
