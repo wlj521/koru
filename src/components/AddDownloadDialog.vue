@@ -412,8 +412,11 @@ onMounted(async () => {
 
 .url-field {
   display: grid;
-  grid-template-columns: 52px minmax(10, 1fr);
-  align-items: center;
+  gap: 0;
+}
+
+.url-field .text-input {
+  grid-column: 1 / -1;
 }
 
 .url-field span,
