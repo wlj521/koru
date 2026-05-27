@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方案二：雾白 — 柔光浅色</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@300;400;500&display=swap');
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Instrument Sans', 'Noto Sans SC', sans-serif;
+  background: #f5f3f0;
+  color: #2c2825;
+  overflow: hidden;
+  height: 100vh;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 10px;
+  gap: 8px;
+}
+
+/* ── Toolbar ── */
+.toolbar {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e8e5e0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.tool-btn {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a8580;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tool-btn svg { width: 15px; height: 15px; stroke-width: 1.7; }
+
+.tool-btn:hover { color: #3a3530; background: #f0ede8; }
+
+.tool-btn.primary {
+  color: #fff;
+  background: #2c2825;
+}
+
+.tool-btn.primary:hover { background: #44403c; }
+
+.tool-btn.danger:hover { color: #dc4446; }
+
+.tool-btn:disabled { color: #c5c0b8; cursor: not-allowed; }
+
+.toolbar-spacer { flex: 1; }
+
+/* ── Main ── */
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 196px 1fr 280px;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e8e5e0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  padding: 16px 0;
+}
+
+.panel-title {
+  padding: 0 16px 14px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b5b0a8;
+}
+
+.tree-item {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  cursor: pointer;
+  color: #7a7570;
+  font-size: 12.5px;
+  font-weight: 400;
+  transition: all 0.12s;
+  border-radius: 0;
+  margin: 0 8px;
+  border-radius: 8px;
+}
+
+.tree-item:hover { color: #3a3530; background: #f5f3f0; }
+
+.tree-item.active {
+  color: #2c2825;
+  background: #f0ede8;
+  font-weight: 500;
+}
+
+.tree-icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  opacity: 0.4;
+}
+
+.tree-item.active .tree-icon { opacity: 0.8; }
+
+.tree-count {
+  margin-left: auto;
+  font-size: 10px;
+  color: #c5c0b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-item.active .tree-count { color: #8a8580; }
+
+/* ── Table ── */
+.table-area {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e8e5e0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.table-header {
+  display: grid;
+  grid-template-columns: 1fr 90px 70px 80px;
+  gap: 8px;
+  padding: 0 12px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b5b0a8;
+}
+
+.table-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 90px 70px 80px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.row:hover { background: #faf9f7; }
+
+.row.selected { background: #f5f3f0; }
+
+.row .filename {
+  font-size: 12.5px;
+  color: #2c2825;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+
+.row .time {
+  font-size: 11px;
+  color: #b5b0a8;
+  font-variant-numeric: tabular-nums;
+}
+
+.row .size {
+  font-size: 11px;
+  color: #b5b0a8;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #8a8580;
+}
+
+.status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status.downloading { color: #3b82f6; }
+.status.downloading::before { background: #93c5fd; }
+
+.status.completed { color: #22c55e; }
+.status.completed::before { background: #86efac; }
+
+.status.paused { color: #eab308; }
+.status.paused::before { background: #fde047; }
+
+.status.failed { color: #ef4444; }
+.status.failed::before { background: #fca5a5; }
+
+/* ── Details ── */
+.details {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e8e5e0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c5c0b8;
+  margin-bottom: 12px;
+}
+
+.detail-filename {
+  font-size: 14px;
+  font-weight: 500;
+  color: #2c2825;
+  line-height: 1.45;
+  margin-bottom: 18px;
+}
+
+.detail-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #3b82f6;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  margin-bottom: 20px;
+  width: fit-content;
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #8a8580;
+}
+
+.progress-row strong {
+  font-size: 20px;
+  font-weight: 300;
+  color: #2c2825;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  height: 4px;
+  border-radius: 4px;
+  background: #f0ede8;
+  margin-bottom: 24px;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #a8a29e, #78716c);
+  transition: width 0.3s;
+}
+
+.detail-grid { display: grid; gap: 1px; }
+
+.detail-row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  padding: 10px 0;
+  border-top: 1px solid #f0ede8;
+  font-size: 12px;
+}
+
+.detail-row dt { color: #b5b0a8; font-weight: 400; }
+.detail-row dd { color: #5a5550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.table-body::-webkit-scrollbar { width: 4px; }
+.table-body::-webkit-scrollbar-track { background: transparent; }
+.table-body::-webkit-scrollbar-thumb { background: #e0ddd8; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <button class="tool-btn primary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+      新建任务
+    </button>
+    <button class="tool-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l12 8-12 8V4z"/></svg>
+      继续
+    </button>
+    <button class="tool-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      停止
+    </button>
+    <button class="tool-btn danger">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      删除
+    </button>
+    <div class="toolbar-spacer"></div>
+    <button class="tool-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
+    </button>
+  </div>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="panel-title">分类</div>
+      <div class="tree-item active"><span class="tree-icon">▪</span>全部任务<span class="tree-count">12</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>压缩文件<span class="tree-count">2</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>文档<span class="tree-count">1</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>音乐<span class="tree-count">0</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>视频<span class="tree-count">8</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>程序<span class="tree-count">1</span></div>
+      <div class="tree-item" style="margin-top: 12px"><span class="tree-icon">▪</span>未完成<span class="tree-count">3</span></div>
+      <div class="tree-item"><span class="tree-icon">▪</span>已完成<span class="tree-count">9</span></div>
+    </aside>
+
+    <section class="table-area">
+      <div class="table-header">
+        <span>文件名</span><span>下载时间</span><span style="text-align:right">大小</span><span>状态</span>
+      </div>
+      <div class="table-body">
+        <div class="row selected">
+          <span class="filename">【4K】东京夜景 · 城市漫步 2025.mp4</span>
+          <span class="time">05/26 14:32</span>
+          <span class="size">2.4 GB</span>
+          <span class="status downloading">下载中</span>
+        </div>
+        <div class="row">
+          <span class="filename">科技产品开箱测评合集.zip</span>
+          <span class="time">05/25 09:18</span>
+          <span class="size">856 MB</span>
+          <span class="status downloading">下载中</span>
+        </div>
+        <div class="row">
+          <span class="filename">年度设计资源包.rar</span>
+          <span class="time">05/24 22:07</span>
+          <span class="size">1.2 GB</span>
+          <span class="status completed">已完成</span>
+        </div>
+        <div class="row">
+          <span class="filename">v3.2.0_setup_x64.exe</span>
+          <span class="time">05/24 18:45</span>
+          <span class="size">78 MB</span>
+          <span class="status completed">已完成</span>
+        </div>
+        <div class="row">
+          <span class="filename">自然纪录片 · 深海奇观.mp4</span>
+          <span class="time">05/23 16:22</span>
+          <span class="size">4.1 GB</span>
+          <span class="status paused">已暂停</span>
+        </div>
+        <div class="row">
+          <span class="filename">lofi-hiphop-beats.mp3</span>
+          <span class="time">05/23 10:05</span>
+          <span class="size">12 MB</span>
+          <span class="status completed">已完成</span>
+        </div>
+        <div class="row">
+          <span class="filename">UI设计灵感合集_v2.pdf</span>
+          <span class="time">05/22 20:30</span>
+          <span class="size">340 MB</span>
+          <span class="status failed">失败</span>
+        </div>
+        <div class="row">
+          <span class="filename">icon-pack-pro.svg</span>
+          <span class="time">05/22 15:10</span>
+          <span class="size">5.6 MB</span>
+          <span class="status completed">已完成</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="details">
+      <div class="detail-label">Inspector</div>
+      <div class="detail-filename">【4K】东京夜景 · 城市漫步 2025.mp4</div>
+      <div class="detail-status"><span style="width:6px;height:6px;border-radius:50%;background:#93c5fd;display:inline-block"></span>下载中</div>
+      <div class="progress-row"><span>任务进度</span><strong>67%</strong></div>
+      <div class="progress-track"><div class="progress-fill" style="width:67%"></div></div>
+      <dl class="detail-grid">
+        <div class="detail-row"><dt>文件大小</dt><dd>2.4 GB</dd></div>
+        <div class="detail-row"><dt>已下载</dt><dd>1.6 GB</dd></div>
+        <div class="detail-row"><dt>线程数</dt><dd>8</dd></div>
+        <div class="detail-row"><dt>来源</dt><dd>youtube</dd></div>
+        <div class="detail-row"><dt>保存路径</dt><dd>D:\Downloads\Video</dd></div>
+        <div class="detail-row"><dt>创建时间</dt><dd>2025/05/26 14:32</dd></div>
+        <div class="detail-row"><dt>链接</dt><dd>https://youtube.com/watch?v=...</dd></div>
+      </dl>
+    </aside>
+  </div>
+</div>
+</body>
+</html>

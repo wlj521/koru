@@ -175,7 +175,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   padding: 22px;
-  background: rgba(4, 6, 16, 0.58);
+  background: var(--color-overlay);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -183,10 +183,10 @@ onMounted(async () => {
 .dialog {
   width: min(560px, 100%);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.065));
-  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: var(--color-dialog-bg);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
 }
 
 .dialog-header {
@@ -194,7 +194,7 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   padding: 18px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .dialog-icon {
@@ -204,9 +204,9 @@ onMounted(async () => {
   place-items: center;
   flex: 0 0 auto;
   border-radius: var(--radius-md);
-  color: var(--color-accent-teal);
-  background: rgba(45, 212, 191, 0.12);
-  border: 1px solid rgba(45, 212, 191, 0.22);
+  color: var(--color-text);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-soft);
 }
 
 .dialog-icon svg {
@@ -215,7 +215,7 @@ onMounted(async () => {
 }
 
 .dialog-header h2 {
-  color: white;
+  color: var(--color-text);
   font-size: 14px;
   line-height: 1.2;
 }
@@ -231,8 +231,8 @@ onMounted(async () => {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
   color: var(--color-text-muted);
   font-size: 11px;
   line-height: 1.7;
@@ -241,7 +241,7 @@ onMounted(async () => {
 .guide-text code {
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-panel-strong);
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--color-accent-teal);
@@ -254,8 +254,8 @@ onMounted(async () => {
 .update-banner {
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  background: rgba(255, 138, 61, 0.12);
-  border: 1px solid rgba(255, 138, 61, 0.24);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-soft);
   color: var(--color-primary);
   font-size: 12px;
   line-height: 1.6;
@@ -263,9 +263,9 @@ onMounted(async () => {
 
 .status-grid,
 .option-section {
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--color-panel);
 }
 
 .status-grid {
@@ -281,7 +281,7 @@ onMounted(async () => {
 }
 
 .status-cell + .status-cell {
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid var(--color-border);
 }
 
 .eyebrow,
@@ -294,7 +294,7 @@ onMounted(async () => {
 }
 
 strong {
-  color: white;
+  color: var(--color-text);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
@@ -322,11 +322,11 @@ strong.muted {
   flex: 1;
   height: 38px;
   padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-input-border);
   border-radius: var(--radius-md);
   outline: none;
-  color: white;
-  background: rgba(255, 255, 255, 0.07);
+  color: var(--color-text);
+  background: var(--color-input-bg);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -341,7 +341,7 @@ strong.muted {
   display: flex;
   justify-content: flex-end;
   padding: 16px 20px 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid var(--color-border);
 }
 
 .btn {
@@ -350,10 +350,10 @@ strong.muted {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--color-panel);
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -374,7 +374,7 @@ strong.muted {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--color-panel-strong);
   color: var(--color-text-secondary);
   font-size: 10px;
   font-weight: 600;
@@ -383,8 +383,8 @@ strong.muted {
 }
 
 .btn:hover:not(:disabled) {
-  color: white;
-  background: rgba(255, 255, 255, 0.11);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .btn:disabled {
@@ -393,21 +393,21 @@ strong.muted {
 }
 
 .primary {
-  color: white;
-  border-color: rgba(45, 212, 191, 0.24);
-  background: linear-gradient(135deg, rgba(45, 212, 191, 0.22), rgba(59, 130, 246, 0.16));
+  color: var(--color-text);
+  border-color: var(--color-accent-teal);
+  background: var(--color-primary-soft);
 }
 
 .btn-link {
   color: var(--color-accent-teal);
-  border-color: rgba(45, 212, 191, 0.2);
-  background: rgba(45, 212, 191, 0.09);
+  border-color: var(--color-primary-soft);
+  background: var(--color-primary-soft);
 }
 
 .btn-close {
-  color: white;
-  border-color: rgba(255, 255, 255, 0.12);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  color: var(--color-text);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);
 }
 

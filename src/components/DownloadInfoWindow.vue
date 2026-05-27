@@ -396,12 +396,9 @@ onMounted(() => {
   place-items: center;
   overflow: hidden;
   padding: 14px;
-  color: #f8fafc;
-  background:
-    linear-gradient(135deg, rgba(255, 138, 61, 0.16), transparent 34%),
-    linear-gradient(215deg, rgba(45, 212, 191, 0.12), transparent 36%),
-    linear-gradient(135deg, #10111d 0%, #171728 52%, #11131f 100%);
-  font-family: "Aptos", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--color-text);
+  background: var(--bg-gradient);
+  font-family: var(--font-sans);
   font-size: 13px;
 }
 
@@ -411,12 +408,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.055));
-  box-shadow:
-    0 24px 58px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-lg), var(--glass-shadow);
 }
 
 .download-request .panel-header {
@@ -425,8 +420,8 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-dialog-header-bg);
 }
 
 .download-request .mark {
@@ -435,8 +430,8 @@ onMounted(() => {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  color: #fff;
-  background: linear-gradient(135deg, #ff8a3d, #a78bfa);
+  color: var(--color-text);
+  background: var(--color-primary);
   font-size: 18px;
   font-weight: 800;
   line-height: 1;
@@ -449,7 +444,7 @@ onMounted(() => {
 .download-request .title {
   display: -webkit-box;
   overflow: hidden;
-  color: #fff;
+  color: var(--color-text);
   font-size: 18px;
   font-weight: 760;
   line-height: 1.2;
@@ -462,7 +457,7 @@ onMounted(() => {
   max-width: 100%;
   overflow: hidden;
   margin-top: 4px;
-  color: rgba(255, 255, 255, 0.58);
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -495,7 +490,7 @@ onMounted(() => {
 }
 
 .download-request .field-label {
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--color-text-secondary);
   font-size: 13px;
   text-align: right;
   white-space: nowrap;
@@ -506,31 +501,31 @@ onMounted(() => {
   min-width: 0;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
   outline: none;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.075);
-  font: 13px/34px "Aptos", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--color-text);
+  background: var(--color-input-bg);
+  font: 13px/34px var(--font-sans);
 }
 
 .download-request .field-control.mono {
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
 .download-request .field-control.muted {
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--color-text-secondary);
 }
 
 .download-request .field-control:focus {
-  border-color: rgba(255, 138, 61, 0.7);
-  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.13);
+  border-color: var(--color-input-focus-border);
+  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
 }
 
 .download-request .field-control:disabled {
-  color: rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.045);
+  color: var(--color-text-disabled);
+  background: var(--color-panel);
 }
 
 .download-request select.field-control {
@@ -538,22 +533,22 @@ onMounted(() => {
 }
 
 .download-request select.field-control option {
-  color: #111827;
+  color: var(--color-bg);
 }
 
 .download-request .icon-button {
   width: 40px;
   height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text);
+  background: var(--color-input-bg);
   cursor: pointer;
-  font: 700 13px/1 "Aptos", "Segoe UI", sans-serif;
+  font: 700 13px/1 var(--font-sans);
 }
 
 .download-request .icon-button:hover {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--color-panel-hover);
 }
 
 .download-request .check-row {
@@ -561,7 +556,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin-left: 82px;
-  color: rgba(255, 255, 255, 0.76);
+  color: var(--color-text-secondary);
   font-size: 13px;
   line-height: 1.3;
 }
@@ -570,7 +565,7 @@ onMounted(() => {
   width: 16px;
   height: 16px;
   flex: 0 0 auto;
-  accent-color: #ff8a3d;
+  accent-color: var(--color-primary);
 }
 
 .download-request .hint-box,
@@ -584,13 +579,13 @@ onMounted(() => {
 
 .download-request .hint-box {
   border: 1px solid rgba(245, 158, 11, 0.25);
-  color: #fde68a;
+  color: var(--color-status-paused);
   background: rgba(245, 158, 11, 0.11);
 }
 
 .download-request .error-box {
   border: 1px solid rgba(239, 68, 68, 0.34);
-  color: #fecaca;
+  color: var(--color-status-failed);
   background: rgba(239, 68, 68, 0.12);
 }
 
@@ -600,24 +595,24 @@ onMounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 14px 18px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(8, 10, 23, 0.42);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-dialog-footer-bg);
 }
 
 .download-request .action-button {
   height: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text-secondary);
+  background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
 }
 
 .download-request .action-button:hover:not(:disabled) {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.13);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .download-request .action-button:disabled {
@@ -626,10 +621,10 @@ onMounted(() => {
 }
 
 .download-request .action-button.primary {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.2);
-  background: linear-gradient(135deg, #ff8a3d, #f97316);
-  box-shadow: 0 10px 24px rgba(255, 138, 61, 0.24);
+  color: var(--color-text);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  box-shadow: var(--shadow-glow-primary);
 }
 
 .download-request .category-layer {
@@ -639,26 +634,26 @@ onMounted(() => {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(4, 6, 16, 0.42);
+  background: var(--color-overlay);
 }
 
 .download-request .category-dialog {
   width: min(380px, 100%);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: linear-gradient(145deg, rgba(38, 40, 58, 0.98), rgba(24, 25, 39, 0.98));
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.36);
+  background: var(--color-dialog-bg);
+  box-shadow: var(--shadow-md);
 }
 
 .download-request .category-header {
   padding: 14px 16px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .download-request .category-header h3 {
   margin: 0;
-  color: #fff;
+  color: var(--color-text);
   font-size: 14px;
   font-weight: 700;
 }
@@ -670,7 +665,7 @@ onMounted(() => {
 }
 
 .download-request .category-field span {
-  color: rgba(255, 255, 255, 0.76);
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 

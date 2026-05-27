@@ -63,7 +63,7 @@ function ffmpegText() {
 }
 
 .status-item.danger {
-  color: #fca5a5;
+  color: var(--color-status-failed);
 }
 
 .status-item.selected {
@@ -95,21 +95,21 @@ function ffmpegText() {
 }
 
 .ffmpeg.ok {
-  color: #86efac;
+  color: var(--color-success);
 }
 
 .ffmpeg.ok .ffmpeg-dot {
   background: var(--color-success);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.68);
+  box-shadow: 0 0 12px var(--color-success);
 }
 
 .ffmpeg.missing {
-  color: #fca5a5;
+  color: var(--color-status-failed);
 }
 
 .ffmpeg.missing .ffmpeg-dot {
   background: var(--color-error);
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.68);
+  box-shadow: 0 0 12px var(--color-error);
 }
 
 .ffmpeg.preview {
@@ -118,6 +118,6 @@ function ffmpegText() {
 
 .ffmpeg.preview .ffmpeg-dot {
   background: var(--color-accent-teal);
-  box-shadow: 0 0 12px rgba(45, 212, 191, 0.68);
+  box-shadow: 0 0 12px var(--color-accent-teal);
 }
 </style>

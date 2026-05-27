@@ -246,12 +246,9 @@ onBeforeUnmount(() => {
   place-items: center;
   overflow: hidden;
   padding: 14px;
-  color: #f8fafc;
-  background:
-    linear-gradient(135deg, rgba(255, 138, 61, 0.16), transparent 34%),
-    linear-gradient(215deg, rgba(45, 212, 191, 0.12), transparent 36%),
-    linear-gradient(135deg, #10111d 0%, #171728 52%, #11131f 100%);
-  font-family: "Aptos", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--color-text);
+  background: var(--bg-gradient);
+  font-family: var(--font-sans);
   font-size: 13px;
 }
 
@@ -262,19 +259,17 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.055));
-  box-shadow:
-    0 24px 58px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-lg), var(--glass-shadow);
 }
 
 .download-progress .loading {
   align-items: center;
   justify-content: center;
   height: 160px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--color-text-muted);
 }
 
 .download-progress .panel-header {
@@ -284,8 +279,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 14px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-dialog-header-bg);
 }
 
 .download-progress .heading {
@@ -294,7 +289,7 @@ onBeforeUnmount(() => {
 
 .download-progress .eyebrow {
   margin-bottom: 7px;
-  color: rgba(255, 255, 255, 0.56);
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1;
 }
@@ -311,7 +306,7 @@ onBeforeUnmount(() => {
   min-width: 54px;
   padding: 5px 8px;
   border-radius: 7px;
-  color: #fff;
+  color: var(--color-text);
   background: linear-gradient(135deg, #ff8a3d, #f97316);
   font-size: 17px;
   font-weight: 800;
@@ -323,7 +318,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   display: -webkit-box;
   overflow: hidden;
-  color: #fff;
+  color: var(--color-text);
   font-size: 16px;
   font-weight: 760;
   line-height: 1.35;
@@ -337,10 +332,10 @@ onBeforeUnmount(() => {
   max-width: 180px;
   overflow: hidden;
   padding: 6px 10px;
-  border: 1px solid rgba(59, 130, 246, 0.34);
+  border: 1px solid var(--color-status-downloading-border);
   border-radius: 999px;
-  color: #bfdbfe;
-  background: rgba(59, 130, 246, 0.15);
+  color: var(--color-status-downloading);
+  background: var(--color-status-downloading-bg);
   font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -348,15 +343,15 @@ onBeforeUnmount(() => {
 }
 
 .download-progress .status-pill.completed {
-  color: #86efac;
-  border-color: rgba(16, 185, 129, 0.34);
-  background: rgba(16, 185, 129, 0.15);
+  color: var(--color-status-completed);
+  border-color: var(--color-status-completed-border);
+  background: var(--color-status-completed-bg);
 }
 
 .download-progress .status-pill.failed {
-  color: #fecaca;
-  border-color: rgba(239, 68, 68, 0.34);
-  background: rgba(239, 68, 68, 0.13);
+  color: var(--color-status-failed);
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg);
 }
 
 .download-progress .body {
@@ -372,11 +367,11 @@ onBeforeUnmount(() => {
 .download-progress .url-strip {
   overflow: hidden;
   padding: 9px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--color-border);
   border-radius: 6px;
-  color: rgba(255, 255, 255, 0.68);
-  background: rgba(255, 255, 255, 0.06);
-  font: 12px/1.35 "Cascadia Mono", Consolas, monospace;
+  color: var(--color-text-secondary);
+  background: var(--color-panel);
+  font: 12px/1.35 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -392,13 +387,13 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 6px;
   padding: 11px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--color-border);
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--color-panel);
 }
 
 .download-progress .metric span {
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--color-text-muted);
   font-size: 11px;
   line-height: 1;
 }
@@ -406,8 +401,8 @@ onBeforeUnmount(() => {
 .download-progress .metric strong {
   min-width: 0;
   overflow: hidden;
-  color: #fff;
-  font-family: "Cascadia Mono", Consolas, monospace;
+  color: var(--color-text);
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 760;
   line-height: 1.2;
@@ -420,15 +415,15 @@ onBeforeUnmount(() => {
   height: 13px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-panel);
 }
 
 .download-progress .progress-bar span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #ff8a3d, #2dd4bf);
-  box-shadow: 0 0 18px rgba(45, 212, 191, 0.34);
+  background: var(--color-progress-fill);
+  box-shadow: 0 0 18px var(--color-primary-glow);
   transition: width 0.24s ease;
 }
 
@@ -446,18 +441,18 @@ onBeforeUnmount(() => {
 .download-progress .action-button {
   min-width: 108px;
   height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text-secondary);
+  background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
 }
 
 .download-progress .action-button:hover:not(:disabled) {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.13);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .download-progress .action-button:disabled {
@@ -466,9 +461,9 @@ onBeforeUnmount(() => {
 }
 
 .download-progress .action-button.danger:hover {
-  color: #fecaca;
-  border-color: rgba(239, 68, 68, 0.32);
-  background: rgba(239, 68, 68, 0.13);
+  color: var(--color-status-failed);
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg);
 }
 
 .download-progress .details {
@@ -482,7 +477,7 @@ onBeforeUnmount(() => {
 }
 
 .download-progress .details-title {
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--color-text-muted);
   font-size: 12px;
   text-align: center;
 }
@@ -493,19 +488,19 @@ onBeforeUnmount(() => {
   display: flex;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--color-panel);
 }
 
 .download-progress .thread-strip span {
   height: 100%;
-  border-right: 1px solid rgba(255, 255, 255, 0.18);
-  background: linear-gradient(90deg, #2dd4bf, #3b82f6);
+  border-right: 1px solid var(--color-border);
+  background: var(--color-progress-fill);
 }
 
 .download-progress .table-wrap {
   min-height: 0;
   overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--color-border);
   border-radius: 7px;
 }
 
@@ -520,8 +515,8 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 10px;
   overflow: hidden;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
-  color: rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
   font-size: 12px;
   text-align: left;
   text-overflow: ellipsis;
@@ -529,12 +524,12 @@ onBeforeUnmount(() => {
 }
 
 .download-progress th {
-  color: rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text-muted);
+  background: var(--color-panel);
 }
 
 .download-progress td {
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--color-panel);
 }
 
 .download-progress th:first-child,
@@ -550,10 +545,10 @@ onBeforeUnmount(() => {
 .download-progress .error-box {
   flex: 0 0 auto;
   padding: 9px 10px;
-  border: 1px solid rgba(239, 68, 68, 0.34);
+  border: 1px solid var(--color-status-failed-border);
   border-radius: 5px;
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
   font-size: 12px;
   line-height: 1.45;
 }

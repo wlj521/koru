@@ -251,10 +251,10 @@ onBeforeUnmount(() => {
   z-index: 220;
   width: 214px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: rgba(24, 24, 34, 0.96);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: var(--color-contextmenu-bg);
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--color-panel-strong);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
@@ -276,8 +276,8 @@ onBeforeUnmount(() => {
 }
 
 .task-menu button:hover:not(:disabled) {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .task-menu button:disabled {
@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
   display: block;
   height: 1px;
   margin: 5px 4px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-border);
 }
 
 .menu-error {

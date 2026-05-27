@@ -355,18 +355,17 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   padding: 22px;
-  background: rgba(4, 6, 16, 0.58);
+  background: var(--color-overlay);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
 
 .dialog {
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.075));
-  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: var(--color-dialog-bg);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
 }
 
 .url-dialog {
@@ -376,7 +375,7 @@ onMounted(async () => {
 .dialog-title {
   font-size: 11px;
   font-weight: 400;
-  color: white;
+  color: var(--color-text);
   margin: 0 0 12px 0;
   padding: 0 4px 8px;
 }
@@ -391,9 +390,9 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 0 16px;
-  color: white;
-  background: rgba(255, 255, 255, 0.055);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+  background: var(--color-dialog-header-bg);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .dialog-titlebar img {
@@ -421,7 +420,7 @@ onMounted(async () => {
 
 .url-field span,
 .form-label {
-  color: white;
+  color: var(--color-text);
   font-size: 11px;
   font-weight: 400;
   text-align: left;
@@ -431,18 +430,18 @@ onMounted(async () => {
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--color-input-border);
   border-radius: 4px;
   outline: none;
-  color: white;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text);
+  background: var(--color-input-bg);
   font-size: 11px;
   font-weight: 400;
 }
 
 .text-input:focus {
-  border-color: rgba(255, 138, 61, 0.62);
-  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.14);
+  border-color: var(--color-input-focus-border);
+  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
 }
 
 .text-input:disabled {
@@ -460,18 +459,18 @@ onMounted(async () => {
 .btn {
   min-width: 90px;
   height: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text-secondary);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--color-panel);
   cursor: pointer;
   font-size: 11px;
   font-weight: 400;
 }
 
 .btn:hover:not(:disabled) {
-  color: white;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .btn:disabled {
@@ -480,9 +479,9 @@ onMounted(async () => {
 }
 
 .btn.primary {
-  color: white;
-  border-color: rgba(255, 255, 255, 0.18);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  color: var(--color-text);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
   box-shadow: var(--shadow-glow-primary);
 }
 
@@ -518,17 +517,17 @@ onMounted(async () => {
 
 .square-btn {
   height: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--color-input-border);
   border-radius: 4px;
-  color: white;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text);
+  background: var(--color-input-bg);
   cursor: pointer;
   font-size: 11px;
   font-weight: 400;
 }
 
 .square-btn:hover {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--color-panel-hover);
 }
 
 .checkbox-row {
@@ -559,7 +558,7 @@ onMounted(async () => {
   justify-content: center;
   gap: 12px;
   min-height: 190px;
-  color: white;
+  color: var(--color-text);
 }
 
 .file-preview img {
@@ -584,10 +583,10 @@ onMounted(async () => {
 .dialog-error {
   margin-top: 12px;
   padding: 10px 12px;
-  border: 1px solid rgba(239, 68, 68, 0.24);
+  border: 1px solid var(--color-status-failed-border);
   border-radius: 4px;
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -609,26 +608,26 @@ onMounted(async () => {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(4, 6, 16, 0.36);
+  background: var(--color-overlay);
 }
 
 .category-dialog {
   width: min(380px, 100%);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: linear-gradient(145deg, rgba(38, 40, 58, 0.98), rgba(24, 25, 39, 0.98));
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.36);
+  background: var(--color-dialog-bg);
+  box-shadow: var(--shadow-md);
 }
 
 .category-header {
   padding: 14px 16px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .category-header h3 {
   margin: 0;
-  color: #fff;
+  color: var(--color-text);
   font-size: 14px;
   font-weight: 700;
 }

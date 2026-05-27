@@ -170,10 +170,8 @@ function formatDownloadTime(value: string): string {
 }
 
 .table-row.selected {
-  border-color: rgba(255, 138, 61, 0.36);
-  background:
-    linear-gradient(135deg, rgba(255, 138, 61, 0.11), rgba(139, 92, 246, 0.06)),
-    rgba(255, 255, 255, 0.066);
+  border-color: var(--color-selected-border);
+  background: var(--color-selected-bg);
 }
 
 .file-cell {
@@ -201,33 +199,33 @@ function formatDownloadTime(value: string): string {
 }
 
 .file-icon.video {
-  color: #fb7185;
-  border-color: rgba(244, 63, 94, 0.32);
-  background: rgba(244, 63, 94, 0.14);
+  color: var(--color-file-video);
+  border-color: var(--color-file-video-border);
+  background: var(--color-file-video-bg);
 }
 
 .file-icon.audio {
-  color: var(--color-accent-teal);
-  border-color: rgba(45, 212, 191, 0.32);
-  background: rgba(45, 212, 191, 0.14);
+  color: var(--color-file-audio);
+  border-color: var(--color-file-audio-border);
+  background: var(--color-file-audio-bg);
 }
 
 .file-icon.archive {
-  color: var(--color-warning);
-  border-color: rgba(245, 158, 11, 0.34);
-  background: rgba(245, 158, 11, 0.14);
+  color: var(--color-file-archive);
+  border-color: var(--color-file-archive-border);
+  background: var(--color-file-archive-bg);
 }
 
 .file-icon.document {
-  color: var(--color-accent-violet);
-  border-color: rgba(167, 139, 250, 0.34);
-  background: rgba(167, 139, 250, 0.14);
+  color: var(--color-file-document);
+  border-color: var(--color-file-document-border);
+  background: var(--color-file-document-bg);
 }
 
 .file-icon.image {
-  color: #f472b6;
-  border-color: rgba(236, 72, 153, 0.34);
-  background: rgba(236, 72, 153, 0.14);
+  color: var(--color-file-image);
+  border-color: var(--color-file-image-border);
+  background: var(--color-file-image-bg);
 }
 
 .file-name {
@@ -278,27 +276,27 @@ function formatDownloadTime(value: string): string {
 }
 
 .status-badge.downloading {
-  color: #93c5fd;
-  border-color: rgba(59, 130, 246, 0.32);
-  background: rgba(59, 130, 246, 0.16);
+  color: var(--color-status-downloading);
+  border-color: var(--color-status-downloading-border);
+  background: var(--color-status-downloading-bg);
 }
 
 .status-badge.completed {
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.32);
-  background: rgba(16, 185, 129, 0.15);
+  color: var(--color-status-completed);
+  border-color: var(--color-status-completed-border);
+  background: var(--color-status-completed-bg);
 }
 
 .status-badge.paused {
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.32);
-  background: rgba(245, 158, 11, 0.15);
+  color: var(--color-status-paused);
+  border-color: var(--color-status-paused-border);
+  background: var(--color-status-paused-bg);
 }
 
 .status-badge.failed {
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.32);
-  background: rgba(239, 68, 68, 0.15);
+  color: var(--color-status-failed);
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg);
 }
 
 @media (max-width: 1180px) {

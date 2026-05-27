@@ -4,8 +4,8 @@
     {
       "name": "vite-dev",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["dev"],
-      "port": 1420
+      "runtimeArgs": ["dev", "--port", "1421"],
+      "port": 1421
     }
   ]
 }

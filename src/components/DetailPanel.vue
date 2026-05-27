@@ -177,23 +177,23 @@ function formatDate(value: string | null): string {
 }
 
 .status-badge.downloading {
-  color: #93c5fd;
-  background: rgba(59, 130, 246, 0.14);
+  color: var(--color-status-downloading);
+  background: var(--color-status-downloading-bg);
 }
 
 .status-badge.completed {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.14);
+  color: var(--color-status-completed);
+  background: var(--color-status-completed-bg);
 }
 
 .status-badge.paused {
-  color: #fcd34d;
-  background: rgba(245, 158, 11, 0.14);
+  color: var(--color-status-paused);
+  background: var(--color-status-paused-bg);
 }
 
 .status-badge.failed {
-  color: #fca5a5;
-  background: rgba(239, 68, 68, 0.14);
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
 }
 
 .progress-card {
@@ -230,7 +230,7 @@ function formatDate(value: string | null): string {
 .progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-primary), var(--color-accent-teal));
+  background: var(--color-progress-fill);
   transition: width 0.24s ease;
 }
 

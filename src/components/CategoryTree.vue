@@ -189,10 +189,8 @@ function toggleNode(key: string) {
 
 .tree-item.active {
   color: white;
-  background:
-    linear-gradient(135deg, rgba(255, 138, 61, 0.24), rgba(45, 212, 191, 0.11)),
-    rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 138, 61, 0.34);
+  background: var(--color-active-sidebar-bg);
+  border-color: var(--color-active-sidebar-border);
 }
 
 .child-item {
@@ -246,16 +244,16 @@ function toggleNode(key: string) {
   display: block;
 }
 
-.node-icon.folder::before { content: '▰'; color: #fcd34d; }
-.node-icon.archive::before { content: '▦'; color: #fbbf24; }
-.node-icon.document::before { content: '□'; color: #c4b5fd; }
-.node-icon.music::before { content: '♪'; color: #60a5fa; }
-.node-icon.program::before { content: '▣'; color: #34d399; }
-.node-icon.video::before { content: '▤'; color: #67e8f9; }
-.node-icon.download::before { content: '⬇'; color: var(--color-primary); }
-.node-icon.done::before { content: '✓'; color: var(--color-success); }
-.node-icon.site::before { content: '◎'; color: var(--color-accent-violet); }
-.node-icon.queue::before { content: '▥'; color: #fde68a; }
+.node-icon.folder::before { content: '▰'; color: var(--color-tree-folder); }
+.node-icon.archive::before { content: '▦'; color: var(--color-tree-archive); }
+.node-icon.document::before { content: '□'; color: var(--color-tree-document); }
+.node-icon.music::before { content: '♪'; color: var(--color-tree-music); }
+.node-icon.program::before { content: '▣'; color: var(--color-tree-program); }
+.node-icon.video::before { content: '▤'; color: var(--color-tree-video); }
+.node-icon.download::before { content: '⬇'; color: var(--color-tree-download); }
+.node-icon.done::before { content: '✓'; color: var(--color-tree-done); }
+.node-icon.site::before { content: '◎'; color: var(--color-tree-site); }
+.node-icon.queue::before { content: '▥'; color: var(--color-tree-queue); }
 
 .node-label {
   min-width: 0;

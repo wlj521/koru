@@ -3,10 +3,12 @@ import { computed, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import AddDownloadDialog from './AddDownloadDialog.vue'
 import OptionsDialog from './OptionsDialog.vue'
+import ThemeSwitcher from './ThemeSwitcher.vue'
 
 const store = useDownloadStore()
 const showAddDialog = ref(false)
 const showOptionsDialog = ref(false)
+const showThemeSwitcher = ref(false)
 const busyDeleting = ref(false)
 
 const hasSelection = computed(() => Boolean(store.selectedTask))
@@ -25,6 +27,15 @@ async function deleteSelected() {
 }
 
 const busyDeletingAll = ref(false)
+
+const themeFloatPos = computed(() => {
+  // Position below toolbar on the right side
+  return {
+    position: 'fixed' as const,
+    top: '68px',
+    right: '12px',
+  }
+})
 
 async function deleteAll() {
   if (store.tasks.length === 0 || busyDeletingAll.value) return
@@ -134,6 +145,30 @@ async function deleteAll() {
     </button>
 
     <div class="toolbar-spacer"></div>
+
+    <div class="theme-popover-wrapper">
+      <button class="tool-btn" type="button" title="切换主题" @click="showThemeSwitcher = !showThemeSwitcher">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2"/>
+          <path d="M12 20v2"/>
+          <path d="M4.93 4.93l1.41 1.41"/>
+          <path d="M17.66 17.66l1.41 1.41"/>
+          <path d="M2 12h2"/>
+          <path d="M20 12h2"/>
+          <path d="M6.34 17.66l-1.41 1.41"/>
+          <path d="M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <span>主题</span>
+      </button>
+      <Teleport to="body">
+        <div v-if="showThemeSwitcher" class="theme-overlay" @click.self="showThemeSwitcher = false">
+          <div class="theme-float" :style="themeFloatPos">
+            <ThemeSwitcher />
+          </div>
+        </div>
+      </Teleport>
+    </div>
   </div>
 
   <AddDownloadDialog v-if="showAddDialog" @close="showAddDialog = false" />
@@ -175,9 +210,9 @@ async function deleteAll() {
 }
 
 .tool-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.14);
-  color: white;
+  background: var(--color-panel-hover);
+  border-color: var(--color-border);
+  color: var(--color-text);
   transform: translateY(-1px);
 }
 
@@ -187,12 +222,10 @@ async function deleteAll() {
 }
 
 .tool-btn.primary {
-  color: white;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.2), transparent 42%),
-    linear-gradient(135deg, #ff8a3d, #f97316);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 10px 28px rgba(255, 138, 61, 0.36);
+  color: var(--color-text);
+  background: var(--color-primary);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-glow-primary);
 }
 
 .tool-btn.danger:not(:disabled):hover {
@@ -216,5 +249,25 @@ async function deleteAll() {
   to {
     transform: rotate(360deg);
   }
+}
+
+.theme-popover-wrapper {
+  position: relative;
+}
+
+.theme-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.theme-float {
+  z-index: 91;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-md);
 }
 </style>

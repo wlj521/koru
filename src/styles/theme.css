@@ -33,11 +33,7 @@ button {
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
-  background:
-    linear-gradient(118deg, rgba(255, 138, 61, 0.18) 0%, transparent 31%),
-    linear-gradient(204deg, rgba(45, 212, 191, 0.16) 0%, transparent 34%),
-    linear-gradient(324deg, rgba(167, 139, 250, 0.18) 0%, transparent 38%),
-    linear-gradient(135deg, #10111d 0%, #171728 48%, #11131f 100%);
+  background: var(--bg-gradient);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -48,8 +44,8 @@ button {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+    linear-gradient(var(--bg-grid-color) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid-line-color) 1px, transparent 1px);
   background-size: 46px 46px;
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 82%);
   z-index: 0;
@@ -63,6 +59,7 @@ button {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.055'/%3E%3C/svg%3E");
   background-size: 160px;
   mix-blend-mode: soft-light;
+  opacity: var(--bg-noise-opacity);
   z-index: 1;
 }
 

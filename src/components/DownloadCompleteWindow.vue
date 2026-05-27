@@ -128,12 +128,9 @@ onMounted(() => {
   place-items: center;
   overflow: hidden;
   padding: 14px;
-  color: #f8fafc;
-  background:
-    linear-gradient(135deg, rgba(255, 138, 61, 0.16), transparent 34%),
-    linear-gradient(215deg, rgba(45, 212, 191, 0.12), transparent 36%),
-    linear-gradient(135deg, #10111d 0%, #171728 52%, #11131f 100%);
-  font-family: "Aptos", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--color-text);
+  background: var(--bg-gradient);
+  font-family: var(--font-sans);
   font-size: 13px;
 }
 
@@ -144,19 +141,17 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid var(--glass-border);
   border-radius: 10px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.055));
-  box-shadow:
-    0 24px 58px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-lg), var(--glass-shadow);
 }
 
 .download-complete .loading {
   align-items: center;
   justify-content: center;
   height: 160px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--color-text-muted);
 }
 
 .download-complete .panel-header {
@@ -165,8 +160,8 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-dialog-header-bg);
 }
 
 .download-complete .done-mark {
@@ -175,10 +170,10 @@ onMounted(() => {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid rgba(16, 185, 129, 0.34);
+  border: 1px solid var(--color-status-completed-border);
   border-radius: 8px;
-  color: #bbf7d0;
-  background: rgba(16, 185, 129, 0.16);
+  color: var(--color-status-completed);
+  background: var(--color-status-completed-bg);
   font-size: 20px;
   font-weight: 900;
   line-height: 1;
@@ -190,7 +185,7 @@ onMounted(() => {
 
 .download-complete .eyebrow {
   margin-bottom: 5px;
-  color: rgba(255, 255, 255, 0.56);
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1;
 }
@@ -199,7 +194,7 @@ onMounted(() => {
   min-width: 0;
   display: -webkit-box;
   overflow: hidden;
-  color: #fff;
+  color: var(--color-text);
   font-size: 16px;
   font-weight: 760;
   line-height: 1.35;
@@ -229,14 +224,14 @@ onMounted(() => {
   display: grid;
   gap: 6px;
   padding: 11px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--color-border);
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--color-panel);
 }
 
 .download-complete .metric span,
 .download-complete .field-block span {
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--color-text-muted);
   font-size: 11px;
   line-height: 1;
 }
@@ -244,8 +239,8 @@ onMounted(() => {
 .download-complete .metric strong {
   min-width: 0;
   overflow: hidden;
-  color: #fff;
-  font-family: "Cascadia Mono", Consolas, monospace;
+  color: var(--color-text);
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 760;
   line-height: 1.2;
@@ -263,22 +258,22 @@ onMounted(() => {
   height: 34px;
   padding: 0 10px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
   outline: none;
-  color: rgba(255, 255, 255, 0.86);
-  background: rgba(255, 255, 255, 0.07);
-  font: 12px/34px "Cascadia Mono", Consolas, monospace;
+  color: var(--color-text-secondary);
+  background: var(--color-input-bg);
+  font: 12px/34px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .download-complete .error-box {
   padding: 9px 10px;
-  border: 1px solid rgba(239, 68, 68, 0.34);
+  border: 1px solid var(--color-status-failed-border);
   border-radius: 5px;
-  color: #fecaca;
-  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -289,31 +284,31 @@ onMounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 14px 18px 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(8, 10, 23, 0.42);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-dialog-footer-bg);
 }
 
 .download-complete .action-button {
   height: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.17);
+  border: 1px solid var(--color-input-border);
   border-radius: 5px;
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.075);
+  color: var(--color-text-secondary);
+  background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
 }
 
 .download-complete .action-button:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.13);
+  color: var(--color-text);
+  background: var(--color-panel-hover);
 }
 
 .download-complete .action-button.primary {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.2);
-  background: linear-gradient(135deg, #ff8a3d, #f97316);
-  box-shadow: 0 10px 24px rgba(255, 138, 61, 0.24);
+  color: var(--color-text);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  box-shadow: var(--shadow-glow-primary);
 }
 
 @media (max-width: 560px) {
