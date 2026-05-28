@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type ThemeName = 'dark' | 'moyin' | 'wubai' | 'yanhui' | 'nuansha'
+export type ThemeName = 'yanhui' | 'moyin' | 'wubai' | 'nuansha'
 
 export interface ThemeMeta {
   name: ThemeName
@@ -14,12 +14,12 @@ export interface ThemeMeta {
 
 export const THEMES: ThemeMeta[] = [
   {
-    name: 'dark',
-    label: '星夜',
-    description: '玻璃态深色',
-    bgPreview: '#11111b',
-    accentPreview: '#ff8a3d',
-    textPreview: '#ffffff',
+    name: 'yanhui',
+    label: '岩灰',
+    description: '硬朗工业',
+    bgPreview: '#161618',
+    accentPreview: '#3b82f6',
+    textPreview: '#e4e4e7',
   },
   {
     name: 'moyin',
@@ -38,14 +38,6 @@ export const THEMES: ThemeMeta[] = [
     textPreview: '#2c2825',
   },
   {
-    name: 'yanhui',
-    label: '岩灰',
-    description: '硬朗工业',
-    bgPreview: '#161618',
-    accentPreview: '#3b82f6',
-    textPreview: '#e4e4e7',
-  },
-  {
     name: 'nuansha',
     label: '暖砂',
     description: '温润深色',
@@ -59,7 +51,7 @@ const STORAGE_KEY = 'video-tool.theme'
 
 function applyTheme(name: ThemeName) {
   const root = document.documentElement
-  if (name === 'dark') {
+  if (name === 'yanhui') {
     root.removeAttribute('data-theme')
   } else {
     root.setAttribute('data-theme', name)
@@ -67,7 +59,7 @@ function applyTheme(name: ThemeName) {
 }
 
 export const useThemeStore = defineStore('theme', () => {
-  const theme = ref<ThemeName>('dark')
+  const theme = ref<ThemeName>('yanhui')
 
   function setTheme(name: ThemeName) {
     theme.value = name

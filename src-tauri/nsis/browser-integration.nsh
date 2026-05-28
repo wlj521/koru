@@ -1,3 +1,4 @@
+!include "D:\code\web-project\video-tool\src-tauri\nsis\defines.nsh"
 ; Browser integration hooks for Tauri NSIS installer
 ; Called automatically via NSIS_HOOK_POSTINSTALL / NSIS_HOOK_POSTUNINSTALL
 ; NOTE: scripts/generate-nsis-defines.mjs injects !include "defines.nsh" at build time

@@ -20,7 +20,6 @@ const themeStore = useThemeStore()
         <span class="preview-line short" :style="{ background: t.textPreview, opacity: 0.3 }"></span>
       </div>
       <span class="theme-name">{{ t.label }}</span>
-      <span class="theme-desc">{{ t.description }}</span>
     </button>
   </div>
 </template>
@@ -94,8 +93,4 @@ const themeStore = useThemeStore()
   color: var(--color-text);
 }
 
-.theme-desc {
-  font-size: 9px;
-  color: var(--color-text-muted);
-}
 </style>
