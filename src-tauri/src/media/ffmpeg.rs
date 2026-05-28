@@ -3,6 +3,9 @@ use std::process::Stdio;
 
 use tokio::process::Command;
 
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
 #[derive(Clone)]
 pub struct Ffmpeg {
     bin: String,
@@ -31,19 +34,21 @@ impl Ffmpeg {
         candidates
             .iter()
             .find(|name| {
-                std::process::Command::new(name)
-                    .arg("-version")
-                    .output()
-                    .is_ok()
+                let mut cmd = std::process::Command::new(name);
+                cmd.arg("-version");
+                #[cfg(target_os = "windows")]
+                cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+                cmd.output().is_ok()
             })
             .map(|s| s.to_string())
     }
 
     pub fn is_available(&self) -> bool {
-        std::process::Command::new(&self.bin)
-            .arg("-version")
-            .output()
-            .is_ok()
+        let mut cmd = std::process::Command::new(&self.bin);
+        cmd.arg("-version");
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd.output().is_ok()
     }
 
     pub fn binary(&self) -> &str {
@@ -56,7 +61,10 @@ impl Ffmpeg {
         video: &Path,
         output: &Path,
     ) -> Result<(), String> {
-        let output_result = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let output_result = cmd
             .args([
                 "-y",
                 "-hide_banner",
@@ -89,7 +97,10 @@ impl Ffmpeg {
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let status = cmd
             .args([
                 "-i",
                 &input.to_string_lossy(),
@@ -113,7 +124,10 @@ impl Ffmpeg {
     }
 
     pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let status = cmd
             .args([
                 "-y",
                 "-i",
@@ -143,7 +157,10 @@ impl Ffmpeg {
     }
 
     pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let status = cmd
             .args([
                 "-i",
                 m3u8,
@@ -169,7 +186,10 @@ impl Ffmpeg {
     }
 
     pub async fn concat_segments(&self, file_list: &Path, output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.bin)
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let status = cmd
             .args([
                 "-f",
                 "concat",
