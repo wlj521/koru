@@ -23,6 +23,9 @@ release/
 src-tauri/resources/extension/
 src-tauri/resources/nmh/
 
+# Generated NSIS build defines
+src-tauri/nsis/defines.nsh
+
 # IDE
 .idea/
 .vscode/

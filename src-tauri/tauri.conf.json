@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build && pnpm prepare:browser"
+    "beforeBuildCommand": "node scripts/generate-nsis-defines.mjs && pnpm build && pnpm prepare:browser"
   },
   "app": {
     "windows": [
@@ -29,11 +29,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "resources": ["resources/nmh/**/*", "../ffmpeg/ffmpeg.exe", "../ffmpeg/yt-dlp.exe"],
+    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "../ffmpeg/ffmpeg.exe", "../ffmpeg/yt-dlp.exe"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "windows": {
       "nsis": {
-        "languages": ["SimpChinese", "English"]
+        "languages": ["SimpChinese", "English"],
+        "installerHooks": "nsis/browser-integration.nsh"
       },
       "wix": {
         "language": "zh-CN"

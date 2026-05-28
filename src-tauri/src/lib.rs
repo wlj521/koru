@@ -61,16 +61,6 @@ struct BrowserIntegrationInfo {
     edge_registered: bool,
 }
 
-#[derive(Serialize)]
-struct NativeHostManifest {
-    name: &'static str,
-    description: &'static str,
-    path: String,
-    #[serde(rename = "type")]
-    kind: &'static str,
-    allowed_origins: Vec<String>,
-}
-
 impl AppState {
     fn new(store: TaskStore, ffmpeg: Ffmpeg) -> Self {
         Self {
@@ -495,18 +485,15 @@ async fn browser_integration_info(app: tauri::AppHandle) -> Result<BrowserIntegr
 async fn prepare_browser_integration(
     app: tauri::AppHandle,
 ) -> Result<BrowserIntegrationInfo, String> {
-    prepare_browser_extension_files(&app)?;
-    register_native_messaging_host(&app)?;
     Ok(build_browser_integration_info(&app))
 }
 
 #[tauri::command]
-async fn reveal_browser_extension_dir(app: tauri::AppHandle) -> Result<(), String> {
-    let path = if installed_extension_dir().join("manifest.json").is_file() {
-        installed_extension_dir()
-    } else {
-        prepare_browser_extension_files(&app)?
-    };
+async fn reveal_browser_extension_dir(_app: tauri::AppHandle) -> Result<(), String> {
+    let path = installed_extension_dir();
+    if !path.join("manifest.json").is_file() {
+        return Err("extension not installed; reinstall the application".to_string());
+    }
     reveal_path(path.parent().unwrap_or(&path))
 }
 
@@ -2552,209 +2539,43 @@ fn build_browser_integration_info(_app: &tauri::AppHandle) -> BrowserIntegration
         native_host_path: native_host_path.to_string_lossy().to_string(),
         native_manifest_path: native_manifest_path.to_string_lossy().to_string(),
         chrome_registered: native_host_registry_matches(
-            chrome_native_host_registry_subkey(),
+            r"Software\Google\Chrome\NativeMessagingHosts\com.videotool.native",
             &native_manifest_path,
         ),
         edge_registered: native_host_registry_matches(
-            edge_native_host_registry_subkey(),
+            r"Software\Microsoft\Edge\NativeMessagingHosts\com.videotool.native",
             &native_manifest_path,
         ),
     }
 }
 
-fn prepare_browser_extension_files(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let source = find_extension_source_dir(app)?;
-    let destination = installed_extension_dir();
-
-    // Atomic replace: rename old dir out of the way, then copy fresh.
-    // Directory rename succeeds on Windows even when files inside are locked by Chrome.
-    if destination.is_dir() {
-        let backup = destination.with_extension("old");
-        let _ = std::fs::remove_dir_all(&backup); // clean previous backup, ignore error
-        if std::fs::rename(&destination, &backup).is_ok() {
-            let _ = std::fs::remove_dir_all(&backup); // best-effort cleanup
-        }
-    }
-
-    std::fs::create_dir_all(&destination).map_err(|e| format!("create extension dir: {e}"))?;
-    copy_required_file(
-        &source.join("manifest.json"),
-        &destination.join("manifest.json"),
-    )?;
-    for icon in ["icon16.png", "icon48.png", "icon128.png"] {
-        copy_optional_file(&source.join(icon), &destination.join(icon))?;
-    }
-    copy_dir_contents(&source.join("dist"), &destination.join("dist"))?;
-
-    // Write version marker for auto-update detection
-    if let Ok(manifest) = std::fs::read_to_string(source.join("manifest.json")) {
-        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&manifest) {
-            if let Some(ver) = val.get("version").and_then(|v| v.as_str()) {
-                let _ = std::fs::write(destination.join("version.txt"), ver);
-            }
-        }
-    }
-
-    Ok(destination)
-}
-
-/// Auto-update extension if bundled version differs from installed version.
-/// Returns true if an update was applied.
+/// Check if bundled extension version differs from installed version.
+/// Returns true if an update notification is needed.
 fn auto_update_extension(app: &tauri::AppHandle) -> bool {
-    let source = match find_extension_source_dir(app) {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
-    let destination = installed_extension_dir();
-    let version_file = destination.join("version.txt");
-
-    // Read bundled version from source manifest.json
-    let bundled_version = std::fs::read_to_string(source.join("manifest.json"))
+    // Read bundled version from resources/extension/manifest.json
+    let bundled_version = app
+        .path()
+        .resource_dir()
         .ok()
+        .and_then(|r| std::fs::read_to_string(r.join("extension").join("manifest.json")).ok())
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| v.get("version")?.as_str().map(String::from));
 
-    // Read installed version
-    let installed_version = std::fs::read_to_string(&version_file)
-        .ok()
-        .map(|s| s.trim().to_string());
+    // Read installed version from %LOCALAPPDATA%\VideoTool\Extension\version.txt
+    let installed_version = installed_extension_dir()
+        .join("version.txt")
+        .exists()
+        .then(|| {
+            std::fs::read_to_string(installed_extension_dir().join("version.txt"))
+                .ok()
+                .map(|s| s.trim().to_string())
+        })
+        .flatten();
 
     match (bundled_version, installed_version) {
         (Some(bundled), Some(installed)) if bundled == installed => false,
-        _ => {
-            let _ = prepare_browser_extension_files(app);
-            true
-        }
+        _ => true,
     }
-}
-
-fn register_native_messaging_host(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let source = find_native_host_source(app)?;
-    let install_dir = native_host_install_dir();
-    let host_path = native_host_install_path();
-    std::fs::create_dir_all(&install_dir).map_err(|e| format!("create native host dir: {e}"))?;
-
-    let same_file = std::fs::canonicalize(&source).ok() == std::fs::canonicalize(&host_path).ok();
-    if !same_file {
-        std::fs::copy(&source, &host_path).map_err(|e| format!("copy native host: {e}"))?;
-    }
-
-    let manifest_path = native_manifest_path();
-    let manifest = NativeHostManifest {
-        name: NATIVE_HOST_NAME,
-        description: "Video Tool Native Messaging Host",
-        path: host_path.to_string_lossy().to_string(),
-        kind: "stdio",
-        allowed_origins: vec![format!("chrome-extension://{BROWSER_EXTENSION_ID}/")],
-    };
-    let manifest_json =
-        serde_json::to_string_pretty(&manifest).map_err(|e| format!("serialize manifest: {e}"))?;
-    std::fs::write(&manifest_path, manifest_json).map_err(|e| format!("write manifest: {e}"))?;
-
-    register_native_host_registry(&manifest_path)?;
-    Ok(manifest_path)
-}
-
-fn find_extension_source_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    for root in browser_integration_candidate_roots(app) {
-        let candidate = root.join("extension");
-        if candidate.join("manifest.json").is_file() && candidate.join("dist").is_dir() {
-            return Ok(candidate);
-        }
-    }
-    Err("extension source not found; run `cd extension && pnpm build` first".to_string())
-}
-
-fn find_native_host_source(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let mut candidates = Vec::new();
-    for root in browser_integration_candidate_roots(app) {
-        candidates.push(root.join("nmh").join(NATIVE_HOST_EXE));
-        candidates.push(
-            root.join("nmh")
-                .join("target")
-                .join("release")
-                .join(NATIVE_HOST_EXE),
-        );
-    }
-    candidates.push(native_host_install_path());
-
-    candidates
-        .into_iter()
-        .find(|candidate| candidate.is_file())
-        .ok_or_else(|| {
-            "native host executable not found; run `cd nmh && cargo build --release` first"
-                .to_string()
-        })
-}
-
-fn browser_integration_candidate_roots(app: &tauri::AppHandle) -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-
-    if let Ok(resource_dir) = app.path().resource_dir() {
-        roots.push(resource_dir.clone());
-        roots.push(resource_dir.join("resources"));
-    }
-
-    if let Ok(current_dir) = std::env::current_dir() {
-        roots.push(current_dir);
-    }
-
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    roots.push(manifest_dir.clone());
-    if let Some(parent) = manifest_dir.parent() {
-        roots.push(parent.to_path_buf());
-    }
-
-    if let Ok(current_exe) = std::env::current_exe() {
-        for ancestor in current_exe.ancestors().take(8) {
-            roots.push(ancestor.to_path_buf());
-            roots.push(ancestor.join("resources"));
-        }
-    }
-
-    roots
-}
-
-fn copy_required_file(source: &Path, destination: &Path) -> Result<(), String> {
-    if !source.is_file() {
-        return Err(format!(
-            "source file not found: {}",
-            source.to_string_lossy()
-        ));
-    }
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create file parent: {e}"))?;
-    }
-    std::fs::copy(source, destination).map_err(|e| format!("copy file: {e}"))?;
-    Ok(())
-}
-
-fn copy_optional_file(source: &Path, destination: &Path) -> Result<(), String> {
-    if source.is_file() {
-        copy_required_file(source, destination)?;
-    }
-    Ok(())
-}
-
-fn copy_dir_contents(source: &Path, destination: &Path) -> Result<(), String> {
-    if !source.is_dir() {
-        return Err(format!(
-            "source directory not found: {}",
-            source.to_string_lossy()
-        ));
-    }
-    std::fs::create_dir_all(destination).map_err(|e| format!("create directory: {e}"))?;
-    for entry in std::fs::read_dir(source).map_err(|e| format!("read directory: {e}"))? {
-        let entry = entry.map_err(|e| format!("read directory entry: {e}"))?;
-        let source_path = entry.path();
-        let destination_path = destination.join(entry.file_name());
-        if source_path.is_dir() {
-            copy_dir_contents(&source_path, &destination_path)?;
-        } else {
-            copy_required_file(&source_path, &destination_path)?;
-        }
-    }
-    Ok(())
 }
 
 fn video_tool_data_dir() -> PathBuf {
@@ -2780,60 +2601,6 @@ fn native_manifest_path() -> PathBuf {
     native_host_install_dir().join(format!("{NATIVE_HOST_NAME}.json"))
 }
 
-fn chrome_native_host_registry_key() -> &'static str {
-    r"HKCU\Software\Google\Chrome\NativeMessagingHosts\com.videotool.native"
-}
-
-fn edge_native_host_registry_key() -> &'static str {
-    r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.videotool.native"
-}
-
-#[cfg(target_os = "windows")]
-fn chrome_native_host_registry_subkey() -> &'static str {
-    r"Software\Google\Chrome\NativeMessagingHosts\com.videotool.native"
-}
-
-#[cfg(not(target_os = "windows"))]
-fn chrome_native_host_registry_subkey() -> &'static str {
-    chrome_native_host_registry_key()
-}
-
-#[cfg(target_os = "windows")]
-fn edge_native_host_registry_subkey() -> &'static str {
-    r"Software\Microsoft\Edge\NativeMessagingHosts\com.videotool.native"
-}
-
-#[cfg(not(target_os = "windows"))]
-fn edge_native_host_registry_subkey() -> &'static str {
-    edge_native_host_registry_key()
-}
-
-#[cfg(target_os = "windows")]
-fn register_native_host_registry(manifest_path: &Path) -> Result<(), String> {
-    let manifest_path = manifest_path.to_string_lossy().to_string();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    for (display_key, subkey) in [
-        (
-            chrome_native_host_registry_key(),
-            chrome_native_host_registry_subkey(),
-        ),
-        (edge_native_host_registry_key(), edge_native_host_registry_subkey()),
-    ] {
-        let (key, _) = hkcu
-            .create_subkey(subkey)
-            .map_err(|e| format!("open registry key {display_key}: {e}"))?;
-        key.set_value("", &manifest_path)
-            .map_err(|e| format!("write registry key {display_key}: {e}"))?;
-    }
-    Ok(())
-}
-
-#[cfg(not(target_os = "windows"))]
-fn register_native_host_registry(_manifest_path: &Path) -> Result<(), String> {
-    Err("native messaging registration is only implemented for Windows".to_string())
-}
-
-#[cfg(target_os = "windows")]
 fn native_host_registry_matches(key: &str, manifest_path: &Path) -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let Ok(reg_key) = hkcu.open_subkey(key) else {

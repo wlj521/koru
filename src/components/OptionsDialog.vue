@@ -14,7 +14,7 @@ interface BrowserIntegrationInfo {
 }
 
 const info = ref<BrowserIntegrationInfo | null>(null)
-const busyPreparing = ref(false)
+const checking = ref(false)
 const statusText = ref('')
 const extensionUpdated = ref(false)
 
@@ -30,16 +30,16 @@ async function refreshInfo() {
   info.value = await invoke<BrowserIntegrationInfo>('browser_integration_info')
 }
 
-async function prepareIntegration() {
-  busyPreparing.value = true
+async function checkStatus() {
+  checking.value = true
   statusText.value = ''
   try {
-    info.value = await invoke<BrowserIntegrationInfo>('prepare_browser_integration')
-    statusText.value = '浏览器集成已准备好'
+    info.value = await invoke<BrowserIntegrationInfo>('browser_integration_info')
+    statusText.value = '状态已刷新'
   } catch (error) {
     statusText.value = String(error)
   } finally {
-    busyPreparing.value = false
+    checking.value = false
   }
 }
 
@@ -88,34 +88,58 @@ onMounted(async () => {
             </svg>
           </div>
           <div>
-            <h2 id="options-title">浏览器集成</h2>
+            <h2 id="options-title">浏览器集成状态</h2>
           </div>
         </header>
 
         <div class="dialog-body">
           <div v-if="extensionUpdated" class="update-banner">
-            扩展已更新，请在浏览器中点击扩展图标刷新，或重新加载已解压的扩展程序。
+            检测到新版本扩展，请重启浏览器以完成更新。
+          </div>
+
+          <!-- Status grid -->
+          <div class="status-grid">
+            <div class="status-cell">
+              <span class="eyebrow">扩展目录</span>
+              <strong :class="{ muted: !info?.extensionInstalled }">
+                {{ info?.extensionInstalled ? '✓ 已就绪' : '✗ 未安装' }}
+              </strong>
+            </div>
+            <div class="status-cell">
+              <span class="eyebrow">Chrome</span>
+              <strong :class="{ muted: !info?.chromeRegistered }">
+                {{ info?.chromeRegistered ? '✓ 已注册' : '✗ 未注册' }}
+              </strong>
+            </div>
+            <div class="status-cell">
+              <span class="eyebrow">NMH</span>
+              <strong :class="{ muted: !(info?.nativeHostPath) }">
+                {{ info?.nativeHostPath ? '✓ 已安装' : '✗ 未找到' }}
+              </strong>
+            </div>
+            <div class="status-cell">
+              <span class="eyebrow">Edge</span>
+              <strong :class="{ muted: !info?.edgeRegistered }">
+                {{ info?.edgeRegistered ? '✓ 已注册' : '✗ 未注册' }}
+              </strong>
+            </div>
           </div>
 
           <p class="guide-text">
-            点击<span class="hl">「准备浏览器集成」</span>→ 点击<span class="hl">「打开」</span>找到 Extension 文件夹 →
-            在浏览器地址栏输入 <code>chrome://extensions</code>（Chrome）或
-            <code>edge://extensions</code>（Edge），开启<span class="hl">「开发者模式」</span>→
-            点击<span class="hl">「加载已解压的扩展程序」</span>，选择该 Extension 文件夹即可。
+            安装程序已完成集成配置。在浏览器中打开扩展管理页面，开启「开发者模式」，
+            点击「加载已解压的扩展程序」，选择下方目录即可。
           </p>
 
           <div class="action-row">
-            <button class="btn primary" type="button" :disabled="busyPreparing" @click="prepareIntegration">
-              <span class="step-badge">1</span>
-              <svg v-if="!busyPreparing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 3v12"/>
-                <path d="M7 10l5 5 5-5"/>
-                <path d="M5 21h14"/>
+            <button class="btn primary" type="button" :disabled="checking" @click="checkStatus">
+              <svg v-if="!checking" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M23 4v6h-6"/>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
               </svg>
               <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-6.2-8.6"/>
               </svg>
-              {{ busyPreparing ? '准备中...' : '准备浏览器集成' }}
+              {{ checking ? '检查中...' : '检查状态' }}
             </button>
           </div>
 
@@ -124,7 +148,6 @@ onMounted(async () => {
             <div class="option-input-row">
               <input id="extension-path" :value="info?.extensionPath || ''" readonly class="option-input" />
               <button class="btn primary" type="button" @click="revealExtensionDir">
-                <span class="step-badge">2</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
                   <path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h4"/>
@@ -136,7 +159,6 @@ onMounted(async () => {
 
           <div class="action-row">
             <button class="btn btn-link" type="button" @click="openBrowserChrome">
-              <span class="step-badge">3</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
@@ -145,7 +167,6 @@ onMounted(async () => {
               打开 Chrome
             </button>
             <button class="btn btn-link" type="button" @click="openBrowserEdge">
-              <span class="step-badge">3</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
@@ -227,50 +248,12 @@ onMounted(async () => {
   padding: 18px 20px;
 }
 
-.guide-text {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-panel);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  font-size: 11px;
-  line-height: 1.7;
-}
-
-.guide-text code {
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--color-panel-strong);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--color-accent-teal);
-}
-
-.guide-text .hl {
-  color: var(--color-primary);
-}
-
-.update-banner {
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.status-grid,
-.option-section {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-panel);
-}
-
 .status-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
 }
 
 .status-cell {
@@ -305,11 +288,39 @@ strong.muted {
   color: var(--color-text-muted);
 }
 
+.guide-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.guide-text .hl {
+  color: var(--color-primary);
+}
+
+.update-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .option-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
 }
 
 .option-input-row {
@@ -350,6 +361,7 @@ strong.muted {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  padding: 0 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
@@ -358,28 +370,9 @@ strong.muted {
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.btn {
-  padding: 0 14px;
-}
-
 .btn svg {
   width: 15px;
   height: 15px;
-}
-
-.step-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--color-panel-strong);
-  color: var(--color-text-secondary);
-  font-size: 10px;
-  font-weight: 600;
-  flex: 0 0 auto;
-  margin-right: 2px;
 }
 
 .btn:hover:not(:disabled) {

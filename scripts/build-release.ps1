@@ -16,6 +16,27 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+# Read version and constants for NSIS defines
+$version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+$resourceDir = (Resolve-Path "src-tauri/resources").Path
+$nativeHostExe = "video-tool-nmh.exe"
+$nativeHostName = "com.videotool.native"
+$browserExtensionId = "neiphjlhlemoegdnabobibnbkghhdpnl"
+
+# Generate manifest.json for NSIS (needed at build time)
+$manifestDir = Join-Path $resourceDir "nmh"
+$manifestContent = @"
+{
+  "name": "$nativeHostName",
+  "description": "Video Tool Native Messaging Host",
+  "path": "",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://$browserExtensionId/"]
+}
+"@
+$manifestContent | Out-File -FilePath (Join-Path $manifestDir "$nativeHostName.json") -Encoding utf8 -Force
+
+# --- NSIS defines and hooks are handled by beforeBuildCommand (scripts/generate-nsis-defines.mjs) ---
 pnpm tauri build
 if ($LASTEXITCODE -ne 0) { Write-Error "tauri build failed"; exit 1 }
 
@@ -24,7 +45,6 @@ $dest = Join-Path $PSScriptRoot "..\release"
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Path $dest | Out-Null
 
-$version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
 $buildDir = Join-Path $dest "VideoTool-$version"
 New-Item -ItemType Directory -Path $buildDir | Out-Null
 
