@@ -1,10 +1,22 @@
 use tauri::{
+    image::Image,
     menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, Runtime,
 };
 
 use crate::{pause_all_downloads, AppState};
+
+fn load_tray_icon<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'static>> {
+    let resource_dir = app.path().resource_dir().ok()?;
+    for name in &["tray-24.png", "tray-20.png", "tray-16.png"] {
+        let path = resource_dir.join("icons").join(name);
+        if let Ok(icon) = Image::from_path(&path) {
+            return Some(icon);
+        }
+    }
+    None
+}
 
 pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
     let show = MenuItem::with_id(app, "show", "显示窗口", true, None::<&str>)?;
@@ -25,7 +37,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
         .tooltip("Video Tool")
         .menu(&menu);
 
-    if let Some(icon) = app.default_window_icon().cloned() {
+    if let Some(icon) = load_tray_icon(app) {
         tray = tray.icon(icon);
     }
 

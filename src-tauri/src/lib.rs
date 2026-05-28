@@ -2743,6 +2743,15 @@ fn open_download_window(
             .always_on_top(temporarily_raise)
             .build()
             .map_err(|e| format!("open download window: {e}"))?;
+
+    // Set popup window icon
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        let icon_path = resource_dir.join("icons/icon.png");
+        if let Ok(icon) = tauri::image::Image::from_path(&icon_path) {
+            let _ = window.set_icon(icon);
+        }
+    }
+
     focus_download_window(window, temporarily_raise);
     Ok(())
 }
@@ -2896,6 +2905,16 @@ pub fn run() {
             let port = 17320u16;
             let api_state = api_state.clone();
             let app_handle = app.handle().clone();
+
+            // Set window icon
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(resource_dir) = app.path().resource_dir() {
+                    let icon_path = resource_dir.join("icons/icon.png");
+                    if let Ok(icon) = tauri::image::Image::from_path(&icon_path) {
+                        let _ = window.set_icon(icon);
+                    }
+                }
+            }
 
             // Auto-update extension on startup
             if auto_update_extension(app.handle()) {
