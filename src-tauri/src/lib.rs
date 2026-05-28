@@ -1374,11 +1374,8 @@ async fn download_youtube_with_yt_dlp(
     cmd
         .arg("--no-playlist")
         .arg("--no-progress")
-        .arg("--no-part")
         .arg("--concurrent-fragments")
         .arg("8")
-        .arg("--http-chunk-size")
-        .arg("10M")
         .arg("--retries")
         .arg("10")
         .arg("--fragment-retries")
@@ -2568,8 +2565,18 @@ fn build_browser_integration_info(_app: &tauri::AppHandle) -> BrowserIntegration
 fn prepare_browser_extension_files(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let source = find_extension_source_dir(app)?;
     let destination = installed_extension_dir();
-    std::fs::create_dir_all(&destination).map_err(|e| format!("create extension dir: {e}"))?;
 
+    // Atomic replace: rename old dir out of the way, then copy fresh.
+    // Directory rename succeeds on Windows even when files inside are locked by Chrome.
+    if destination.is_dir() {
+        let backup = destination.with_extension("old");
+        let _ = std::fs::remove_dir_all(&backup); // clean previous backup, ignore error
+        if std::fs::rename(&destination, &backup).is_ok() {
+            let _ = std::fs::remove_dir_all(&backup); // best-effort cleanup
+        }
+    }
+
+    std::fs::create_dir_all(&destination).map_err(|e| format!("create extension dir: {e}"))?;
     copy_required_file(
         &source.join("manifest.json"),
         &destination.join("manifest.json"),
@@ -2577,12 +2584,7 @@ fn prepare_browser_extension_files(app: &tauri::AppHandle) -> Result<PathBuf, St
     for icon in ["icon16.png", "icon48.png", "icon128.png"] {
         copy_optional_file(&source.join(icon), &destination.join(icon))?;
     }
-    let dist_destination = destination.join("dist");
-    if dist_destination.is_dir() {
-        std::fs::remove_dir_all(&dist_destination)
-            .map_err(|e| format!("clear extension dist: {e}"))?;
-    }
-    copy_dir_contents(&source.join("dist"), &dist_destination)?;
+    copy_dir_contents(&source.join("dist"), &destination.join("dist"))?;
 
     // Write version marker for auto-update detection
     if let Ok(manifest) = std::fs::read_to_string(source.join("manifest.json")) {
