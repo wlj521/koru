@@ -25,22 +25,45 @@ impl Ffmpeg {
     }
 
     pub fn find_binary() -> Option<String> {
-        let candidates = [
-            "ffmpeg",
-            "ffmpeg.exe",
-            "ffmpeg/ffmpeg.exe",
-            "../ffmpeg/ffmpeg.exe",
-        ];
+        use std::path::PathBuf;
+
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_default();
+
+        let mut candidates: Vec<PathBuf> = Vec::new();
+
+        for base in &[cwd, exe_dir] {
+            candidates.push(base.join("ffmpeg.exe"));
+            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("..").join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("resources").join("ffmpeg.exe"));
+        }
+
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let base = PathBuf::from(local).join("VideoTool");
+            candidates.push(base.join("ffmpeg.exe"));
+            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
+        }
+
+        candidates.push(PathBuf::from("ffmpeg"));
+        candidates.push(PathBuf::from("ffmpeg.exe"));
+
         candidates
-            .iter()
-            .find(|name| {
-                let mut cmd = std::process::Command::new(name);
+            .into_iter()
+            .filter(|p| p.exists())
+            .find(|p| {
+                let mut cmd = std::process::Command::new(p);
                 cmd.arg("-version");
                 #[cfg(target_os = "windows")]
                 cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
                 cmd.output().is_ok()
             })
-            .map(|s| s.to_string())
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     pub fn is_available(&self) -> bool {
@@ -55,16 +78,20 @@ impl Ffmpeg {
         &self.bin
     }
 
+    fn new_command(&self) -> Command {
+        let mut cmd = Command::new(&self.bin);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        cmd
+    }
+
     pub async fn merge_audio_video(
         &self,
         audio: &Path,
         video: &Path,
         output: &Path,
     ) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let output_result = cmd
+        let output_result = self.new_command()
             .args([
                 "-y",
                 "-hide_banner",
@@ -97,10 +124,7 @@ impl Ffmpeg {
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let status = cmd
+        let status = self.new_command()
             .args([
                 "-i",
                 &input.to_string_lossy(),
@@ -124,10 +148,7 @@ impl Ffmpeg {
     }
 
     pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let status = cmd
+        let status = self.new_command()
             .args([
                 "-y",
                 "-i",
@@ -157,10 +178,7 @@ impl Ffmpeg {
     }
 
     pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let status = cmd
+        let status = self.new_command()
             .args([
                 "-i",
                 m3u8,
@@ -186,10 +204,7 @@ impl Ffmpeg {
     }
 
     pub async fn concat_segments(&self, file_list: &Path, output: &Path) -> Result<(), String> {
-        let mut cmd = Command::new(&self.bin);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        let status = cmd
+        let status = self.new_command()
             .args([
                 "-f",
                 "concat",

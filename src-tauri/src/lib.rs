@@ -3,6 +3,7 @@ mod download;
 mod extractor;
 mod media;
 mod system;
+
 mod task;
 
 use std::collections::HashMap;
@@ -1366,6 +1367,7 @@ async fn download_youtube_with_yt_dlp(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b");
 
+    // 使用 std::process::Command（确保 creation_flags 生效）
     let mut cmd = std::process::Command::new(&yt_dlp);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
@@ -1392,7 +1394,6 @@ async fn download_youtube_with_yt_dlp(
         .arg("-o")
         .arg(destination)
         .arg(&page_url);
-
     if let Some(proxy) = configured_proxy_url() {
         cmd.arg("--proxy").arg(proxy);
     }
@@ -1403,7 +1404,7 @@ async fn download_youtube_with_yt_dlp(
     {
         cmd.arg("--referer").arg(referer);
     }
-    append_yt_dlp_headers_std(&mut cmd, task.request_headers.as_deref());
+    append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
 
     let mut child = cmd
         .stdout(std::process::Stdio::null())
@@ -1436,6 +1437,7 @@ async fn download_youtube_with_yt_dlp(
         }
     }
 
+    // yt-dlp 输出文件可能扩展名有变化，用 fallback 查找
     let final_size = resolve_output_file_size(destination)
         .await
         .map_err(|e| format!("read yt-dlp output file: {e}"))?;
@@ -2362,13 +2364,15 @@ fn find_yt_dlp_binary() -> Option<String> {
         PathBuf::from("../yt-dlp/yt-dlp.exe"),
         PathBuf::from("ffmpeg/yt-dlp.exe"),
         PathBuf::from("../ffmpeg/yt-dlp.exe"),
-        PathBuf::from("resources/yt-dlp.exe"),
-        PathBuf::from("src-tauri/resources/yt-dlp.exe"),
+        PathBuf::from("_up_/ffmpeg/yt-dlp.exe"),
     ];
 
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         let local_app_data = PathBuf::from(local_app_data);
-        candidates.push(local_app_data.join("VideoTool").join("yt-dlp.exe"));
+        let vt = local_app_data.join("VideoTool");
+        candidates.push(vt.join("yt-dlp.exe"));
+        candidates.push(vt.join("ffmpeg").join("yt-dlp.exe"));
+        candidates.push(vt.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
         candidates.push(
             local_app_data
                 .join("Microsoft")
@@ -2382,7 +2386,7 @@ fn find_yt_dlp_binary() -> Option<String> {
         for ancestor in current_exe.ancestors().take(8) {
             candidates.push(ancestor.join("yt-dlp.exe"));
             candidates.push(ancestor.join("ffmpeg").join("yt-dlp.exe"));
-            candidates.push(ancestor.join("resources").join("yt-dlp.exe"));
+            candidates.push(ancestor.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
         }
     }
 
@@ -2401,7 +2405,7 @@ fn yt_dlp_binary_is_usable(path: &Path) -> bool {
         .is_ok_and(|output| output.status.success())
 }
 
-fn append_yt_dlp_headers_std(command: &mut std::process::Command, headers: Option<&str>) {
+fn append_yt_dlp_std_headers_std(command: &mut std::process::Command, headers: Option<&str>) {
     let Some(headers) = headers.and_then(|value| serde_json::from_str::<HashMap<String, String>>(value).ok()) else {
         return;
     };

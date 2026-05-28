@@ -5,7 +5,19 @@ Set-Location $PSScriptRoot/..
 # Clean old bundle output before build
 Remove-Item "src-tauri\target\release\bundle" -Recurse -Force -ErrorAction SilentlyContinue
 
-cargo tauri build
+# Check tauri CLI is available
+if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
+    Write-Error "pnpm not found. Install via: npm install -g pnpm"
+    exit 1
+}
+pnpm tauri --version 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "@tauri-apps/cli not installed. Run: pnpm install"
+    exit 1
+}
+
+pnpm tauri build
+if ($LASTEXITCODE -ne 0) { Write-Error "tauri build failed"; exit 1 }
 
 # Clean entire release/ directory
 $dest = Join-Path $PSScriptRoot "..\release"
@@ -16,9 +28,26 @@ $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
 $buildDir = Join-Path $dest "VideoTool-$version"
 New-Item -ItemType Directory -Path $buildDir | Out-Null
 
+# Auto-detect bundle output directory
+$bundleBase = "src-tauri\target\release\bundle"
+if (-not (Test-Path $bundleBase)) {
+    Write-Error "Bundle directory not found: $bundleBase"
+    exit 1
+}
+
 # Copy installers into VideoTool-{version}/
-Copy-Item "src-tauri\target\release\bundle\nsis\*.exe" -Destination $buildDir -Force
-Copy-Item "src-tauri\target\release\bundle\msi\*.msi" -Destination $buildDir -Force
+$nsisFiles = Get-ChildItem "$bundleBase\nsis\*.exe" -ErrorAction SilentlyContinue
+$msiFiles = Get-ChildItem "$bundleBase\msi\*.msi" -ErrorAction SilentlyContinue
+
+if ($nsisFiles) { Copy-Item $nsisFiles.FullName -Destination $buildDir -Force }
+if ($msiFiles) { Copy-Item $msiFiles.FullName -Destination $buildDir -Force }
+
+if (-not $nsisFiles -and -not $msiFiles) {
+    Write-Warning "No installer files found under $bundleBase"
+    if (Test-Path $bundleBase) {
+        Get-ChildItem $bundleBase -Directory | ForEach-Object { Write-Warning "  Available: $($_.Name)" }
+    }
+}
 
 # Copy extension into VideoTool-{version}/Extension/
 Copy-Item "src-tauri\resources\extension" -Destination (Join-Path $buildDir "Extension") -Recurse
