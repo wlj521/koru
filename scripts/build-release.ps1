@@ -72,14 +72,6 @@ if (-not $nsisFiles -and -not $msiFiles) {
 # Copy extension into VideoTool-{version}/Extension/
 Copy-Item "src-tauri\resources\extension" -Destination (Join-Path $buildDir "Extension") -Recurse
 
-# Clean bundled extension of unnecessary files
-$extRelease = Join-Path $buildDir "Extension"
-$cleanupDirs = @('node_modules', 'src')
-foreach ($dir in $cleanupDirs) {
-  $target = Join-Path $extRelease $dir
-  if (Test-Path $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-}
-
 # Zip 1: Full package (installers + extension)
 Compress-Archive -Path $buildDir -DestinationPath (Join-Path $dest "VideoTool-$version.zip")
 

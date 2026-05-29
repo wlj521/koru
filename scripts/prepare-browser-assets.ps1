@@ -28,7 +28,7 @@ if (Test-Path $resourceExtDir) {
 Copy-Item -LiteralPath $extDir -Destination $resourceExtDir -Recurse
 
 # Clean up files that should not be bundled
-$cleanupDirs = @('node_modules')
+$cleanupDirs = @('node_modules', 'src')
 $cleanupFiles = @('pnpm-lock.yaml', 'tsconfig.json', 'package.json')
 foreach ($dir in $cleanupDirs) {
   $target = Join-Path $resourceExtDir $dir

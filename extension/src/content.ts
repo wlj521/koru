@@ -1692,31 +1692,6 @@ function candidateExtension(candidate: Candidate) {
   return 'MP4'
 }
 
-function shortenText(value: string, max = 42) {
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value
-}
-
-function candidatePrimaryLabel(candidate: Candidate, index: number) {
-  const label = candidate.qualityLabel
-    || (candidate.height ? `${candidate.height}P` : '')
-    || `候选 ${index + 1}`
-  return candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
-    ? `${label} ${Math.round(candidate.fps)}fps`
-    : label
-}
-
-function candidateSecondaryLabel(candidate: Candidate) {
-  return [
-    formatBytes(candidate.contentLength),
-    formatBitrate(candidate.bitrate),
-    candidateExtension(candidate),
-  ].filter(Boolean).join(' · ')
-}
-
-function candidateTitleLabel(candidate: Candidate) {
-  return shortenText(candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video')
-}
-
 function isYoutubePageCandidate(candidate: Candidate) {
   return candidate.source === 'youtube' && Boolean(youtubePageUrlFrom(candidate.url))
 }
@@ -1737,10 +1712,6 @@ function replaceFilenameExtension(filename: string, extension: string) {
   const normalized = extension.replace(/^\./, '')
   const base = filename.replace(/\.[^.]+$/, '') || filename || 'audio'
   return `${base}.${normalized}`
-}
-
-function douyinAudioExtension(candidate: Candidate) {
-  return 'mp3'
 }
 
 function douyinAudioMimeType(extension: string) {
@@ -1812,7 +1783,7 @@ function douyinLikelyAudioCandidate(candidate: Candidate, items: Candidate[]) {
 function douyinNormalizeLikelyAudioCandidates(items: Candidate[]) {
   return items.map(candidate => {
     if (!douyinLikelyAudioCandidate(candidate, items)) return candidate
-    const extension = douyinAudioExtension(candidate)
+    const extension = 'mp3'
     return {
       ...candidate,
       mimeType: douyinAudioMimeType(extension),
@@ -2018,6 +1989,16 @@ function markActiveMenuInteraction(event: Event) {
   event.stopPropagation()
 }
 
+function qualityTier(label: string): string {
+  const q = label.toLowerCase()
+  if (q.includes('4k') || q.includes('2160')) return '4k'
+  if (q.includes('1080')) return '1080'
+  if (q.includes('720')) return '720'
+  if (q.includes('480') || q.includes('360') || q.includes('240')) return '480'
+  if (q.includes('音') || q.includes('audio')) return 'audio'
+  return 'default'
+}
+
 function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   closeCandidateMenu()
 
@@ -2044,14 +2025,8 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
     const quality = document.createElement('span')
     quality.textContent = primaryLabel
-    const q = primaryLabel.toLowerCase()
-    let qClass = 'vt-menu__quality vt-menu__quality--default'
-    if (q.includes('4k') || q.includes('2160')) qClass = 'vt-menu__quality vt-menu__quality--4k'
-    else if (q.includes('1080')) qClass = 'vt-menu__quality vt-menu__quality--1080'
-    else if (q.includes('720')) qClass = 'vt-menu__quality vt-menu__quality--720'
-    else if (q.includes('480') || q.includes('360') || q.includes('240')) qClass = 'vt-menu__quality vt-menu__quality--480'
-    else if (q.includes('音') || q.includes('audio')) qClass = 'vt-menu__quality vt-menu__quality--audio'
-    quality.className = qClass
+    const tier = qualityTier(primaryLabel)
+    quality.className = `vt-menu__quality vt-menu__quality--${tier}`
 
     const detail = document.createElement('span')
     detail.className = 'vt-menu__info'
@@ -2061,13 +2036,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     title.className = 'vt-menu__title'
 
     const meta = document.createElement('span')
-    let metaMod = 'default'
-    if (q.includes('4k') || q.includes('2160')) metaMod = '4k'
-    else if (q.includes('1080')) metaMod = '1080'
-    else if (q.includes('720')) metaMod = '720'
-    else if (q.includes('480') || q.includes('360') || q.includes('240')) metaMod = '480'
-    else if (q.includes('音') || q.includes('audio')) metaMod = 'audio'
-    meta.className = `vt-menu__meta vt-menu__meta--${metaMod}`
+    meta.className = `vt-menu__meta vt-menu__meta--${tier}`
     meta.textContent = menuCandidateSecondaryLabel(candidate)
 
     detail.append(title, meta)
