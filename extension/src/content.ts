@@ -251,19 +251,12 @@ const VT_STYLES = `
   text-overflow: ellipsis;
   font-size: 11px;
 }
-.vt-menu__format {
-  font-weight: 500;
-}
-.vt-menu__format--video {
-  color: #16a34a;
-}
-.vt-menu__format--audio {
-  color: #d94526;
-}
-.vt-menu__size {
-  color: #6366f1;
-  font-weight: 500;
-}
+.vt-menu__meta--4k { color: #d94526; }
+.vt-menu__meta--1080 { color: #16a34a; }
+.vt-menu__meta--720 { color: #6366f1; }
+.vt-menu__meta--480 { color: #888; }
+.vt-menu__meta--audio { color: #d97706; }
+.vt-menu__meta--default { color: #888; }
 .vt-menu__sep {
   height: 1px;
   background: #eee;
@@ -2068,32 +2061,14 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     title.className = 'vt-menu__title'
 
     const meta = document.createElement('span')
-    meta.className = 'vt-menu__meta'
-    const metaText = menuCandidateSecondaryLabel(candidate)
-    const metaParts = metaText.split(' / ')
-    if (metaParts.length >= 2) {
-      const frag = document.createDocumentFragment()
-      for (let i = 0; i < metaParts.length; i++) {
-        if (i > 0) frag.appendChild(document.createTextNode(' / '))
-        const span = document.createElement('span')
-        const part = metaParts[i]
-        const pu = part.toUpperCase()
-        if (/^\d+(\.\d+)?\s*(B|KB|MB|GB|TB)$/i.test(part.trim())) {
-          span.className = 'vt-menu__size'
-        } else if (['MP4', 'MKV', 'WEBM', 'FLV', 'AVI', 'MOV', 'TS', 'M4A'].includes(pu)) {
-          span.className = 'vt-menu__format vt-menu__format--video'
-        } else if (['MP3', 'AAC', 'OGG', 'OPUS', 'WAV', 'FLAC'].includes(pu)) {
-          span.className = 'vt-menu__format vt-menu__format--audio'
-        } else {
-          span.className = 'vt-menu__format'
-        }
-        span.textContent = part
-        frag.appendChild(span)
-      }
-      meta.appendChild(frag)
-    } else {
-      meta.textContent = metaText
-    }
+    let metaMod = 'default'
+    if (q.includes('4k') || q.includes('2160')) metaMod = '4k'
+    else if (q.includes('1080')) metaMod = '1080'
+    else if (q.includes('720')) metaMod = '720'
+    else if (q.includes('480') || q.includes('360') || q.includes('240')) metaMod = '480'
+    else if (q.includes('音') || q.includes('audio')) metaMod = 'audio'
+    meta.className = `vt-menu__meta vt-menu__meta--${metaMod}`
+    meta.textContent = menuCandidateSecondaryLabel(candidate)
 
     detail.append(title, meta)
     item.append(quality, detail)
