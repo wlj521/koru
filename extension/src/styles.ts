@@ -3,7 +3,6 @@
 export const VT_STYLES = `
 :root {
   --vt-stone-900: #161618;
-  --vt-stone-850: #1c1c1f;
   --vt-stone-800: #232326;
   --vt-stone-750: #2a2a2e;
   --vt-stone-700: #333338;
@@ -90,11 +89,6 @@ export const VT_STYLES = `
 
 @keyframes vt-spin {
   to { transform: rotate(360deg); }
-}
-
-@keyframes vt-fade-in {
-  from { opacity: 0; transform: translateY(-6px) scale(0.95); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* ══════════════════════════════════════
