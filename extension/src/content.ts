@@ -1,3 +1,5 @@
+import { injectStyles } from './styles'
+
 interface Candidate {
   url: string
   filename: string
@@ -1805,31 +1807,10 @@ async function refreshCandidates() {
 
 function createButton(video: HTMLVideoElement) {
   const button = document.createElement('button')
-  button.className = BUTTON_CLASS
+  button.className = BUTTON_CLASS + ' vt-btn'
   button.type = 'button'
   button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
   button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
-  button.style.cssText = `
-    position: fixed;
-    z-index: 2147483647;
-    display: none;
-    height: 32px;
-    padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.38);
-    border-radius: 4px;
-    color: #fff;
-    background: rgba(217, 69, 38, 0.94);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-    cursor: pointer;
-    font: 700 13px/32px "Microsoft YaHei UI", "Segoe UI", sans-serif;
-    letter-spacing: 0;
-  `
-  button.addEventListener('mouseenter', () => {
-    button.style.background = 'rgba(239, 92, 52, 0.98)'
-  })
-  button.addEventListener('mouseleave', () => {
-    button.style.background = 'rgba(217, 69, 38, 0.94)'
-  })
   button.addEventListener('click', event => {
     event.preventDefault()
     event.stopPropagation()
@@ -2058,6 +2039,7 @@ function startFastButtonScan() {
 }
 
 async function init() {
+  injectStyles()
   window.addEventListener('scroll', handleViewportChange, true)
   window.addEventListener('resize', handleViewportChange)
   window.addEventListener('popstate', handlePageNavigation)
