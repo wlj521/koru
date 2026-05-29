@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "node scripts/generate-nsis-defines.mjs && pnpm build && pnpm prepare:browser"
+    "beforeBuildCommand": "node scripts/generate-nsis-defines.mjs && node scripts/generate-icons.mjs && pnpm build && pnpm prepare:browser"
   },
   "app": {
     "windows": [

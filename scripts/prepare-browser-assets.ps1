@@ -20,6 +20,12 @@ New-Item -ItemType Directory -Force -Path $resourceNmhDir | Out-Null
 
 Copy-Item -LiteralPath (Join-Path $nmhDir "target\release\video-tool-nmh.exe") -Destination $resourceNmhDir
 
+# Build extension TypeScript
+Write-Host "Building extension..."
+Push-Location $extDir
+pnpm build
+Pop-Location
+
 # Sync extension to resources
 if (Test-Path $resourceExtDir) {
   Remove-Item -LiteralPath $resourceExtDir -Recurse -Force
