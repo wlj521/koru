@@ -529,11 +529,17 @@ onMounted(() => {
 }
 
 .download-request select.field-control {
-  appearance: auto;
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2371717a' d='M2.5 4.5L6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
 }
 
 .download-request select.field-control option {
-  color: var(--color-bg);
+  color: var(--color-text);
+  background: var(--color-dialog-bg);
 }
 
 .download-request .icon-button {
