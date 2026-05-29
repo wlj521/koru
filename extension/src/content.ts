@@ -250,30 +250,9 @@ const VT_STYLES = `
   text-overflow: ellipsis;
   font-size: 11px;
 }
-.vt-menu__action {
-  align-self: center;
-  justify-self: end;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #999;
-  opacity: 0;
-  transition: all 0.12s;
-}
-.vt-menu__item:hover .vt-menu__action {
-  opacity: 1;
-}
-.vt-menu__action svg {
-  width: 13px;
-  height: 13px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.vt-menu__format {
+  color: #d94526;
+  font-weight: 500;
 }
 .vt-menu__sep {
   height: 1px;
@@ -2079,15 +2058,27 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     title.className = 'vt-menu__title'
 
     const meta = document.createElement('span')
-    meta.textContent = menuCandidateSecondaryLabel(candidate)
     meta.className = 'vt-menu__meta'
-
-    const action = document.createElement('span')
-    action.className = 'vt-menu__action'
-    action.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 2v9M4.5 7.5L8 11l3.5-3.5M3 13h10"/></svg>'
+    const metaText = menuCandidateSecondaryLabel(candidate)
+    const metaParts = metaText.split(' / ')
+    if (metaParts.length >= 2) {
+      const frag = document.createDocumentFragment()
+      frag.appendChild(document.createTextNode(metaParts[0]))
+      for (let i = 1; i < metaParts.length; i++) {
+        const sep = document.createTextNode(' / ')
+        frag.appendChild(sep)
+        const span = document.createElement('span')
+        span.className = 'vt-menu__format'
+        span.textContent = metaParts[i]
+        frag.appendChild(span)
+      }
+      meta.appendChild(frag)
+    } else {
+      meta.textContent = metaText
+    }
 
     detail.append(title, meta)
-    item.append(quality, detail, action)
+    item.append(quality, detail)
     item.addEventListener('click', event => {
       event.preventDefault()
       event.stopPropagation()
