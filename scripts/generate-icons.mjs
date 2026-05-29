@@ -17,8 +17,8 @@ const APP_ICON_SVG = `<svg width="192" height="192" viewBox="0 0 192 192" fill="
 
 // Small icon SVG — simplified for small sizes (no gradients, solid colors)
 function smallIconSvg(size) {
-  const sw = size <= 32 ? 14 : 10;
-  const lw = size <= 32 ? 8 : 6;
+  const sw = size <= 32 ? 8 : 6;
+  const lw = size <= 32 ? 5 : 4;
   return `<svg width="${size}" height="${size}" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="8" y="8" width="176" height="176" rx="40" fill="#161618" stroke="#27272a" stroke-width="4"/>
   <path d="M96 56 L96 124" stroke="#ffffff" stroke-width="${sw}" stroke-linecap="round"/>
@@ -48,9 +48,9 @@ async function generateAll() {
   // Window icon: 256x256 with thicker strokes for taskbar clarity
   const windowIconSvg = `<svg width="256" height="256" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
     <rect x="8" y="8" width="176" height="176" rx="40" fill="#161618" stroke="#27272a" stroke-width="3"/>
-    <path d="M96 52 L96 124" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
-    <path d="M66 98 L96 128 L126 98" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <path d="M58 148 L134 148" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.3"/>
+    <path d="M96 52 L96 124" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+    <path d="M66 98 L96 128 L126 98" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M58 148 L134 148" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.3"/>
   </svg>`;
   await generatePng(windowIconSvg, 256, join(tsDir, 'icon.png'));
   await generatePng(smallIconSvg(32), 32, join(tsDir, 'temp_32.png'));
@@ -69,33 +69,33 @@ async function generateAll() {
   // 16x16: arrow fills nearly entire canvas
   const ico16svg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="16" height="16" rx="3" fill="#161618"/>
-  <path d="M8 0 L8 12" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M3.5 7 L8 12 L12.5 7" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M2.5 14.5 L13.5 14.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.3"/>
+  <path d="M8 0 L8 12" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M3.5 7 L8 12 L12.5 7" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M2.5 14.5 L13.5 14.5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" opacity="0.3"/>
 </svg>`;
 
   // 24x24: arrow fills canvas
   const ico24svg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="24" height="24" rx="5" fill="#161618"/>
-  <path d="M12 1 L12 18" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-  <path d="M5 10 L12 18 L19 10" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M4 22 L20 22" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+  <path d="M12 1 L12 18" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M5 10 L12 18 L19 10" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M4 22 L20 22" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
 </svg>`;
 
   // 32x32
   const ico32svg = `<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="32" height="32" rx="7" fill="#161618"/>
-  <path d="M16 2 L16 24" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
-  <path d="M7 15 L16 25 L25 15" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M5 29 L27 29" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
+  <path d="M16 2 L16 24" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M7 15 L16 25 L25 15" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M5 29 L27 29" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
 </svg>`;
 
   // 48x48
   const ico48svg = `<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="48" height="48" rx="10" fill="#161618"/>
-  <path d="M24 4 L24 35" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
-  <path d="M13 23 L24 35 L35 23" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M9 43 L39 43" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.5"/>
+  <path d="M24 4 L24 35" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M13 23 L24 35 L35 23" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M9 43 L39 43" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
 </svg>`;
 
   const icoSizes = [

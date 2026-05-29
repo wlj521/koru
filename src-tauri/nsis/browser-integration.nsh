@@ -1,4 +1,6 @@
-!include "D:\project\person\video-tool\src-tauri\nsis\defines.nsh"
+!include "D:\code\web-project\video-tool\src-tauri\nsis\defines.nsh"
+
+
 
 
 
