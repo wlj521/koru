@@ -2744,9 +2744,9 @@ fn open_download_window(
             .build()
             .map_err(|e| format!("open download window: {e}"))?;
 
-    // Set popup window icon
+    // Set popup window icon — use 64x64 popup-icon.png for sharp taskbar rendering
     if let Ok(resource_dir) = app.path().resource_dir() {
-        let icon_path = resource_dir.join("icons/icon.png");
+        let icon_path = resource_dir.join("icons/popup-icon.png");
         if let Ok(icon) = tauri::image::Image::from_path(&icon_path) {
             let _ = window.set_icon(icon);
         }

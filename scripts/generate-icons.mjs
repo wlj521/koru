@@ -54,7 +54,6 @@ async function generateAll() {
   </svg>`;
   await generatePng(windowIconSvg, 256, join(tsDir, 'icon.png'));
   await generatePng(smallIconSvg(32), 32, join(tsDir, 'temp_32.png'));
-
   console.log('Generating frontend favicon...');
   await generatePng(APP_ICON_SVG, 512, join(pubDir, 'app-icon.png'));
 
@@ -98,11 +97,35 @@ async function generateAll() {
   <path d="M9 43 L39 43" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.5"/>
 </svg>`;
 
+  // 64x64 — medium size for high-DPI taskbar icons
+  const ico64svg = `<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#161618"/>
+  <path d="M32 4 L32 48" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M17 33 L32 48 L47 33" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M12 58 L52 58" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.4"/>
+</svg>`;
+
+  // 96x96 — large size for high-DPI file manager icons
+  const ico96svg = `<svg width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="96" height="96" rx="20" fill="#161618"/>
+  <path d="M48 6 L48 70" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M26 50 L48 72 L70 50" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M20 86 L76 86" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.4"/>
+</svg>`;
+
+  // Popup window icon SVG — same as 64x64 but used for set_icon() on sub-windows
+  const popupWindowIconSvg = ico64svg;
+
+  // Generate popup-icon.png right here where the SVG is defined
+  await generatePng(popupWindowIconSvg, 64, join(tsDir, 'popup-icon.png'));
+
   const icoSizes = [
     { size: 16, svg: ico16svg },
     { size: 24, svg: ico24svg },
     { size: 32, svg: ico32svg },
     { size: 48, svg: ico48svg },
+    { size: 64, svg: ico64svg },
+    { size: 96, svg: ico96svg },
     { size: 256, svg: windowIconSvg },
   ];
   const icoImages = [];
