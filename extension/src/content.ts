@@ -1651,29 +1651,9 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   if (visibleOptions.length === 0) return
 
   const menu = document.createElement('div')
-  menu.className = MENU_CLASS
+  menu.className = MENU_CLASS + ' vt-menu'
   menu.title = 'Video Tool download choices'
-  menu.style.cssText = `
-    all: initial;
-    position: fixed;
-    z-index: 2147483647;
-    min-width: 280px;
-    max-width: min(520px, 90vw);
-    width: fit-content;
-    height: ${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px;
-    display: block;
-    box-sizing: border-box;
-    padding: 6px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    color: #111827;
-    background: rgba(255, 255, 255, 0.98);
-    border: 1px solid rgba(17, 24, 39, 0.14);
-    border-radius: 6px;
-    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.24);
-    pointer-events: auto;
-    font: 11px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
-  `
+  menu.style.height = `${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px`
 
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
   menu.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
@@ -1682,58 +1662,40 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     const item = document.createElement('button')
     const primaryLabel = menuCandidatePrimaryLabel(candidate, index)
     const audioPrimaryLabel = String(candidate.qualityLabel || '').toLowerCase() === '音频'
-      || String(candidate.qualityLabel || '').toLowerCase() === '闊抽'
-    const qualityColumnWidth = /^\d+$/.test(primaryLabel) ? '14px' : audioPrimaryLabel ? '30px' : '64px'
+      || String(candidate.qualityLabel || '').toLowerCase() === '闃抽'
+    const qualityColumnWidth = /^\d+$/.test(primaryLabel) ? '44px' : audioPrimaryLabel ? '56px' : '72px'
     item.type = 'button'
-    item.style.cssText = `
-      all: unset;
-      display: grid;
-      grid-template-columns: ${qualityColumnWidth} minmax(0, 1fr);
-      gap: 2px;
-      width: 100%;
-      min-height: 42px;
-      padding: 7px 8px;
-      box-sizing: border-box;
-      border-radius: 4px;
-      color: #111827;
-      background: transparent;
-      cursor: pointer;
-      text-align: left;
-      letter-spacing: 0;
-      font: 11px/1.35 "Microsoft YaHei UI", "Segoe UI", sans-serif;
-    `
+    item.className = 'vt-menu__item'
+    item.style.gridTemplateColumns = `${qualityColumnWidth} minmax(0, 1fr)`
 
     const quality = document.createElement('span')
     quality.textContent = primaryLabel
-    quality.style.cssText = `
-      align-self: center;
-      min-width: 0;
-      overflow: hidden;
-      color: #dc2626;
-      font-weight: 700;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    `
+    const q = primaryLabel.toLowerCase()
+    let qClass = 'vt-menu__quality vt-menu__quality--default'
+    if (q.includes('4k') || q.includes('2160')) qClass = 'vt-menu__quality vt-menu__quality--4k'
+    else if (q.includes('1080')) qClass = 'vt-menu__quality vt-menu__quality--1080'
+    else if (q.includes('720')) qClass = 'vt-menu__quality vt-menu__quality--720'
+    else if (q.includes('480') || q.includes('360') || q.includes('240')) qClass = 'vt-menu__quality vt-menu__quality--480'
+    else if (q.includes('音') || q.includes('audio')) qClass = 'vt-menu__quality vt-menu__quality--audio'
+    quality.className = qClass
 
     const detail = document.createElement('span')
-    detail.style.cssText = 'min-width: 0; display: grid; gap: 2px;'
+    detail.className = 'vt-menu__info'
 
     const title = document.createElement('span')
     title.textContent = menuCandidateTitleLabel(candidate)
-    title.style.cssText = 'overflow: visible; color: #111827; white-space: nowrap;'
+    title.className = 'vt-menu__title'
 
     const meta = document.createElement('span')
     meta.textContent = menuCandidateSecondaryLabel(candidate)
-    meta.style.cssText = 'overflow: hidden; color: #6b7280; white-space: nowrap; text-overflow: ellipsis;'
+    meta.className = 'vt-menu__meta'
+
+    const action = document.createElement('span')
+    action.className = 'vt-menu__action'
+    action.innerHTML = '<svg viewBox="0 0 16 16"><path d="M8 2v9M4.5 7.5L8 11l3.5-3.5M3 13h10"/></svg>'
 
     detail.append(title, meta)
-    item.append(quality, detail)
-    item.addEventListener('mouseenter', () => {
-      item.style.background = 'rgba(220, 38, 38, 0.08)'
-    })
-    item.addEventListener('mouseleave', () => {
-      item.style.background = 'transparent'
-    })
+    item.append(quality, detail, action)
     item.addEventListener('click', event => {
       event.preventDefault()
       event.stopPropagation()
