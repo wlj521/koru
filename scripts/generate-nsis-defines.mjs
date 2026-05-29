@@ -28,7 +28,7 @@ console.log(`[nsis-defines] Wrote ${definesFile}`);
 // 3. Inject absolute-path !include into browser-integration.nsh
 //    NSIS needs the full path because it resolves !include from the generated installer.nsi's directory
 let hookContent = readFileSync(hookFile, 'utf-8');
-hookContent = hookContent.replace(/^\s*!include\s+.*defines\.nsh.*$/m, '');
+hookContent = hookContent.replace(/^\s*!include\s+.*defines\.nsh.*$/m, '').trimStart();
 hookContent = `!include "${definesFile}"\n${hookContent}`;
 writeFileSync(hookFile, hookContent, 'utf-8');
 console.log(`[nsis-defines] Patched ${hookFile} with !include "${definesFile}"`);
