@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LogicalSize } from '@tauri-apps/api/dpi'
 
 interface PendingDownload {
   id: string
@@ -260,6 +261,7 @@ async function loadPending() {
     infoHint.value = '无法提前读取大小或类型，仍可下载；开始后会自动更新进度。'
   } finally {
     fetchingInfo.value = false
+    void resizeToFitContent()
   }
 }
 
@@ -293,8 +295,30 @@ async function cancel() {
   }
 }
 
+async function resizeToFitContent() {
+  await nextTick()
+  const panel = document.querySelector('.request-panel') as HTMLElement | null
+  if (!panel) return
+  const clone = panel.cloneNode(true) as HTMLElement
+  clone.style.position = 'fixed'
+  clone.style.visibility = 'hidden'
+  clone.style.height = 'auto'
+  clone.style.maxHeight = 'none'
+  clone.style.flex = 'none'
+  clone.style.width = `${panel.clientWidth}px`
+  clone.style.overflow = 'visible'
+  document.body.appendChild(clone)
+  const height = Math.ceil(clone.scrollHeight) + 16
+  document.body.removeChild(clone)
+  const current = await currentWindow.innerSize()
+  if (Math.abs(current.height - height) > 4) {
+    await currentWindow.setSize(new LogicalSize(current.width, height))
+    await currentWindow.center()
+  }
+}
+
 onMounted(() => {
-  void loadPending()
+  void loadPending().then(() => { void resizeToFitContent() })
 })
 </script>
 
@@ -392,8 +416,9 @@ onMounted(() => {
 .download-request {
   width: 100vw;
   height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   overflow: hidden;
   padding: 8px;
   color: var(--color-text);
@@ -404,8 +429,10 @@ onMounted(() => {
 
 .download-request .request-panel {
   width: min(900px, 100%);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   overflow: hidden;
   border: 1px solid var(--glass-border);
   border-radius: 10px;
@@ -448,7 +475,6 @@ onMounted(() => {
   font-weight: 600;
   line-height: 1.3;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   word-break: break-all;
 }
 

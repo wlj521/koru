@@ -2692,7 +2692,7 @@ pub(crate) fn open_download_request_window(
         &format!("download-request-{request_id}"),
         "下载文件信息",
         900.0,
-        500.0,
+        380.0,
         true,
     )
 }
@@ -2703,7 +2703,7 @@ fn open_download_progress_window(app: &tauri::AppHandle, task_id: i64) -> Result
         &format!("download-progress-{task_id}"),
         "下载状态",
         900.0,
-        560.0,
+        400.0,
         true,
     )
 }
@@ -2714,7 +2714,7 @@ fn open_download_completed_window(app: &tauri::AppHandle, task_id: i64) -> Resul
         &format!("download-complete-{task_id}"),
         "下载完成",
         740.0,
-        430.0,
+        320.0,
         true,
     )
 }
@@ -2736,8 +2736,8 @@ fn open_download_window(
         tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App("index.html".into()))
             .title(title)
             .inner_size(width, height)
-            .min_inner_size(width, height)
-            .resizable(false)
+            .min_inner_size(width, 200.0)
+            .resizable(true)
             .center()
             .focused(true)
             .always_on_top(temporarily_raise)

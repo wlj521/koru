@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LogicalSize } from '@tauri-apps/api/dpi'
 import type { TaskRow } from '../stores/download'
 
 const currentWindow = getCurrentWindow()
@@ -64,8 +65,30 @@ function closeWindow() {
   void currentWindow.close()
 }
 
+async function resizeToFitContent() {
+  await nextTick()
+  const panel = document.querySelector('.complete-panel') as HTMLElement | null
+  if (!panel) return
+  const clone = panel.cloneNode(true) as HTMLElement
+  clone.style.position = 'fixed'
+  clone.style.visibility = 'hidden'
+  clone.style.height = 'auto'
+  clone.style.maxHeight = 'none'
+  clone.style.flex = 'none'
+  clone.style.width = `${panel.clientWidth}px`
+  clone.style.overflow = 'visible'
+  document.body.appendChild(clone)
+  const height = Math.ceil(clone.scrollHeight) + 16
+  document.body.removeChild(clone)
+  const current = await currentWindow.innerSize()
+  if (Math.abs(current.height - height) > 4) {
+    await currentWindow.setSize(new LogicalSize(current.width, height))
+    await currentWindow.center()
+  }
+}
+
 onMounted(() => {
-  void loadTask()
+  void loadTask().then(() => { void resizeToFitContent() })
 })
 </script>
 
@@ -124,8 +147,9 @@ onMounted(() => {
 .download-complete {
   width: 100vw;
   height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   overflow: hidden;
   padding: 8px;
   color: var(--color-text);
@@ -137,8 +161,10 @@ onMounted(() => {
 .download-complete .complete-panel,
 .download-complete .loading {
   width: min(720px, 100%);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   overflow: hidden;
   border: 1px solid var(--glass-border);
   border-radius: 10px;

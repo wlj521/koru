@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { LogicalSize } from '@tauri-apps/api/dpi'
 import type { TaskRow } from '../stores/download'
 
 const currentWindow = getCurrentWindow()
@@ -110,6 +111,7 @@ async function loadTask() {
         void currentWindow.close()
       }, 500)
     }
+    void resizeToFitContent()
   } catch (e) {
     error.value = String(e)
   }
@@ -132,8 +134,32 @@ async function cancel() {
   await currentWindow.close()
 }
 
+async function resizeToFitContent() {
+  await nextTick()
+  const panel = document.querySelector('.progress-panel') as HTMLElement | null
+  if (!panel) return
+  const clone = panel.cloneNode(true) as HTMLElement
+  clone.style.position = 'fixed'
+  clone.style.visibility = 'hidden'
+  clone.style.height = 'auto'
+  clone.style.maxHeight = 'none'
+  clone.style.flex = 'none'
+  clone.style.width = `${panel.clientWidth}px`
+  clone.style.overflow = 'visible'
+  document.body.appendChild(clone)
+  const height = Math.ceil(clone.scrollHeight) + 16
+  document.body.removeChild(clone)
+  const current = await currentWindow.innerSize()
+  if (Math.abs(current.height - height) > 4) {
+    await currentWindow.setSize(new LogicalSize(current.width, height))
+    await currentWindow.center()
+  }
+}
+
+watch(detailsVisible, () => { void resizeToFitContent() })
+
 onMounted(() => {
-  void loadTask()
+  void loadTask().then(() => { void resizeToFitContent() })
   timer = window.setInterval(loadTask, 600)
 })
 
@@ -242,8 +268,9 @@ onBeforeUnmount(() => {
 .download-progress {
   width: 100vw;
   height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
   overflow: hidden;
   padding: 8px;
   color: var(--color-text);
@@ -255,6 +282,7 @@ onBeforeUnmount(() => {
 .download-progress .progress-panel,
 .download-progress .loading {
   width: min(900px, 100%);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
