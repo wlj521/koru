@@ -25,7 +25,19 @@ if (Test-Path $resourceExtDir) {
   Remove-Item -LiteralPath $resourceExtDir -Recurse -Force
 }
 
-Copy-Item -LiteralPath $extDir -Destination $resourceExtDir -Recurse -Exclude "node_modules","pnpm-lock.yaml","tsconfig.json","package.json"
+Copy-Item -LiteralPath $extDir -Destination $resourceExtDir -Recurse
+
+# Clean up files that should not be bundled
+$cleanupDirs = @('node_modules', 'dist')
+$cleanupFiles = @('pnpm-lock.yaml', 'tsconfig.json', 'package.json')
+foreach ($dir in $cleanupDirs) {
+  $target = Join-Path $resourceExtDir $dir
+  if (Test-Path $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+}
+foreach ($file in $cleanupFiles) {
+  $target = Join-Path $resourceExtDir $file
+  if (Test-Path $target) { Remove-Item -LiteralPath $target -Force }
+}
 
 Write-Host "Prepared browser assets:"
 Write-Host "  Native host: $resourceNmhDir"
