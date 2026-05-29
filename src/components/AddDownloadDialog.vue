@@ -466,11 +466,12 @@ onMounted(async () => {
   cursor: pointer;
   font-size: 11px;
   font-weight: 400;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .btn:hover:not(:disabled) {
   color: var(--color-text);
-  background: var(--color-panel-hover);
+  border-color: var(--color-primary);
 }
 
 .btn:disabled {
@@ -479,10 +480,14 @@ onMounted(async () => {
 }
 
 .btn.primary {
-  color: var(--color-primary-text);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+  background: var(--color-panel);
+}
+
+.btn.primary:hover:not(:disabled) {
+  color: var(--color-text);
   border-color: var(--color-primary);
-  background: var(--color-primary);
-  box-shadow: var(--shadow-glow-primary);
 }
 
 .file-info-body {

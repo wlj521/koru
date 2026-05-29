@@ -132,8 +132,7 @@ function formatDownloadTime(value: string): string {
       {{ statusLabels[normalizedStatus()] || task.status }}
     </span>
 
-    <span class="col-speed">{{ formatSpeed() }}</span>
-    <span class="col-remaining">{{ formatRemaining() }}</span>
+    <span class="col-source">{{ task.platform || '—' }}</span>
 
   </article>
 </template>
@@ -141,32 +140,30 @@ function formatDownloadTime(value: string): string {
 <style scoped>
 .table-row {
   position: relative;
-  min-height: 38px;
+  min-height: 42px;
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 88px 64px 78px 68px 58px;
+  grid-template-columns: minmax(180px, 1fr) 100px 80px 90px 80px;
   gap: 8px;
   align-items: center;
-  margin-bottom: 6px;
-  padding: 8px 16px;
+  margin-bottom: 2px;
+  padding: 0 14px;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
-  background: var(--color-panel);
+  background: transparent;
   cursor: pointer;
   opacity: 0;
-  transform: translateY(10px);
-  animation: slideUp 0.35s ease forwards;
-  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  transform: translateY(8px);
+  animation: slideUp 0.3s ease forwards;
+  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .table-row:hover,
 .table-row:focus-visible {
   outline: none;
-  transform: translateY(-1px);
-  border-color: var(--color-border-strong);
   background: var(--color-panel-hover);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2);
+  border-color: var(--color-border);
 }
 
 .table-row.selected {
@@ -174,57 +171,60 @@ function formatDownloadTime(value: string): string {
   background: var(--color-selected-bg);
 }
 
+.table-row.selected:hover {
+  border-color: var(--color-primary);
+}
+
 .file-cell {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
 }
 
 .file-icon {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   background: var(--color-panel);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.table-row:hover .file-icon {
+  transform: scale(1.05);
 }
 
 .file-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .file-icon.video {
   color: var(--color-file-video);
-  border-color: var(--color-file-video-border);
   background: var(--color-file-video-bg);
 }
 
 .file-icon.audio {
   color: var(--color-file-audio);
-  border-color: var(--color-file-audio-border);
   background: var(--color-file-audio-bg);
 }
 
 .file-icon.archive {
   color: var(--color-file-archive);
-  border-color: var(--color-file-archive-border);
   background: var(--color-file-archive-bg);
 }
 
 .file-icon.document {
   color: var(--color-file-document);
-  border-color: var(--color-file-document-border);
   background: var(--color-file-document-bg);
 }
 
 .file-icon.image {
   color: var(--color-file-image);
-  border-color: var(--color-file-image-border);
   background: var(--color-file-image-bg);
 }
 
@@ -232,7 +232,7 @@ function formatDownloadTime(value: string): string {
   min-width: 0;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 11px;
+  font-size: var(--font-size-base);
   font-weight: 400;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -241,11 +241,10 @@ function formatDownloadTime(value: string): string {
 
 .col-time,
 .col-size,
-.col-speed,
-.col-remaining {
+.col-source {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-weight: 400;
   text-align: right;
   white-space: nowrap;
@@ -255,59 +254,75 @@ function formatDownloadTime(value: string): string {
   text-align: left;
 }
 
-.col-speed {
-  color: var(--color-primary);
+.col-source {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
   font-weight: 400;
 }
 
 .status-badge {
   width: fit-content;
-  min-height: 24px;
+  min-height: 22px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0 10px;
-  border: 1px solid var(--color-border);
+  gap: 5px;
+  padding: 0 8px;
   border-radius: 999px;
   color: var(--color-text-secondary);
   background: var(--color-panel);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.status-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .status-badge.downloading {
   color: var(--color-status-downloading);
-  border-color: var(--color-status-downloading-border);
   background: var(--color-status-downloading-bg);
+}
+.status-badge.downloading::before {
+  background: var(--color-status-downloading);
+  animation: softPulse 2s ease-in-out infinite;
 }
 
 .status-badge.completed {
   color: var(--color-status-completed);
-  border-color: var(--color-status-completed-border);
   background: var(--color-status-completed-bg);
+}
+.status-badge.completed::before {
+  background: var(--color-status-completed);
 }
 
 .status-badge.paused {
   color: var(--color-status-paused);
-  border-color: var(--color-status-paused-border);
   background: var(--color-status-paused-bg);
+}
+.status-badge.paused::before {
+  background: var(--color-status-paused);
 }
 
 .status-badge.failed {
   color: var(--color-status-failed);
-  border-color: var(--color-status-failed-border);
   background: var(--color-status-failed-bg);
+}
+.status-badge.failed::before {
+  background: var(--color-status-failed);
 }
 
 @media (max-width: 1180px) {
   .table-row {
-    grid-template-columns: minmax(180px, 1fr) 88px 64px 78px;
+    grid-template-columns: minmax(180px, 1fr) 100px 80px 90px;
   }
 
-  .col-speed,
-  .col-remaining {
+  .col-source {
     display: none;
   }
-
 }
 </style>

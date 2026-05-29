@@ -38,16 +38,14 @@ button {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Subtle ambient radial glow — never pure black backgrounds */
 #app::before {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(var(--bg-grid-color) 1px, transparent 1px),
-    linear-gradient(90deg, var(--bg-grid-line-color) 1px, transparent 1px);
-  background-size: 46px 46px;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent 82%);
+    radial-gradient(ellipse 80% 60% at 20% 10%, var(--color-primary-glow) 0%, transparent 60%);
   z-index: 0;
 }
 
@@ -66,7 +64,7 @@ button {
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -79,6 +77,12 @@ button {
     opacity: 1;
   }
   50% {
-    opacity: 0.42;
+    opacity: 0.35;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }

@@ -127,7 +127,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   overflow: hidden;
-  padding: 14px;
+  padding: 8px;
   color: var(--color-text);
   background: var(--bg-gradient);
   font-family: var(--font-sans);
@@ -137,7 +137,6 @@ onMounted(() => {
 .download-complete .complete-panel,
 .download-complete .loading {
   width: min(720px, 100%);
-  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -159,7 +158,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 18px 12px;
+  padding: 12px 18px 10px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-dialog-header-bg);
 }
@@ -206,11 +205,10 @@ onMounted(() => {
 .download-complete .body {
   min-height: 0;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   overflow-y: auto;
-  padding: 14px 18px;
+  padding: 10px 18px;
 }
 
 .download-complete .summary {
@@ -282,14 +280,14 @@ onMounted(() => {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 14px 18px 16px;
+  gap: 10px;
+  padding: 8px 18px 10px;
   border-top: 1px solid var(--color-border);
   background: var(--color-dialog-footer-bg);
 }
 
 .download-complete .action-button {
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--color-input-border);
   border-radius: 6px;
   color: var(--color-text-secondary);
@@ -297,18 +295,23 @@ onMounted(() => {
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .download-complete .action-button:hover {
   color: var(--color-text);
-  background: var(--color-panel-hover);
+  border-color: var(--color-primary);
 }
 
 .download-complete .action-button.primary {
-  color: var(--color-primary-text);
+  color: var(--color-text-secondary);
+  border-color: var(--color-input-border);
+  background: var(--color-input-bg);
+}
+
+.download-complete .action-button.primary:hover {
+  color: var(--color-text);
   border-color: var(--color-primary);
-  background: var(--color-primary);
-  box-shadow: var(--shadow-glow-primary);
 }
 
 @media (max-width: 560px) {

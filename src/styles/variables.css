@@ -1,114 +1,119 @@
-/* ─── Default theme (岩灰) ─── */
+/* ═══════════════════════════════════════════════════════
+   VIDEO TOOL — Premium Design System
+   Aesthetic: macOS Native × AI Tool × Refined Minimalism
+   ═══════════════════════════════════════════════════════ */
+
+/* ─── Default theme (岩灰 — refined dark) ─── */
 :root {
-  --color-primary: #3b82f6;
-  --color-primary-hover: #2563eb;
+  --color-primary: #5b9cf5;
+  --color-primary-hover: #4a8de8;
   --color-primary-text: #ffffff;
-  --color-primary-soft: rgba(59, 130, 246, 0.15);
-  --color-primary-glow: rgba(59, 130, 246, 0);
+  --color-primary-soft: rgba(91, 156, 245, 0.10);
+  --color-primary-glow: rgba(91, 156, 245, 0.06);
 
-  --color-accent-teal: #60a5fa;
-  --color-accent-violet: #818cf8;
-  --color-accent-lime: #a3e635;
+  --color-accent-teal: #5bccb8;
+  --color-accent-violet: #a78bfa;
+  --color-accent-lime: #86efac;
 
-  --color-bg: #161618;
-  --color-panel: rgba(255, 255, 255, 0.04);
-  --color-panel-strong: rgba(255, 255, 255, 0.06);
-  --color-panel-hover: rgba(255, 255, 255, 0.07);
-  --color-panel-active: rgba(255, 255, 255, 0.09);
+  --color-bg: #0f0f11;
+  --color-panel: rgba(255, 255, 255, 0.028);
+  --color-panel-strong: rgba(255, 255, 255, 0.045);
+  --color-panel-hover: rgba(255, 255, 255, 0.045);
+  --color-panel-active: rgba(255, 255, 255, 0.065);
 
-  --color-text: #e4e4e7;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
-  --color-text-disabled: #3f3f46;
+  --color-text: #ececef;
+  --color-text-secondary: #8e8e93;
+  --color-text-muted: #636366;
+  --color-text-disabled: #3a3a3c;
 
-  --color-border: #27272a;
-  --color-border-strong: #333338;
+  --color-border: rgba(255, 255, 255, 0.06);
+  --color-border-strong: rgba(255, 255, 255, 0.10);
 
-  --color-success: #22c55e;
-  --color-warning: #eab308;
-  --color-warning-glow: rgba(234, 179, 8, 0.5);
-  --color-error: #ef4444;
-  --color-error-light: #fecaca;
-  --color-error-btn-bg: rgba(239, 68, 68, 0.1);
-  --color-error-btn-border: rgba(239, 68, 68, 0.2);
-  --color-error-btn-bg-hover: rgba(239, 68, 68, 0.16);
-  --color-error-btn-border-hover: rgba(239, 68, 68, 0.3);
-  --color-warning-box-bg: rgba(234, 179, 8, 0.1);
-  --color-warning-box-border: rgba(234, 179, 8, 0.2);
-  --color-info: #3b82f6;
-  --color-pending: #52525b;
+  --color-success: #30d158;
+  --color-warning: #ffd60a;
+  --color-warning-glow: rgba(255, 214, 10, 0.5);
+  --color-error: #ff453a;
+  --color-error-light: #ff6961;
+  --color-error-btn-bg: rgba(255, 69, 58, 0.08);
+  --color-error-btn-border: rgba(255, 69, 58, 0.16);
+  --color-error-btn-bg-hover: rgba(255, 69, 58, 0.14);
+  --color-error-btn-border-hover: rgba(255, 69, 58, 0.28);
+  --color-warning-box-bg: rgba(255, 214, 10, 0.08);
+  --color-warning-box-border: rgba(255, 214, 10, 0.16);
+  --color-info: #5b9cf5;
+  --color-pending: #636366;
 
-  --color-status-downloading: #60a5fa;
-  --color-status-downloading-bg: rgba(59, 130, 246, 0.1);
-  --color-status-downloading-border: rgba(59, 130, 246, 0.2);
-  --color-status-completed: #4ade80;
-  --color-status-completed-bg: rgba(34, 197, 94, 0.1);
-  --color-status-completed-border: rgba(34, 197, 94, 0.2);
-  --color-status-paused: #facc15;
-  --color-status-paused-bg: rgba(234, 179, 8, 0.1);
-  --color-status-paused-border: rgba(234, 179, 8, 0.2);
-  --color-status-failed: #fb7185;
-  --color-status-failed-bg: rgba(239, 68, 68, 0.1);
-  --color-status-failed-border: rgba(239, 68, 68, 0.2);
+  --color-status-downloading: #5b9cf5;
+  --color-status-downloading-bg: rgba(91, 156, 245, 0.08);
+  --color-status-downloading-border: rgba(91, 156, 245, 0.18);
+  --color-status-completed: #30d158;
+  --color-status-completed-bg: rgba(48, 209, 88, 0.08);
+  --color-status-completed-border: rgba(48, 209, 88, 0.18);
+  --color-status-paused: #ffd60a;
+  --color-status-paused-bg: rgba(255, 214, 10, 0.08);
+  --color-status-paused-border: rgba(255, 214, 10, 0.18);
+  --color-status-failed: #ff453a;
+  --color-status-failed-bg: rgba(255, 69, 58, 0.08);
+  --color-status-failed-border: rgba(255, 69, 58, 0.18);
 
-  --color-file-video: #fb7185;
-  --color-file-video-bg: rgba(239, 68, 68, 0.08);
-  --color-file-video-border: rgba(239, 68, 68, 0.18);
-  --color-file-audio: #60a5fa;
-  --color-file-audio-bg: rgba(59, 130, 246, 0.08);
-  --color-file-audio-border: rgba(59, 130, 246, 0.18);
-  --color-file-archive: #facc15;
-  --color-file-archive-bg: rgba(234, 179, 8, 0.08);
-  --color-file-archive-border: rgba(234, 179, 8, 0.18);
-  --color-file-document: #818cf8;
-  --color-file-document-bg: rgba(129, 140, 248, 0.08);
-  --color-file-document-border: rgba(129, 140, 248, 0.18);
-  --color-file-image: #f472b6;
-  --color-file-image-bg: rgba(236, 72, 153, 0.08);
-  --color-file-image-border: rgba(236, 72, 153, 0.18);
+  --color-file-video: #ff6b8a;
+  --color-file-video-bg: rgba(255, 107, 138, 0.08);
+  --color-file-video-border: rgba(255, 107, 138, 0.16);
+  --color-file-audio: #64b5f6;
+  --color-file-audio-bg: rgba(100, 181, 246, 0.08);
+  --color-file-audio-border: rgba(100, 181, 246, 0.16);
+  --color-file-archive: #ffd54f;
+  --color-file-archive-bg: rgba(255, 213, 79, 0.08);
+  --color-file-archive-border: rgba(255, 213, 79, 0.16);
+  --color-file-document: #b39ddb;
+  --color-file-document-bg: rgba(179, 157, 219, 0.08);
+  --color-file-document-border: rgba(179, 157, 219, 0.16);
+  --color-file-image: #f48fb1;
+  --color-file-image-bg: rgba(244, 143, 177, 0.08);
+  --color-file-image-border: rgba(244, 143, 177, 0.16);
 
-  --color-tree-folder: #facc15;
-  --color-tree-archive: #eab308;
-  --color-tree-document: #818cf8;
-  --color-tree-music: #60a5fa;
-  --color-tree-program: #4ade80;
-  --color-tree-video: #67e8f9;
+  --color-tree-folder: #ffd54f;
+  --color-tree-archive: #ffd54f;
+  --color-tree-document: #b39ddb;
+  --color-tree-music: #64b5f6;
+  --color-tree-program: #86efac;
+  --color-tree-video: #ff6b8a;
   --color-tree-download: var(--color-primary);
   --color-tree-done: var(--color-success);
-  --color-tree-site: #818cf8;
-  --color-tree-queue: #facc15;
+  --color-tree-site: #a78bfa;
+  --color-tree-queue: #ffd54f;
 
   --color-overlay: rgba(0, 0, 0, 0.55);
-  --color-dialog-bg: #1c1c1f;
+  --color-dialog-bg: #1a1a1e;
   --color-dialog-header-bg: rgba(255, 255, 255, 0.02);
-  --color-dialog-footer-bg: rgba(0, 0, 0, 0.3);
-  --color-input-bg: rgba(255, 255, 255, 0.05);
-  --color-input-border: #333338;
-  --color-input-focus-border: #3b82f6;
-  --color-input-focus-ring: rgba(59, 130, 246, 0.12);
-  --color-contextmenu-bg: rgba(24, 24, 27, 0.96);
+  --color-dialog-footer-bg: rgba(0, 0, 0, 0.25);
+  --color-input-bg: rgba(255, 255, 255, 0.04);
+  --color-input-border: rgba(255, 255, 255, 0.08);
+  --color-input-focus-border: var(--color-primary);
+  --color-input-focus-ring: rgba(91, 156, 245, 0.12);
+  --color-contextmenu-bg: rgba(22, 22, 26, 0.94);
 
-  --color-selected-bg: #1e293b;
-  --color-selected-border: #3b82f6;
-  --color-active-sidebar-bg: #27272a;
-  --color-active-sidebar-border: #3b82f6;
+  --color-selected-bg: rgba(91, 156, 245, 0.08);
+  --color-selected-border: rgba(91, 156, 245, 0.20);
+  --color-active-sidebar-bg: rgba(91, 156, 245, 0.08);
+  --color-active-sidebar-border: rgba(91, 156, 245, 0.20);
 
-  --color-progress-fill: #3b82f6;
+  --color-progress-fill: linear-gradient(90deg, #5b9cf5, rgba(91, 156, 245, 0.7));
 
-  --bg-gradient: #161618;
-  --bg-grid-color: rgba(255, 255, 255, 0.015);
-  --bg-grid-line-color: rgba(255, 255, 255, 0.012);
+  --bg-gradient: #0f0f11;
+  --bg-grid-color: rgba(255, 255, 255, 0.012);
+  --bg-grid-line-color: rgba(255, 255, 255, 0.008);
   --bg-noise-opacity: 0;
 
-  --font-sans: 'Geist', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
-  --font-mono: 'Geist Mono', 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Consolas', monospace;
   --font-size-xxs: 10px;
   --font-size-xs: 11px;
   --font-size-sm: 12px;
   --font-size-base: 13px;
   --font-size-md: 14px;
   --font-size-lg: 16px;
-  --font-size-xl: 22px;
+  --font-size-xl: 20px;
 
   --spacing-1: 4px;
   --spacing-2: 8px;
@@ -119,33 +124,33 @@
 
   --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
 
-  --sidebar-width: 216px;
-  --toolbar-height: 62px;
+  --sidebar-width: 220px;
+  --toolbar-height: 56px;
 
-  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 18px 50px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.45);
-  --shadow-glow-primary: 0 0 0 transparent;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.36);
+  --shadow-glow-primary: 0 0 24px rgba(91, 156, 245, 0.06);
 
-  --glass-bg: #1c1c1f;
-  --glass-border: #27272a;
-  --glass-blur: blur(0px);
-  --glass-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --glass-bg: rgba(22, 22, 26, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.06);
+  --glass-blur: blur(20px) saturate(1.4);
+  --glass-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 32px rgba(0,0,0,0.32);
 
-  --scrollbar-thumb: #27272a;
-  --scrollbar-thumb-hover: #333338;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.08);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.14);
 }
 
 /* ═══════════════════════════════════════
-   墨隐 — 纯净极简（纯黑 + 灰度）
+   墨隐 — Pure Minimal (pure black + gray)
    ═══════════════════════════════════════ */
 [data-theme="moyin"] {
   --color-primary: #e8e8e8;
   --color-primary-hover: #d0d0d0;
   --color-primary-text: #0a0a0a;
-  --color-primary-soft: rgba(232, 232, 232, 0.1);
+  --color-primary-soft: rgba(232, 232, 232, 0.08);
   --color-primary-glow: rgba(232, 232, 232, 0);
 
   --color-accent-teal: #888888;
@@ -153,61 +158,61 @@
   --color-accent-lime: #888888;
 
   --color-bg: #0a0a0a;
-  --color-panel: rgba(255, 255, 255, 0.04);
-  --color-panel-strong: rgba(255, 255, 255, 0.06);
-  --color-panel-hover: rgba(255, 255, 255, 0.08);
-  --color-panel-active: rgba(255, 255, 255, 0.1);
+  --color-panel: rgba(255, 255, 255, 0.03);
+  --color-panel-strong: rgba(255, 255, 255, 0.05);
+  --color-panel-hover: rgba(255, 255, 255, 0.06);
+  --color-panel-active: rgba(255, 255, 255, 0.08);
 
   --color-text: #e8e8e8;
-  --color-text-secondary: rgba(255, 255, 255, 0.5);
-  --color-text-muted: rgba(255, 255, 255, 0.28);
-  --color-text-disabled: rgba(255, 255, 255, 0.14);
+  --color-text-secondary: rgba(255, 255, 255, 0.45);
+  --color-text-muted: rgba(255, 255, 255, 0.25);
+  --color-text-disabled: rgba(255, 255, 255, 0.12);
 
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-strong: rgba(255, 255, 255, 0.14);
+  --color-border: rgba(255, 255, 255, 0.06);
+  --color-border-strong: rgba(255, 255, 255, 0.10);
 
   --color-success: #6b9e7a;
   --color-warning: #b8a060;
   --color-warning-glow: rgba(184, 160, 96, 0.5);
   --color-error: #c47070;
   --color-error-light: #e0baba;
-  --color-error-btn-bg: rgba(196, 112, 112, 0.1);
-  --color-error-btn-border: rgba(196, 112, 112, 0.2);
-  --color-error-btn-bg-hover: rgba(196, 112, 112, 0.16);
-  --color-error-btn-border-hover: rgba(196, 112, 112, 0.3);
-  --color-warning-box-bg: rgba(184, 160, 96, 0.1);
-  --color-warning-box-border: rgba(184, 160, 96, 0.2);
+  --color-error-btn-bg: rgba(196, 112, 112, 0.08);
+  --color-error-btn-border: rgba(196, 112, 112, 0.16);
+  --color-error-btn-bg-hover: rgba(196, 112, 112, 0.14);
+  --color-error-btn-border-hover: rgba(196, 112, 112, 0.28);
+  --color-warning-box-bg: rgba(184, 160, 96, 0.08);
+  --color-warning-box-border: rgba(184, 160, 96, 0.16);
   --color-info: #7cb3d4;
   --color-pending: #555555;
 
   --color-status-downloading: #7cb3d4;
-  --color-status-downloading-bg: rgba(124, 179, 212, 0.1);
-  --color-status-downloading-border: rgba(124, 179, 212, 0.2);
+  --color-status-downloading-bg: rgba(124, 179, 212, 0.08);
+  --color-status-downloading-border: rgba(124, 179, 212, 0.18);
   --color-status-completed: #6b9e7a;
-  --color-status-completed-bg: rgba(107, 158, 122, 0.1);
-  --color-status-completed-border: rgba(107, 158, 122, 0.2);
+  --color-status-completed-bg: rgba(107, 158, 122, 0.08);
+  --color-status-completed-border: rgba(107, 158, 122, 0.18);
   --color-status-paused: #b8a060;
-  --color-status-paused-bg: rgba(184, 160, 96, 0.1);
-  --color-status-paused-border: rgba(184, 160, 96, 0.2);
+  --color-status-paused-bg: rgba(184, 160, 96, 0.08);
+  --color-status-paused-border: rgba(184, 160, 96, 0.18);
   --color-status-failed: #c47070;
-  --color-status-failed-bg: rgba(196, 112, 112, 0.1);
-  --color-status-failed-border: rgba(196, 112, 112, 0.2);
+  --color-status-failed-bg: rgba(196, 112, 112, 0.08);
+  --color-status-failed-border: rgba(196, 112, 112, 0.18);
 
   --color-file-video: #c47070;
-  --color-file-video-bg: rgba(196, 112, 112, 0.1);
-  --color-file-video-border: rgba(196, 112, 112, 0.2);
+  --color-file-video-bg: rgba(196, 112, 112, 0.08);
+  --color-file-video-border: rgba(196, 112, 112, 0.16);
   --color-file-audio: #7cb3d4;
-  --color-file-audio-bg: rgba(124, 179, 212, 0.1);
-  --color-file-audio-border: rgba(124, 179, 212, 0.2);
+  --color-file-audio-bg: rgba(124, 179, 212, 0.08);
+  --color-file-audio-border: rgba(124, 179, 212, 0.16);
   --color-file-archive: #b8a060;
-  --color-file-archive-bg: rgba(184, 160, 96, 0.1);
-  --color-file-archive-border: rgba(184, 160, 96, 0.2);
+  --color-file-archive-bg: rgba(184, 160, 96, 0.08);
+  --color-file-archive-border: rgba(184, 160, 96, 0.16);
   --color-file-document: #8a8a8a;
-  --color-file-document-bg: rgba(138, 138, 138, 0.1);
-  --color-file-document-border: rgba(138, 138, 138, 0.2);
+  --color-file-document-bg: rgba(138, 138, 138, 0.08);
+  --color-file-document-border: rgba(138, 138, 138, 0.16);
   --color-file-image: #a0a0a0;
-  --color-file-image-bg: rgba(160, 160, 160, 0.1);
-  --color-file-image-border: rgba(160, 160, 160, 0.2);
+  --color-file-image-bg: rgba(160, 160, 160, 0.08);
+  --color-file-image-border: rgba(160, 160, 160, 0.16);
 
   --color-tree-folder: #888;
   --color-tree-archive: #777;
@@ -223,283 +228,283 @@
   --color-overlay: rgba(0, 0, 0, 0.65);
   --color-dialog-bg: #111111;
   --color-dialog-header-bg: rgba(255, 255, 255, 0.02);
-  --color-dialog-footer-bg: rgba(0, 0, 0, 0.4);
-  --color-input-bg: rgba(255, 255, 255, 0.04);
-  --color-input-border: rgba(255, 255, 255, 0.1);
-  --color-input-focus-border: rgba(255, 255, 255, 0.3);
+  --color-dialog-footer-bg: rgba(0, 0, 0, 0.35);
+  --color-input-bg: rgba(255, 255, 255, 0.03);
+  --color-input-border: rgba(255, 255, 255, 0.08);
+  --color-input-focus-border: rgba(255, 255, 255, 0.25);
   --color-input-focus-ring: rgba(255, 255, 255, 0.06);
   --color-contextmenu-bg: rgba(12, 12, 12, 0.96);
 
-  --color-selected-bg: #111111;
-  --color-selected-border: rgba(255, 255, 255, 0.18);
-  --color-active-sidebar-bg: #111111;
-  --color-active-sidebar-border: rgba(255, 255, 255, 0.2);
+  --color-selected-bg: rgba(255, 255, 255, 0.04);
+  --color-selected-border: rgba(255, 255, 255, 0.14);
+  --color-active-sidebar-bg: rgba(255, 255, 255, 0.04);
+  --color-active-sidebar-border: rgba(255, 255, 255, 0.14);
 
-  --color-progress-fill: #444444;
+  --color-progress-fill: linear-gradient(90deg, #666, #444);
 
   --bg-gradient: #0a0a0a;
-  --bg-grid-color: rgba(255, 255, 255, 0.02);
-  --bg-grid-line-color: rgba(255, 255, 255, 0.015);
+  --bg-grid-color: rgba(255, 255, 255, 0.015);
+  --bg-grid-line-color: rgba(255, 255, 255, 0.01);
   --bg-noise-opacity: 0;
 
-  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
 
-  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 18px 50px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.45);
   --shadow-glow-primary: 0 0 0 transparent;
 
-  --glass-bg: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.06);
-  --glass-blur: blur(12px);
-  --glass-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --glass-bg: rgba(20, 20, 20, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.05);
+  --glass-blur: blur(20px) saturate(1.2);
+  --glass-shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 32px rgba(0,0,0,0.35);
 
-  --scrollbar-thumb: rgba(255, 255, 255, 0.08);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.12);
 }
 
 /* ═══════════════════════════════════════
-   雾白 — 柔光浅色
+   雾白 — Soft Light (macOS light feel)
    ═══════════════════════════════════════ */
 [data-theme="wubai"] {
-  --color-primary: #2c2825;
-  --color-primary-hover: #44403c;
+  --color-primary: #007aff;
+  --color-primary-hover: #0066d6;
   --color-primary-text: #ffffff;
-  --color-primary-soft: rgba(44, 40, 37, 0.1);
-  --color-primary-glow: rgba(44, 40, 37, 0);
+  --color-primary-soft: rgba(0, 122, 255, 0.06);
+  --color-primary-glow: transparent;
 
-  --color-accent-teal: #78716c;
-  --color-accent-violet: #78716c;
-  --color-accent-lime: #78716c;
+  --color-accent-teal: #34c759;
+  --color-accent-violet: #5856d6;
+  --color-accent-lime: #34c759;
 
-  --color-bg: #f5f3f0;
+  --color-bg: #fbfbfb;
   --color-panel: #ffffff;
   --color-panel-strong: #ffffff;
-  --color-panel-hover: #faf9f7;
-  --color-panel-active: #f0ede8;
+  --color-panel-hover: #f5f5f5;
+  --color-panel-active: #efefef;
 
-  --color-text: #2c2825;
-  --color-text-secondary: #5a5550;
-  --color-text-muted: #8a8580;
-  --color-text-disabled: #c5c0b8;
+  --color-text: #1d1d1f;
+  --color-text-secondary: #86868b;
+  --color-text-muted: #aeaeb2;
+  --color-text-disabled: #d1d1d6;
 
-  --color-border: #e8e5e0;
-  --color-border-strong: #d8d4ce;
+  --color-border: rgba(0, 0, 0, 0.06);
+  --color-border-strong: rgba(0, 0, 0, 0.10);
 
-  --color-success: #22c55e;
-  --color-warning: #eab308;
-  --color-warning-glow: rgba(234, 179, 8, 0.5);
-  --color-error: #ef4444;
-  --color-error-light: #fecaca;
-  --color-error-btn-bg: rgba(239, 68, 68, 0.08);
-  --color-error-btn-border: rgba(239, 68, 68, 0.18);
-  --color-error-btn-bg-hover: rgba(239, 68, 68, 0.14);
-  --color-error-btn-border-hover: rgba(239, 68, 68, 0.3);
-  --color-warning-box-bg: rgba(234, 179, 8, 0.08);
-  --color-warning-box-border: rgba(234, 179, 8, 0.18);
-  --color-info: #3b82f6;
-  --color-pending: #a8a29e;
+  --color-success: #34c759;
+  --color-warning: #ff9500;
+  --color-warning-glow: rgba(255, 149, 0, 0.4);
+  --color-error: #ff3b30;
+  --color-error-light: #ff453a;
+  --color-error-btn-bg: rgba(255, 59, 48, 0.06);
+  --color-error-btn-border: rgba(255, 59, 48, 0.14);
+  --color-error-btn-bg-hover: rgba(255, 59, 48, 0.12);
+  --color-error-btn-border-hover: rgba(255, 59, 48, 0.24);
+  --color-warning-box-bg: rgba(255, 149, 0, 0.06);
+  --color-warning-box-border: rgba(255, 149, 0, 0.14);
+  --color-info: #007aff;
+  --color-pending: #c7c7cc;
 
-  --color-status-downloading: #3b82f6;
-  --color-status-downloading-bg: #eff6ff;
-  --color-status-downloading-border: #dbeafe;
-  --color-status-completed: #22c55e;
-  --color-status-completed-bg: #f0fdf4;
-  --color-status-completed-border: #dcfce7;
-  --color-status-paused: #eab308;
-  --color-status-paused-bg: #fefce8;
-  --color-status-paused-border: #fef08a;
-  --color-status-failed: #ef4444;
-  --color-status-failed-bg: #fef2f2;
-  --color-status-failed-border: #fecaca;
+  --color-status-downloading: #007aff;
+  --color-status-downloading-bg: rgba(0, 122, 255, 0.06);
+  --color-status-downloading-border: rgba(0, 122, 255, 0.14);
+  --color-status-completed: #34c759;
+  --color-status-completed-bg: rgba(52, 199, 89, 0.06);
+  --color-status-completed-border: rgba(52, 199, 89, 0.14);
+  --color-status-paused: #ff9500;
+  --color-status-paused-bg: rgba(255, 149, 0, 0.06);
+  --color-status-paused-border: rgba(255, 149, 0, 0.14);
+  --color-status-failed: #ff3b30;
+  --color-status-failed-bg: rgba(255, 59, 48, 0.06);
+  --color-status-failed-border: rgba(255, 59, 48, 0.14);
 
-  --color-file-video: #dc4446;
-  --color-file-video-bg: #fef2f2;
-  --color-file-video-border: #fecaca;
-  --color-file-audio: #5a9abf;
-  --color-file-audio-bg: #eff6ff;
-  --color-file-audio-border: #dbeafe;
-  --color-file-archive: #c89060;
-  --color-file-archive-bg: #fefce8;
-  --color-file-archive-border: #fef08a;
-  --color-file-document: #78716c;
-  --color-file-document-bg: #f5f3f0;
-  --color-file-document-border: #e8e5e0;
-  --color-file-image: #e06080;
-  --color-file-image-bg: #fdf2f8;
-  --color-file-image-border: #fbcfe8;
+  --color-file-video: #ff2d55;
+  --color-file-video-bg: rgba(255, 45, 85, 0.05);
+  --color-file-video-border: rgba(255, 45, 85, 0.12);
+  --color-file-audio: #007aff;
+  --color-file-audio-bg: rgba(0, 122, 255, 0.05);
+  --color-file-audio-border: rgba(0, 122, 255, 0.12);
+  --color-file-archive: #ff9500;
+  --color-file-archive-bg: rgba(255, 149, 0, 0.05);
+  --color-file-archive-border: rgba(255, 149, 0, 0.12);
+  --color-file-document: #5856d6;
+  --color-file-document-bg: rgba(88, 86, 214, 0.05);
+  --color-file-document-border: rgba(88, 86, 214, 0.12);
+  --color-file-image: #ff2d55;
+  --color-file-image-bg: rgba(255, 45, 85, 0.05);
+  --color-file-image-border: rgba(255, 45, 85, 0.12);
 
-  --color-tree-folder: #c89060;
-  --color-tree-archive: #c89060;
-  --color-tree-document: #78716c;
-  --color-tree-music: #5a9abf;
-  --color-tree-program: #5a9e7a;
-  --color-tree-video: #5a9abf;
+  --color-tree-folder: #ff9500;
+  --color-tree-archive: #ff9500;
+  --color-tree-document: #5856d6;
+  --color-tree-music: #007aff;
+  --color-tree-program: #34c759;
+  --color-tree-video: #ff2d55;
   --color-tree-download: var(--color-primary);
-  --color-tree-done: #5a9e7a;
-  --color-tree-site: #78716c;
-  --color-tree-queue: #c89060;
+  --color-tree-done: var(--color-success);
+  --color-tree-site: #5856d6;
+  --color-tree-queue: #ff9500;
 
-  --color-overlay: rgba(0, 0, 0, 0.2);
+  --color-overlay: rgba(0, 0, 0, 0.16);
   --color-dialog-bg: #ffffff;
-  --color-dialog-header-bg: #faf9f7;
-  --color-dialog-footer-bg: #faf9f7;
+  --color-dialog-header-bg: #fafafa;
+  --color-dialog-footer-bg: #fafafa;
   --color-input-bg: #ffffff;
-  --color-input-border: #e8e5e0;
-  --color-input-focus-border: #2c2825;
-  --color-input-focus-ring: rgba(44, 40, 37, 0.08);
-  --color-contextmenu-bg: #ffffff;
+  --color-input-border: rgba(0, 0, 0, 0.08);
+  --color-input-focus-border: var(--color-primary);
+  --color-input-focus-ring: rgba(0, 122, 255, 0.10);
+  --color-contextmenu-bg: rgba(255, 255, 255, 0.92);
 
-  --color-selected-bg: #f5f3f0;
-  --color-selected-border: #d8d4ce;
-  --color-active-sidebar-bg: #f0ede8;
-  --color-active-sidebar-border: #d8d4ce;
+  --color-selected-bg: rgba(0, 122, 255, 0.06);
+  --color-selected-border: rgba(0, 122, 255, 0.18);
+  --color-active-sidebar-bg: rgba(0, 122, 255, 0.06);
+  --color-active-sidebar-border: rgba(0, 122, 255, 0.18);
 
-  --color-progress-fill: linear-gradient(90deg, #a8a29e, #78716c);
+  --color-progress-fill: linear-gradient(90deg, #007aff, rgba(0, 122, 255, 0.7));
 
-  --bg-gradient: #f5f3f0;
-  --bg-grid-color: rgba(0, 0, 0, 0.02);
-  --bg-grid-line-color: rgba(0, 0, 0, 0.015);
+  --bg-gradient: #fbfbfb;
+  --bg-grid-color: rgba(0, 0, 0, 0.015);
+  --bg-grid-line-color: rgba(0, 0, 0, 0.01);
   --bg-noise-opacity: 0;
 
-  --font-sans: 'Instrument Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
 
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08);
   --shadow-glow-primary: 0 0 0 transparent;
 
-  --glass-bg: #ffffff;
-  --glass-border: #e8e5e0;
-  --glass-blur: blur(0px);
-  --glass-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(0, 0, 0, 0.04);
+  --glass-blur: blur(20px) saturate(1.6);
+  --glass-shadow: 0 1px 0 rgba(255,255,255,0.4) inset;
 
-  --scrollbar-thumb: #e0ddd8;
-  --scrollbar-thumb-hover: #d0ccc6;
+  --scrollbar-thumb: rgba(0, 0, 0, 0.10);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.18);
 }
 
 /* ═══════════════════════════════════════
-   暖砂 — 温润深色（暖棕 + 焦糖）
+   暖砂 — Warm Premium (caramel + warm dark)
    ═══════════════════════════════════════ */
 [data-theme="nuansha"] {
   --color-primary: #d4a574;
   --color-primary-hover: #c89060;
   --color-primary-text: #1a1714;
-  --color-primary-soft: rgba(212, 165, 116, 0.15);
-  --color-primary-glow: rgba(212, 165, 116, 0);
+  --color-primary-soft: rgba(212, 165, 116, 0.10);
+  --color-primary-glow: rgba(212, 165, 116, 0.06);
 
   --color-accent-teal: #7db4d8;
   --color-accent-violet: #b0a0d0;
   --color-accent-lime: #a0c878;
 
-  --color-bg: #1a1714;
-  --color-panel: rgba(255, 255, 255, 0.04);
-  --color-panel-strong: rgba(255, 255, 255, 0.06);
-  --color-panel-hover: rgba(255, 255, 255, 0.07);
-  --color-panel-active: rgba(255, 255, 255, 0.09);
+  --color-bg: #141210;
+  --color-panel: rgba(255, 255, 255, 0.03);
+  --color-panel-strong: rgba(255, 255, 255, 0.045);
+  --color-panel-hover: rgba(255, 255, 255, 0.05);
+  --color-panel-active: rgba(255, 255, 255, 0.07);
 
-  --color-text: #e8ddd2;
-  --color-text-secondary: #c8beb4;
-  --color-text-muted: #8a7e72;
-  --color-text-disabled: #4a433c;
+  --color-text: #ede4da;
+  --color-text-secondary: #a89888;
+  --color-text-muted: #6a5e52;
+  --color-text-disabled: #3a332c;
 
-  --color-border: #2e2a24;
-  --color-border-strong: #3a352e;
+  --color-border: rgba(255, 255, 255, 0.05);
+  --color-border-strong: rgba(255, 255, 255, 0.09);
 
   --color-success: #8bc5a0;
   --color-warning: #d4a574;
   --color-warning-glow: rgba(212, 165, 116, 0.5);
   --color-error: #d88080;
   --color-error-light: #e8baba;
-  --color-error-btn-bg: rgba(216, 128, 128, 0.1);
-  --color-error-btn-border: rgba(216, 128, 128, 0.2);
-  --color-error-btn-bg-hover: rgba(216, 128, 128, 0.16);
-  --color-error-btn-border-hover: rgba(216, 128, 128, 0.3);
-  --color-warning-box-bg: rgba(212, 165, 116, 0.1);
-  --color-warning-box-border: rgba(212, 165, 116, 0.18);
+  --color-error-btn-bg: rgba(216, 128, 128, 0.08);
+  --color-error-btn-border: rgba(216, 128, 128, 0.16);
+  --color-error-btn-bg-hover: rgba(216, 128, 128, 0.14);
+  --color-error-btn-border-hover: rgba(216, 128, 128, 0.28);
+  --color-warning-box-bg: rgba(212, 165, 116, 0.08);
+  --color-warning-box-border: rgba(212, 165, 116, 0.16);
   --color-info: #7db4d8;
-  --color-pending: #6a6058;
+  --color-pending: #5a5048;
 
   --color-status-downloading: #7db4d8;
-  --color-status-downloading-bg: rgba(90, 154, 191, 0.1);
-  --color-status-downloading-border: rgba(90, 154, 191, 0.18);
+  --color-status-downloading-bg: rgba(90, 154, 191, 0.08);
+  --color-status-downloading-border: rgba(90, 154, 191, 0.16);
   --color-status-completed: #8bc5a0;
-  --color-status-completed-bg: rgba(106, 173, 130, 0.1);
-  --color-status-completed-border: rgba(106, 173, 130, 0.18);
+  --color-status-completed-bg: rgba(106, 173, 130, 0.08);
+  --color-status-completed-border: rgba(106, 173, 130, 0.16);
   --color-status-paused: #d4a574;
-  --color-status-paused-bg: rgba(200, 144, 96, 0.1);
-  --color-status-paused-border: rgba(200, 144, 96, 0.18);
+  --color-status-paused-bg: rgba(200, 144, 96, 0.08);
+  --color-status-paused-border: rgba(200, 144, 96, 0.16);
   --color-status-failed: #d88080;
-  --color-status-failed-bg: rgba(192, 96, 96, 0.1);
-  --color-status-failed-border: rgba(192, 96, 96, 0.18);
+  --color-status-failed-bg: rgba(192, 96, 96, 0.08);
+  --color-status-failed-border: rgba(192, 96, 96, 0.16);
 
   --color-file-video: #d88080;
-  --color-file-video-bg: rgba(192, 96, 96, 0.08);
-  --color-file-video-border: rgba(192, 96, 96, 0.18);
+  --color-file-video-bg: rgba(192, 96, 96, 0.06);
+  --color-file-video-border: rgba(192, 96, 96, 0.14);
   --color-file-audio: #7db4d8;
-  --color-file-audio-bg: rgba(90, 154, 191, 0.08);
-  --color-file-audio-border: rgba(90, 154, 191, 0.18);
+  --color-file-audio-bg: rgba(90, 154, 191, 0.06);
+  --color-file-audio-border: rgba(90, 154, 191, 0.14);
   --color-file-archive: #d4a574;
-  --color-file-archive-bg: rgba(200, 144, 96, 0.08);
-  --color-file-archive-border: rgba(200, 144, 96, 0.18);
+  --color-file-archive-bg: rgba(200, 144, 96, 0.06);
+  --color-file-archive-border: rgba(200, 144, 96, 0.14);
   --color-file-document: #b0a0d0;
-  --color-file-document-bg: rgba(160, 144, 192, 0.08);
-  --color-file-document-border: rgba(160, 144, 192, 0.18);
+  --color-file-document-bg: rgba(160, 144, 192, 0.06);
+  --color-file-document-border: rgba(160, 144, 192, 0.14);
   --color-file-image: #d08898;
-  --color-file-image-bg: rgba(192, 120, 140, 0.08);
-  --color-file-image-border: rgba(192, 120, 140, 0.18);
+  --color-file-image-bg: rgba(192, 120, 140, 0.06);
+  --color-file-image-border: rgba(192, 120, 140, 0.14);
 
   --color-tree-folder: #d4a574;
   --color-tree-archive: #c89060;
   --color-tree-document: #b0a0d0;
   --color-tree-music: #7db4d8;
   --color-tree-program: #8bc5a0;
-  --color-tree-video: #7db4d8;
+  --color-tree-video: #d88080;
   --color-tree-download: var(--color-primary);
   --color-tree-done: var(--color-success);
   --color-tree-site: #b0a0d0;
   --color-tree-queue: #d4a574;
 
   --color-overlay: rgba(0, 0, 0, 0.5);
-  --color-dialog-bg: #211e1a;
+  --color-dialog-bg: #1e1b18;
   --color-dialog-header-bg: rgba(255, 255, 255, 0.02);
-  --color-dialog-footer-bg: rgba(0, 0, 0, 0.3);
-  --color-input-bg: rgba(255, 255, 255, 0.05);
-  --color-input-border: #3a352e;
-  --color-input-focus-border: #d4a574;
-  --color-input-focus-ring: rgba(212, 165, 116, 0.1);
-  --color-contextmenu-bg: rgba(26, 23, 20, 0.96);
+  --color-dialog-footer-bg: rgba(0, 0, 0, 0.25);
+  --color-input-bg: rgba(255, 255, 255, 0.03);
+  --color-input-border: rgba(255, 255, 255, 0.07);
+  --color-input-focus-border: var(--color-primary);
+  --color-input-focus-ring: rgba(212, 165, 116, 0.10);
+  --color-contextmenu-bg: rgba(20, 18, 16, 0.96);
 
-  --color-selected-bg: #2e2a24;
-  --color-selected-border: #3a352e;
-  --color-active-sidebar-bg: #2e2a24;
-  --color-active-sidebar-border: #3a352e;
+  --color-selected-bg: rgba(212, 165, 116, 0.06);
+  --color-selected-border: rgba(212, 165, 116, 0.16);
+  --color-active-sidebar-bg: rgba(212, 165, 116, 0.06);
+  --color-active-sidebar-border: rgba(212, 165, 116, 0.16);
 
-  --color-progress-fill: linear-gradient(90deg, #d4a574, #c89060);
+  --color-progress-fill: linear-gradient(90deg, #d4a574, rgba(200, 144, 96, 0.7));
 
   --bg-gradient:
-    linear-gradient(118deg, rgba(212, 165, 116, 0.12) 0%, transparent 31%),
-    linear-gradient(204deg, rgba(125, 180, 216, 0.08) 0%, transparent 34%),
-    linear-gradient(324deg, rgba(176, 160, 208, 0.1) 0%, transparent 38%),
-    linear-gradient(135deg, #171512 0%, #1d1a16 48%, #151310 100%);
-  --bg-grid-color: rgba(255, 255, 255, 0.02);
-  --bg-grid-line-color: rgba(255, 255, 255, 0.015);
-  --bg-noise-opacity: 0.04;
+    linear-gradient(118deg, rgba(212, 165, 116, 0.08) 0%, transparent 31%),
+    linear-gradient(204deg, rgba(125, 180, 216, 0.05) 0%, transparent 34%),
+    linear-gradient(324deg, rgba(176, 160, 208, 0.06) 0%, transparent 38%),
+    linear-gradient(135deg, #121010 0%, #161412 48%, #100e0c 100%);
+  --bg-grid-color: rgba(255, 255, 255, 0.015);
+  --bg-grid-line-color: rgba(255, 255, 255, 0.01);
+  --bg-noise-opacity: 0.03;
 
-  --font-sans: 'Plus Jakarta Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
 
-  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 18px 50px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 30px 70px rgba(0, 0, 0, 0.45);
-  --shadow-glow-primary: 0 0 0 transparent;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.30);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.40);
+  --shadow-glow-primary: 0 0 24px rgba(212, 165, 116, 0.04);
 
-  --glass-bg: rgba(255, 255, 255, 0.04);
-  --glass-border: #2e2a24;
-  --glass-blur: blur(12px);
-  --glass-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --glass-bg: rgba(24, 22, 20, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.05);
+  --glass-blur: blur(20px) saturate(1.3);
+  --glass-shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 8px 32px rgba(0,0,0,0.28);
 
-  --scrollbar-thumb: #2e2a24;
-  --scrollbar-thumb-hover: #3a352e;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.12);
 }
 
 /* ─── Shared utilities ─── */
@@ -512,7 +517,7 @@
 }
 
 ::-webkit-scrollbar {
-  width: 7px;
+  width: 6px;
 }
 
 ::-webkit-scrollbar-track {

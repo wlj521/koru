@@ -25,10 +25,6 @@ const tree: TreeNode[] = [
       { key: 'video', label: '视频', icon: 'video' },
     ],
   },
-  { key: 'unfinished', label: '未完成', icon: 'download' },
-  { key: 'completed', label: '已完成', icon: 'done' },
-  { key: 'site', label: '站点抓取方案', icon: 'site' },
-  { key: 'queue', label: '队列', icon: 'queue' },
 ]
 
 function isActive(key: string) {
@@ -56,228 +52,264 @@ function toggleNode(key: string) {
 
 <template>
   <nav class="category-panel">
-    <div class="panel-title">
-      <span>分类</span>
+    <div class="panel-header">
+      <span class="panel-title">分类</span>
     </div>
 
-    <ul class="tree-list">
-      <li v-for="node in tree" :key="node.key" class="tree-node">
-        <div
-          class="tree-item"
-          :class="{ active: isActive(node.key) }"
-          @click="setFilter(node.key)"
-        >
-          <button
-            v-if="node.children"
-            type="button"
-            class="expander"
-            :title="isExpanded(node.key) ? '收起' : '展开'"
-            @click.stop="toggleNode(node.key)"
-          >
-            {{ isExpanded(node.key) ? '−' : '+' }}
-          </button>
-          <span v-else class="expander-placeholder"></span>
-          <span class="node-icon" :class="node.icon" aria-hidden="true"></span>
-          <span class="node-label">{{ node.label }}</span>
-          <span class="node-count">{{ store.countByFilter(node.key) }}</span>
-        </div>
+    <div class="nav-content">
+      <div class="nav-section">
+        <div class="nav-label">任务</div>
 
-        <ul v-if="node.children && isExpanded(node.key)" class="tree-children">
-          <li v-for="child in node.children" :key="child.key" class="tree-node child">
+        <template v-for="node in tree" :key="node.key">
+          <div
+            class="nav-item"
+            :class="{ active: isActive(node.key) }"
+            @click="setFilter(node.key)"
+          >
+            <span class="nav-icon" :class="node.icon" aria-hidden="true">
+              <svg v-if="node.icon === 'folder'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              </svg>
+            </span>
+            <span class="nav-label-text">{{ node.label }}</span>
+            <span class="nav-count">{{ store.countByFilter(node.key) }}</span>
+          </div>
+
+          <div v-if="node.children && isExpanded(node.key)" class="nav-children">
             <div
-              class="tree-item child-item"
+              v-for="child in node.children"
+              :key="child.key"
+              class="nav-item child"
               :class="{ active: isActive(child.key) }"
               @click="setFilter(child.key)"
             >
-              <span class="branch"></span>
-              <span class="node-icon" :class="child.icon" aria-hidden="true"></span>
-              <span class="node-label">{{ child.label }}</span>
-              <span class="node-count">{{ store.countByFilter(child.key) }}</span>
+              <span class="nav-icon" :class="child.icon" aria-hidden="true">
+                <svg v-if="child.icon === 'archive'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="18" rx="2"/>
+                  <path d="M8 3v4"/><path d="M12 3v4"/><path d="M16 3v4"/>
+                  <path d="M8 11h8"/>
+                </svg>
+                <svg v-else-if="child.icon === 'document'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>
+                </svg>
+                <svg v-else-if="child.icon === 'music'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+                </svg>
+                <svg v-else-if="child.icon === 'program'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+                </svg>
+                <svg v-else-if="child.icon === 'video'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+                </svg>
+              </span>
+              <span class="nav-label-text">{{ child.label }}</span>
+              <span class="nav-count">{{ store.countByFilter(child.key) }}</span>
             </div>
-          </li>
-        </ul>
-      </li>
-    </ul>
+          </div>
+        </template>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">状态</div>
+
+        <div class="nav-item" :class="{ active: isActive('unfinished') }" @click="setFilter('unfinished')">
+          <span class="nav-icon download" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+            </svg>
+          </span>
+          <span class="nav-label-text">未完成</span>
+          <span class="nav-count">{{ store.countByFilter('unfinished') }}</span>
+        </div>
+
+        <div class="nav-item" :class="{ active: isActive('completed') }" @click="setFilter('completed')">
+          <span class="nav-icon done" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+          </span>
+          <span class="nav-label-text">已完成</span>
+          <span class="nav-count">{{ store.countByFilter('completed') }}</span>
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">工具</div>
+
+        <div class="nav-item" :class="{ active: isActive('site') }" @click="setFilter('site')">
+          <span class="nav-icon site" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/>
+            </svg>
+          </span>
+          <span class="nav-label-text">站点抓取方案</span>
+          <span class="nav-count">{{ store.countByFilter('site') }}</span>
+        </div>
+
+        <div class="nav-item" :class="{ active: isActive('queue') }" @click="setFilter('queue')">
+          <span class="nav-icon queue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3h-8v4h8z"/>
+            </svg>
+          </span>
+          <span class="nav-label-text">队列</span>
+          <span class="nav-count">{{ store.countByFilter('queue') }}</span>
+        </div>
+      </div>
+    </div>
   </nav>
 </template>
 
 <style scoped>
 .category-panel {
   height: 100%;
-  padding: 10px 8px;
-  color: var(--color-text-secondary);
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-header {
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
 }
 
 .panel-title {
-  height: 30px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nav-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 6px;
+}
+
+.nav-section {
+  padding: 4px 0;
+}
+
+.nav-section + .nav-section {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.nav-label {
+  padding: 2px 8px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nav-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 5px 7px;
-  color: var(--color-text);
-  font-size: 11px;
-  font-weight: 400;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.panel-close {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 4px;
-  color: var(--color-text-muted);
-  background: transparent;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
   cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  transition: all 0.12s ease;
+  position: relative;
 }
 
-.panel-close:hover {
+.nav-item:hover {
   color: var(--color-text);
   background: var(--color-panel-hover);
 }
 
-.tree-list,
-.tree-children {
-  list-style: none;
+.nav-item.active {
+  color: var(--color-text);
+  background: var(--color-active-sidebar-bg);
 }
 
-.tree-list {
-  padding-top: 10px;
-}
-
-.tree-node {
-  position: relative;
-}
-
-.tree-children {
-  position: relative;
-  margin-left: 18px;
-  padding-left: 10px;
-}
-
-.tree-children::before {
+.nav-item.active::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 11px;
   left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 16px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-primary);
+}
+
+.nav-item.child {
+  margin-left: 24px;
+  position: relative;
+}
+
+.nav-item.child::after {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 0;
+  bottom: 0;
   width: 1px;
   background: var(--color-border);
 }
 
-.tree-item {
-  width: 100%;
-  height: 28px;
+.nav-icon {
+  width: 18px;
+  height: 18px;
   display: grid;
-  grid-template-columns: 18px 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: var(--color-text-secondary);
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-.tree-item:hover {
-  color: var(--color-text);
-  background: var(--color-panel-hover);
-}
-
-.tree-item.active {
-  color: var(--color-text);
-  background: var(--color-active-sidebar-bg);
-  border-color: var(--color-active-sidebar-border);
-}
-
-.child-item {
-  grid-template-columns: 14px 22px minmax(0, 1fr) auto;
-}
-
-.expander {
-  width: 14px;
-  height: 14px;
-  display: inline-grid;
   place-items: center;
-  justify-self: center;
-  border: 1px solid var(--color-border);
-  border-radius: 2px;
-  color: var(--color-text-muted);
-  background: var(--color-panel);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.6;
+  transition: opacity 0.12s;
 }
 
-.expander:hover {
-  color: var(--color-text);
-  border-color: var(--color-border-strong);
-  background: var(--color-panel-hover);
+.nav-item:hover .nav-icon,
+.nav-item.active .nav-icon { opacity: 1; }
+
+.nav-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
-.expander-placeholder {
-  width: 14px;
-  height: 14px;
-  justify-self: center;
-}
+.nav-icon.folder { color: var(--color-primary); }
+.nav-icon.archive { color: var(--color-tree-archive); }
+.nav-icon.document { color: var(--color-tree-document); }
+.nav-icon.music { color: var(--color-tree-music); }
+.nav-icon.program { color: var(--color-tree-program); }
+.nav-icon.video { color: var(--color-tree-video); }
+.nav-icon.download { color: var(--color-tree-download); }
+.nav-icon.done { color: var(--color-tree-done); }
+.nav-icon.site { color: var(--color-tree-site); }
+.nav-icon.queue { color: var(--color-tree-queue); }
 
-.branch {
-  width: 13px;
-  height: 1px;
-  background: var(--color-border);
-}
-
-.node-icon {
-  width: 20px;
-  height: 20px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
-.node-icon::before {
-  display: block;
-}
-
-.node-icon.folder::before { content: '▰'; color: var(--color-tree-folder); }
-.node-icon.archive::before { content: '▦'; color: var(--color-tree-archive); }
-.node-icon.document::before { content: '□'; color: var(--color-tree-document); }
-.node-icon.music::before { content: '♪'; color: var(--color-tree-music); }
-.node-icon.program::before { content: '▣'; color: var(--color-tree-program); }
-.node-icon.video::before { content: '▤'; color: var(--color-tree-video); }
-.node-icon.download::before { content: '⬇'; color: var(--color-tree-download); }
-.node-icon.done::before { content: '✓'; color: var(--color-tree-done); }
-.node-icon.site::before { content: '◎'; color: var(--color-tree-site); }
-.node-icon.queue::before { content: '▥'; color: var(--color-tree-queue); }
-
-.node-label {
+.nav-label-text {
   min-width: 0;
   overflow: hidden;
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.node-count {
+.nav-count {
+  margin-left: auto;
   min-width: 20px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 999px;
-  color: var(--color-text-muted);
   background: var(--color-panel);
+  color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: 10px;
+  font-weight: 500;
   text-align: center;
+  line-height: 1.6;
 }
 
-.active .node-count {
-  color: var(--color-text);
-  background: var(--color-panel-hover);
+.nav-item.active .nav-count {
+  background: var(--color-active-sidebar-bg);
+  color: var(--color-primary);
 }
 </style>

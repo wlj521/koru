@@ -107,8 +107,7 @@ onBeforeUnmount(() => {
       <span class="th-time">下载时间</span>
       <span class="th-size">大小</span>
       <span class="th-status">状态</span>
-      <span class="th-speed">速度</span>
-      <span class="th-remaining">剩余</span>
+      <span class="th-source">来源</span>
     </div>
 
     <div class="table-body">
@@ -185,14 +184,13 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 0 4px 0;
+  border-radius: var(--radius-lg);
 }
 
 .content-header {
   display: flex;
   align-items: center;
   gap: 12px;
-
   padding: 2px 0 24px;
 }
 
@@ -212,12 +210,16 @@ onBeforeUnmount(() => {
 
 .table-header {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 88px 64px 78px 68px 58px;
+  grid-template-columns: minmax(180px, 1fr) 100px 80px 90px 80px;
   gap: 8px;
-  padding: 0 16px 8px;
+  padding: 0 20px;
+  height: 34px;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 400;
+  letter-spacing: 0.02em;
 }
 
 .th-time {
@@ -225,8 +227,7 @@ onBeforeUnmount(() => {
 }
 
 .th-size,
-.th-speed,
-.th-remaining {
+.th-source {
   text-align: right;
 }
 
@@ -234,7 +235,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 0 4px 6px 0;
+  padding: 8px 8px;
 }
 
 .empty {
@@ -243,7 +244,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-sm);
 }
 
 .task-menu {
@@ -252,7 +253,7 @@ onBeforeUnmount(() => {
   width: 214px;
   padding: 6px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--color-contextmenu-bg);
   box-shadow: var(--shadow-md), inset 0 1px 0 var(--color-panel-strong);
   backdrop-filter: blur(18px);
@@ -266,13 +267,14 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 0 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-xs, 6px);
   color: var(--color-text-secondary);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-base);
+  font-weight: 500;
   text-align: left;
+  transition: all 0.12s ease;
 }
 
 .task-menu button:hover:not(:disabled) {
@@ -300,20 +302,19 @@ onBeforeUnmount(() => {
 .menu-error {
   margin: 6px 4px 2px;
   padding: 7px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   color: var(--color-error-light);
   background: var(--color-error-btn-bg);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   line-height: 1.35;
 }
 
 @media (max-width: 1180px) {
   .table-header {
-    grid-template-columns: minmax(180px, 1fr) 88px 64px 78px;
+    grid-template-columns: minmax(180px, 1fr) 100px 80px 90px;
   }
 
-  .th-speed,
-  .th-remaining {
+  .th-source {
     display: none;
   }
 }

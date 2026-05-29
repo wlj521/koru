@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type ThemeName = 'yanhui' | 'moyin' | 'wubai' | 'nuansha'
+export type ThemeName = 'yanhui' | 'wubai'
 
 export interface ThemeMeta {
   name: ThemeName
@@ -15,35 +15,19 @@ export interface ThemeMeta {
 export const THEMES: ThemeMeta[] = [
   {
     name: 'yanhui',
-    label: '岩灰',
-    description: '硬朗工业',
-    bgPreview: '#161618',
-    accentPreview: '#3b82f6',
-    textPreview: '#e4e4e7',
-  },
-  {
-    name: 'moyin',
-    label: '墨隐',
-    description: '纯净极简',
-    bgPreview: '#0a0a0a',
-    accentPreview: '#e8e8e8',
-    textPreview: '#e8e8e8',
+    label: '深色',
+    description: 'Dark Mode',
+    bgPreview: '#0f0f11',
+    accentPreview: '#5b9cf5',
+    textPreview: '#ececef',
   },
   {
     name: 'wubai',
-    label: '雾白',
-    description: '柔光浅色',
-    bgPreview: '#f5f3f0',
-    accentPreview: '#2c2825',
-    textPreview: '#2c2825',
-  },
-  {
-    name: 'nuansha',
-    label: '暖砂',
-    description: '温润深色',
-    bgPreview: '#1a1714',
-    accentPreview: '#d4a574',
-    textPreview: '#e8ddd2',
+    label: '浅色',
+    description: 'Light Mode',
+    bgPreview: '#f5f5f7',
+    accentPreview: '#007aff',
+    textPreview: '#1d1d1f',
   },
 ]
 

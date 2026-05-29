@@ -70,35 +70,35 @@ function formatDate(value: string | null): string {
       </div>
 
       <dl class="detail-list">
-        <div>
+        <div class="detail-list-item">
           <dt>文件大小</dt>
           <dd>{{ formatSize(task.total_size) }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>已下载</dt>
           <dd>{{ formatSize(task.downloaded_size) }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>线程数</dt>
           <dd>{{ task.segments }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>来源</dt>
           <dd>{{ task.platform || 'generic' }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>保存路径</dt>
           <dd :title="task.save_path">{{ task.save_path || '—' }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>创建时间</dt>
           <dd>{{ formatDate(task.created_at) }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>完成时间</dt>
           <dd>{{ formatDate(task.completed_at) }}</dd>
         </div>
-        <div>
+        <div class="detail-list-item">
           <dt>链接</dt>
           <dd :title="task.url">{{ task.url }}</dd>
         </div>
@@ -134,21 +134,22 @@ function formatDate(value: string | null): string {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 18px;
 }
 
 .detail-header {
   min-width: 0;
+  padding: 18px 16px 14px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .detail-eyebrow {
   display: block;
-  margin-bottom: 7px;
-  color: var(--color-accent-lime);
+  margin-bottom: 6px;
+  color: var(--color-primary);
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.6px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -156,7 +157,8 @@ function formatDate(value: string | null): string {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 16px;
+  font-size: var(--font-size-md);
+  font-weight: 400;
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -166,42 +168,61 @@ function formatDate(value: string | null): string {
   width: fit-content;
   display: inline-flex;
   align-items: center;
-  min-height: 25px;
-  margin-top: 12px;
-  padding: 0 10px;
+  gap: 5px;
+  min-height: 22px;
+  margin-top: 10px;
+  padding: 0 8px;
   border-radius: 999px;
   color: var(--color-text-secondary);
   background: var(--color-panel);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
+}
+
+.status-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .status-badge.downloading {
   color: var(--color-status-downloading);
   background: var(--color-status-downloading-bg);
 }
+.status-badge.downloading::before {
+  background: var(--color-status-downloading);
+}
 
 .status-badge.completed {
   color: var(--color-status-completed);
   background: var(--color-status-completed-bg);
+}
+.status-badge.completed::before {
+  background: var(--color-status-completed);
 }
 
 .status-badge.paused {
   color: var(--color-status-paused);
   background: var(--color-status-paused-bg);
 }
+.status-badge.paused::before {
+  background: var(--color-status-paused);
+}
 
 .status-badge.failed {
   color: var(--color-status-failed);
   background: var(--color-status-failed-bg);
 }
+.status-badge.failed::before {
+  background: var(--color-status-failed);
+}
 
 .progress-card {
-  margin: 18px 0 14px;
-  padding: 13px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-panel);
+  margin: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .progress-copy {
@@ -210,82 +231,93 @@ function formatDate(value: string | null): string {
   justify-content: space-between;
   gap: 12px;
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
 }
 
 .progress-copy strong {
-  color: var(--color-accent-teal);
+  color: var(--color-primary);
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: var(--font-size-md);
+  font-weight: 600;
 }
 
 .progress-track {
-  height: 6px;
-  margin-top: 11px;
+  height: 4px;
+  margin-top: 10px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-panel);
+  background: var(--color-panel-active);
 }
 
 .progress-fill {
   height: 100%;
   border-radius: inherit;
   background: var(--color-progress-fill);
-  transition: width 0.24s ease;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .detail-list {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  padding: 0 16px;
 }
 
-.detail-list div {
-  padding: 11px 0;
-  border-top: 1px solid var(--color-border);
+.detail-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.detail-list-item:last-child {
+  border-bottom: none;
 }
 
 .detail-list dt {
-  margin-bottom: 5px;
   color: var(--color-text-muted);
   font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.6px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .detail-list dd {
   overflow: hidden;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .error-box {
-  margin-top: 12px;
+  margin: 12px 16px 0;
   padding: 10px;
   border: 1px solid var(--color-error-btn-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--color-error-light);
   background: var(--color-error-btn-bg);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .delete-btn {
-  height: 38px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-top: 14px;
+  margin: 14px 16px;
   border: 1px solid var(--color-error-btn-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--color-error-light);
   background: var(--color-error-btn-bg);
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  transition: all 0.15s ease;
 }
 
 .delete-btn:hover {
@@ -304,14 +336,14 @@ function formatDate(value: string | null): string {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .detail-empty svg {
-  width: 42px;
-  height: 42px;
-  opacity: 0.48;
+  width: 36px;
+  height: 36px;
+  opacity: 0.3;
 }
 </style>

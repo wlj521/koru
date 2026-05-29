@@ -67,13 +67,13 @@ onBeforeUnmount(() => {
   min-width: 860px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 8px;
+  gap: 6px;
+  padding: 6px;
 }
 
 .toolbar {
   min-height: var(--toolbar-height);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: visible;
 }
 
@@ -81,26 +81,31 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(540px, 1fr) minmax(260px, 320px);
-  gap: 22px;
+  grid-template-columns: var(--sidebar-width) 1fr 280px;
+  gap: 6px;
 }
 
 .sidebar {
   min-height: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .content {
   min-height: 0;
   display: flex;
   overflow: hidden;
+  border-radius: var(--radius-lg);
 }
 
 .details {
   min-height: 0;
   border-radius: var(--radius-lg);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 @media (max-width: 1220px) {
@@ -109,7 +114,7 @@ onBeforeUnmount(() => {
   }
 
   .main-area {
-    grid-template-columns: 190px minmax(520px, 1fr);
+    grid-template-columns: 190px 1fr;
   }
 
   .details {

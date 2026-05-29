@@ -367,7 +367,7 @@ strong.muted {
   color: var(--color-text-secondary);
   background: var(--color-panel);
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .btn svg {
@@ -377,7 +377,7 @@ strong.muted {
 
 .btn:hover:not(:disabled) {
   color: var(--color-text);
-  background: var(--color-panel-hover);
+  border-color: var(--color-primary);
 }
 
 .btn:disabled {
@@ -393,8 +393,7 @@ strong.muted {
 
 .primary:hover:not(:disabled) {
   color: var(--color-text);
-  border-color: var(--color-accent-teal);
-  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
 }
 
 .btn-link {
@@ -416,10 +415,8 @@ strong.muted {
 }
 
 .btn-close:hover {
-  color: var(--color-primary-text);
+  color: var(--color-text);
   border-color: var(--color-primary);
-  background: var(--color-primary);
-  box-shadow: var(--shadow-glow-primary);
 }
 
 .status-message {
