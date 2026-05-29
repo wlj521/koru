@@ -235,6 +235,7 @@ const VT_STYLES = `
   min-width: 0;
   display: grid;
   gap: 1px;
+  padding-left: 4px;
 }
 .vt-menu__title {
   overflow: hidden;
@@ -251,7 +252,16 @@ const VT_STYLES = `
   font-size: 11px;
 }
 .vt-menu__format {
+  font-weight: 500;
+}
+.vt-menu__format--video {
+  color: #16a34a;
+}
+.vt-menu__format--audio {
   color: #d94526;
+}
+.vt-menu__size {
+  color: #6366f1;
   font-weight: 500;
 }
 .vt-menu__sep {
@@ -2063,13 +2073,21 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     const metaParts = metaText.split(' / ')
     if (metaParts.length >= 2) {
       const frag = document.createDocumentFragment()
-      frag.appendChild(document.createTextNode(metaParts[0]))
-      for (let i = 1; i < metaParts.length; i++) {
-        const sep = document.createTextNode(' / ')
-        frag.appendChild(sep)
+      for (let i = 0; i < metaParts.length; i++) {
+        if (i > 0) frag.appendChild(document.createTextNode(' / '))
         const span = document.createElement('span')
-        span.className = 'vt-menu__format'
-        span.textContent = metaParts[i]
+        const part = metaParts[i]
+        const pu = part.toUpperCase()
+        if (/^\d+(\.\d+)?\s*(B|KB|MB|GB|TB)$/i.test(part.trim())) {
+          span.className = 'vt-menu__size'
+        } else if (['MP4', 'MKV', 'WEBM', 'FLV', 'AVI', 'MOV', 'TS', 'M4A'].includes(pu)) {
+          span.className = 'vt-menu__format vt-menu__format--video'
+        } else if (['MP3', 'AAC', 'OGG', 'OPUS', 'WAV', 'FLAC'].includes(pu)) {
+          span.className = 'vt-menu__format vt-menu__format--audio'
+        } else {
+          span.className = 'vt-menu__format'
+        }
+        span.textContent = part
         frag.appendChild(span)
       }
       meta.appendChild(frag)
