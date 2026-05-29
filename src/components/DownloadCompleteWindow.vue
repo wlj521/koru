@@ -174,8 +174,8 @@ onMounted(() => {
   border-radius: 8px;
   color: var(--color-status-completed);
   background: var(--color-status-completed-bg);
-  font-size: 20px;
-  font-weight: 900;
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -195,8 +195,8 @@ onMounted(() => {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 16px;
-  font-weight: 760;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -222,10 +222,10 @@ onMounted(() => {
 .download-complete .metric {
   min-width: 0;
   display: grid;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 5px;
+  padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--color-panel);
 }
 
@@ -242,7 +242,7 @@ onMounted(() => {
   color: var(--color-text);
   font-family: var(--font-mono);
   font-size: 13px;
-  font-weight: 760;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,15 +255,15 @@ onMounted(() => {
 
 .download-complete .field-block input {
   width: 100%;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   overflow: hidden;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   outline: none;
   color: var(--color-text-secondary);
   background: var(--color-input-bg);
-  font: 12px/34px var(--font-mono);
+  font: 12px/32px var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -289,14 +289,14 @@ onMounted(() => {
 }
 
 .download-complete .action-button {
-  height: 36px;
+  height: 34px;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .download-complete .action-button:hover {

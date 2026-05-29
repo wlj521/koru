@@ -303,13 +303,13 @@ onBeforeUnmount(() => {
 
 .download-progress .percent {
   flex: 0 0 auto;
-  min-width: 54px;
+  min-width: 52px;
   padding: 5px 8px;
   border-radius: 7px;
   color: var(--color-text);
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
-  font-size: 17px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1;
   text-align: center;
 }
@@ -319,8 +319,8 @@ onBeforeUnmount(() => {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 16px;
-  font-weight: 760;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -329,15 +329,15 @@ onBeforeUnmount(() => {
 
 .download-progress .status-pill {
   flex: 0 0 auto;
-  max-width: 180px;
+  max-width: 160px;
   overflow: hidden;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border: 1px solid var(--color-status-downloading-border);
   border-radius: 999px;
   color: var(--color-status-downloading);
   background: var(--color-status-downloading-bg);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
 
 .download-progress .url-strip {
   overflow: hidden;
-  padding: 9px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--color-border);
   border-radius: 6px;
   color: var(--color-text-secondary);
@@ -385,10 +385,10 @@ onBeforeUnmount(() => {
 .download-progress .metric {
   min-width: 0;
   display: grid;
-  gap: 6px;
-  padding: 11px 12px;
+  gap: 5px;
+  padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--color-panel);
 }
 
@@ -404,7 +404,7 @@ onBeforeUnmount(() => {
   color: var(--color-text);
   font-family: var(--font-mono);
   font-size: 13px;
-  font-weight: 760;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
 
 .download-progress .progress-bar {
   flex: 0 0 auto;
-  height: 13px;
+  height: 10px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--color-panel);
@@ -439,15 +439,15 @@ onBeforeUnmount(() => {
 }
 
 .download-progress .action-button {
-  min-width: 108px;
+  min-width: 100px;
   height: 34px;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .download-progress .action-button:hover:not(:disabled) {
@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--color-border);
-  border-radius: 7px;
+  border-radius: 8px;
 }
 
 .download-progress table {

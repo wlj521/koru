@@ -425,15 +425,15 @@ onMounted(() => {
 }
 
 .download-request .mark {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border-radius: 8px;
   color: var(--color-primary-text);
   background: var(--color-primary);
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 16px;
+  font-weight: 700;
   line-height: 1;
 }
 
@@ -445,9 +445,9 @@ onMounted(() => {
   display: -webkit-box;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 18px;
-  font-weight: 760;
-  line-height: 1.2;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   word-break: break-all;
@@ -456,10 +456,10 @@ onMounted(() => {
 .download-request .subtitle {
   max-width: 100%;
   overflow: hidden;
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--color-text-muted);
   font-size: 12px;
-  line-height: 1.25;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -482,11 +482,11 @@ onMounted(() => {
 }
 
 .download-request .category-row {
-  grid-template-columns: 72px minmax(0, 330px) 40px;
+  grid-template-columns: 72px minmax(0, 330px) 36px;
 }
 
 .download-request .save-row {
-  grid-template-columns: 72px minmax(0, 1fr) 40px;
+  grid-template-columns: 72px minmax(0, 1fr) 36px;
 }
 
 .download-request .field-label {
@@ -499,14 +499,14 @@ onMounted(() => {
 .download-request .field-control {
   width: 100%;
   min-width: 0;
-  height: 34px;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   outline: none;
   color: var(--color-text);
   background: var(--color-input-bg);
-  font: 13px/34px var(--font-sans);
+  font: 13px/32px var(--font-sans);
 }
 
 .download-request .field-control.mono {
@@ -537,14 +537,14 @@ onMounted(() => {
 }
 
 .download-request .icon-button {
-  width: 40px;
-  height: 34px;
+  width: 36px;
+  height: 32px;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--color-text);
   background: var(--color-input-bg);
   cursor: pointer;
-  font: 700 13px/1 var(--font-sans);
+  font: 600 13px/1 var(--font-sans);
 }
 
 .download-request .icon-button:hover {
@@ -600,14 +600,14 @@ onMounted(() => {
 }
 
 .download-request .action-button {
-  height: 36px;
+  height: 34px;
   border: 1px solid var(--color-input-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--color-text-secondary);
   background: var(--color-input-bg);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .download-request .action-button:hover:not(:disabled) {
@@ -641,13 +641,13 @@ onMounted(() => {
   width: min(380px, 100%);
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--color-dialog-bg);
   box-shadow: var(--shadow-md);
 }
 
 .download-request .category-header {
-  padding: 14px 16px 10px;
+  padding: 12px 16px 10px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -655,13 +655,13 @@ onMounted(() => {
   margin: 0;
   color: var(--color-text);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .download-request .category-field {
   display: grid;
   gap: 8px;
-  padding: 16px;
+  padding: 14px 16px;
 }
 
 .download-request .category-field span {
@@ -672,12 +672,12 @@ onMounted(() => {
 .download-request .category-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 0 16px 16px;
+  gap: 8px;
+  padding: 0 16px 14px;
 }
 
 .download-request .category-actions .action-button {
-  min-width: 84px;
+  min-width: 80px;
 }
 
 @media (max-width: 720px) {
