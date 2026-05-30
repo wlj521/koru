@@ -299,10 +299,6 @@ strong.muted {
   line-height: 1.7;
 }
 
-.guide-text .hl {
-  color: var(--color-primary);
-}
-
 .update-banner {
   padding: 10px 12px;
   border-radius: var(--radius-md);

@@ -909,28 +909,6 @@ function detectXiaohongshu(): Candidate[] {
   return uniqueCandidates(items)
 }
 
-function extractUrlsFromText(text: string) {
-  const urls = new Set<string>()
-  const normalized = text
-    .replace(/\\u002F/g, '/')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\\//g, '/')
-  const re = /https?:\/\/[^"'<>\s\\]+/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(normalized))) {
-    urls.add(decodeEscapedUrl(match[0]))
-  }
-  return [...urls]
-}
-
-function decodeEscapedUrl(value: string) {
-  return value
-    .replace(/\\u002F/g, '/')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\\//g, '/')
-    .replace(/&amp;/g, '&')
-}
-
 function detectCandidates(): Candidate[] {
   switch (detectPlatform()) {
     case 'youtube':

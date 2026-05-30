@@ -20,7 +20,6 @@ reqwest = { version = "0.13", features = ["rustls", "stream"], default-features 
 tokio = { version = "1", features = ["full"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
-chrono = { version = "0.4", features = ["serde"] }
 axum = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 futures-util = "0.3"
@@ -28,7 +27,6 @@ dirs-next = "2"
 regex = "1"
 
 [dev-dependencies]
-regex = "1"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

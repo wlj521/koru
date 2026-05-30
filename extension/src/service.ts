@@ -781,17 +781,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     postDownloadToDesktopApi(download)
     chrome.storage.local.set({ lastDownload: { url: download.url, filename: download.filename } })
   }
-
-  if (msg.type === 'FETCH_INFO') {
-    fetch(msg.url)
-      .then(r => r.text())
-      .then(text => {
-        const contentType = msg.url.includes('youtube') ? 'text/html' : 'application/json'
-        sendResponse({ text, contentType })
-      })
-      .catch(e => sendResponse({ error: String(e) }))
-    return true
-  }
   return true
 })
 
@@ -898,7 +887,6 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
   if (isDefinitelyNotMediaContentType(contentType)) return
   if (!isMediaRequest(details.url) && !isMediaContentType(contentType)) return
-  if (!isMediaContentType(contentType) && !isMediaRequest(details.url)) return
 
   rememberTabCandidate(details.tabId, {
     url: mediaUrl,

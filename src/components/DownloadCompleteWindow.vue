@@ -208,13 +208,6 @@ onMounted(() => {
   min-width: 0;
 }
 
-.download-complete .eyebrow {
-  margin-bottom: 5px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1;
-}
-
 .download-complete .filename {
   min-width: 0;
   display: -webkit-box;

@@ -187,27 +187,6 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
 }
 
-.content-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 2px 0 24px;
-}
-
-.content-header h1 {
-  color: var(--color-text);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.15;
-}
-
-.content-header p {
-  margin-top: 8px;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
 .table-header {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) 100px 80px 90px 80px;

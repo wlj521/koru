@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
-import appIcon from '../../src-tauri/icons/32x32.png'
 
 const store = useDownloadStore()
 const emit = defineEmits<{ close: [] }>()
@@ -13,7 +12,6 @@ const category = ref('常规')
 const saveAs = ref('')
 const categoryPath = ref('下载\\')
 const useCategoryPath = ref(true)
-const description = ref('')
 const loading = ref(false)
 const error = ref('')
 const fileSize = ref(0)
@@ -564,35 +562,6 @@ onMounted(async () => {
 .path-input {
   margin-left: 80px;
   width: calc(100% - 80px);
-}
-
-.file-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 190px;
-  color: var(--color-text);
-}
-
-.file-preview img {
-  width: 56px;
-  height: 56px;
-}
-
-.file-preview strong {
-  font-family: var(--font-mono);
-  font-size: 18px;
-}
-
-.file-preview span {
-  max-width: 130px;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dialog-error {
