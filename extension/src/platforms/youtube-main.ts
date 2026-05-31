@@ -25,12 +25,18 @@ interface YoutubePlatformFormat {
   format: string
   mimeType: string
   audioUrl?: string
+  audioContentLength?: number
   itag?: number
   formatSelector: string
 }
 
+// YouTube player API endpoints that return streamingData in the response body
+// v1/player is the primary endpoint; variants appear in A/B tests and different clients
 const YOUTUBE_PLAYER_API_PATTERNS = [
   /\/youtubei\/v1\/player/i,
+  /\/youtubei\/v1\/player\/key_lkq/i,
+  /\/youtubei\/v1\/next/i,
+  /player\?key=AIzaSy/i,
 ]
 
 function normalizeYoutubeUrl(url?: string) {
@@ -57,13 +63,16 @@ function urlFromYoutubeFormat(format: YoutubeFormat) {
   const cipherUrl = normalizeYoutubeUrl(params.get('url') || '')
   if (!cipherUrl) return ''
 
-  const signature = params.get('sig') || params.get('signature')
+  // YouTube uses two signature schemes:
+  //   Old: cipher has `sig=<signature>` (direct signature)
+  //   New: cipher has `s=<token>&sp=<param>` (token + param name, e.g. sp=sig)
+  const signature = params.get('sig') || params.get('signature') || params.get('s')
   if (!signature) return cipherUrl
-  if (params.get('s')) return cipherUrl
 
+  const sp = params.get('sp') || 'signature'
   try {
     const parsed = new URL(cipherUrl)
-    parsed.searchParams.set(params.get('sp') || 'signature', signature)
+    parsed.searchParams.set(sp, signature)
     return parsed.toString()
   } catch {
     return cipherUrl
@@ -195,8 +204,26 @@ function collectYoutubeDetail(player: any) {
 
   function audioForVideo(video: YoutubeFormat) {
     const container = youtubeContainer(video.mimeType)
-    return audioFormats.find(item => youtubeContainer(item.mimeType) === container)
-      || audioFormats[0]
+    // First try: same-container audio that has a usable URL
+    const sameContainer = audioFormats.find(item =>
+      youtubeContainer(item.mimeType) === container
+      && hasUsableAudioUrl(item)
+    )
+    if (sameContainer) return sameContainer
+    // Second try: any audio format with a usable URL (container mismatch is OK — yt-dlp muxes into MKV)
+    const anyAudio = audioFormats.find(hasUsableAudioUrl)
+    if (anyAudio) return anyAudio
+    // Last resort: return the first audio format even if URL might be empty
+    return audioFormats[0]
+  }
+
+  // Check whether an audio format has a URL we can actually extract
+  function hasUsableAudioUrl(format: YoutubeFormat) {
+    if (format.url) return true
+    const cipher = format.signatureCipher || format.cipher || ''
+    if (!cipher) return false
+    const params = new URLSearchParams(cipher)
+    return Boolean(params.get('url'))
   }
 
   function formatSelectorFor(video: YoutubeFormat) {
@@ -223,10 +250,12 @@ function collectYoutubeDetail(player: any) {
         height: Number(format.height || 0),
         fps: Number(format.fps || 0),
         bitrate: Number(format.bitrate || 0),
-        contentLength: formatBytesToNumber(format.contentLength),
+        // Total expected size = video stream + audio stream (if paired)
+        contentLength: formatBytesToNumber(format.contentLength) + (audio ? formatBytesToNumber(audio.contentLength) : 0),
         format: youtubeContainer(format.mimeType),
         mimeType: format.mimeType || 'video/mp4',
         audioUrl: audio ? urlFromYoutubeFormat(audio) : undefined,
+        audioContentLength: audio ? formatBytesToNumber(audio.contentLength) : undefined,
         itag: format.itag,
         formatSelector: formatSelectorFor(format),
       }
@@ -248,6 +277,22 @@ function collectYoutubeDetail(player: any) {
   }
 }
 
+// Cache the last player response in sessionStorage so content script can recover it
+// even if postMessage/CustomEvent arrived before its listener was registered
+function persistYoutubeResponse(player: any) {
+  try {
+    const detail = collectYoutubeDetail(player)
+    if (!detail) return
+    sessionStorage.setItem('vt_yt_player', JSON.stringify({
+      detail,
+      capturedAt: Date.now(),
+      href: location.href,
+    }))
+  } catch {
+    // storage may be full or unavailable
+  }
+}
+
 function dispatchYoutubeDetail(detail: any) {
   if (!detail) return
   window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
@@ -261,7 +306,11 @@ function dispatchYoutubeRepeated(detail: any) {
 }
 
 function tryDispatchYoutubePlayer() {
-  dispatchYoutubeRepeated(collectYoutubeDetail(readYoutubePlayerResponse()))
+  const player = readYoutubePlayerResponse()
+  if (player) {
+    persistYoutubeResponse(player)
+  }
+  dispatchYoutubeRepeated(collectYoutubeDetail(player))
 }
 
 window.addEventListener('__video_tool_refresh_youtube_player', () => {
@@ -315,11 +364,37 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
   return (youtubeOriginalSend as any).apply(this, args)
 }
 
-tryDispatchYoutubePlayer()
-document.addEventListener('DOMContentLoaded', tryDispatchYoutubePlayer, { once: true })
+// Clear cached player response from previous page when SPA navigation starts
+// This prevents stale data from being dispatched for the wrong video
+let lastYtPageUrl = ''
+window.addEventListener('yt-navigate-start', () => {
+  lastYtPageUrl = location.href
+  // Don't try to read yet — data hasn't loaded
+})
+
+// yt-page-data-updated fires when YouTube has loaded new page JSON data
+// This is EARLIER than yt-navigate-finish — the player response is ready now
+window.addEventListener('yt-page-data-updated', () => {
+  // Only act if we actually navigated to a different page
+  if (lastYtPageUrl && lastYtPageUrl !== location.href) {
+    lastYtPageUrl = location.href
+  }
+  // Immediate read — data should be available
+  tryDispatchYoutubePlayer()
+  // Fallback in case the data arrives slightly later
+  window.setTimeout(tryDispatchYoutubePlayer, 150)
+})
+
+// yt-navigate-finish: the navigation animation has completed
+// At this point player response should definitely be available
 window.addEventListener('yt-navigate-finish', () => {
+  tryDispatchYoutubePlayer()
   window.setTimeout(tryDispatchYoutubePlayer, 200)
   window.setTimeout(tryDispatchYoutubePlayer, 1000)
 })
-window.setTimeout(tryDispatchYoutubePlayer, 800)
-window.setTimeout(tryDispatchYoutubePlayer, 2200)
+
+// Initial page load: immediate + staggered retries
+tryDispatchYoutubePlayer()
+document.addEventListener('DOMContentLoaded', tryDispatchYoutubePlayer, { once: true })
+window.setTimeout(tryDispatchYoutubePlayer, 600)
+window.setTimeout(tryDispatchYoutubePlayer, 1800)

@@ -33,6 +33,19 @@ use crate::download::types::{FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::task::store::{TaskRow, TaskStore};
 
+/// Real-time progress for a single download task
+/// Updated by the download thread and read by the HTTP API for the extension
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct DownloadProgress {
+    pub total_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub speed: String,
+    pub eta: String,
+    pub percent: f64,
+    pub phase: String,
+    pub message: String,
+}
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     store: Arc<Mutex<TaskStore>>,
@@ -40,6 +53,7 @@ pub(crate) struct AppState {
     running: Arc<Mutex<HashMap<i64, Arc<AtomicBool>>>>,
     pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
     extension_updated: Arc<AtomicBool>,
+    pub(crate) task_progress: Arc<Mutex<HashMap<i64, DownloadProgress>>>,
 }
 
 const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
@@ -69,6 +83,7 @@ impl AppState {
             running: Arc::new(Mutex::new(HashMap::new())),
             pending_downloads: Arc::new(Mutex::new(HashMap::new())),
             extension_updated: Arc::new(AtomicBool::new(false)),
+            task_progress: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }
@@ -273,7 +288,20 @@ async fn get_task(
     task_id: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<TaskRow>, String> {
-    state.store.lock().unwrap().get_task(task_id)
+    let mut task = state.store.lock().unwrap().get_task(task_id)?;
+    // Overlay in-memory yt-dlp progress (more accurate than SQLite for yt-dlp downloads)
+    if let Some(ref mut task_data) = task {
+        let progress = state.task_progress.lock().unwrap();
+        if let Some(live) = progress.get(&task_id) {
+            if live.total_bytes > 0 {
+                task_data.total_size = task_data.total_size.max(live.total_bytes);
+            }
+            if live.downloaded_bytes > 0 {
+                task_data.downloaded_size = task_data.downloaded_size.max(live.downloaded_bytes);
+            }
+        }
+    }
+    Ok(task)
 }
 
 #[tauri::command]
@@ -782,6 +810,27 @@ async fn download_direct_file(
                 .lock()
                 .unwrap()
                 .update_progress(task.id, downloaded)?;
+
+            let total_size = if known_total > 0 { known_total } else { task.total_size };
+            let percent = if total_size > 0 {
+                (downloaded as f64 / total_size as f64 * 100.0).round()
+            } else {
+                0.0
+            };
+
+            state.task_progress.lock().unwrap().insert(
+                task.id,
+                DownloadProgress {
+                    total_bytes: total_size,
+                    downloaded_bytes: downloaded,
+                    speed: String::new(),
+                    eta: String::new(),
+                    percent,
+                    phase: "downloading".to_string(),
+                    message: format!("Downloaded {:.1}%", percent),
+                },
+            );
+
             last_update = Instant::now();
         }
     }

@@ -780,6 +780,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     postDownloadToDesktopApi(download)
     chrome.storage.local.set({ lastDownload: { url: download.url, filename: download.filename } })
+
+
   }
   return true
 })
@@ -827,6 +829,33 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabAudioCandidates.delete(tabId)
 })
 
+// Capture googlevideo URLs on before-request for early candidate creation
+// This allows us to detect YouTube video playback from URL patterns alone,
+// without waiting for response headers
+const pendingYoutubeRequests = new Map<string, { itag: string; mime: string; capturedAt: number }>()
+
+chrome.webRequest.onBeforeRequest.addListener((details) => {
+  if (details.tabId < 0 || details.method !== 'GET') return
+  if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
+
+  // For YouTube googlevideo requests, extract itag/mime from URL early
+  if (isYoutubeMediaRequest(details.url)) {
+    const parsed = serviceYoutubeMediaDetails(details.url)
+    if (parsed.itag || parsed.mime) {
+      pendingYoutubeRequests.set(details.requestId, {
+        itag: parsed.itag,
+        mime: parsed.mime,
+        capturedAt: Date.now(),
+      })
+      // Prune stale entries
+      if (pendingYoutubeRequests.size > 200) {
+        const oldest = pendingYoutubeRequests.keys().next().value
+        if (oldest) pendingYoutubeRequests.delete(oldest)
+      }
+    }
+  }
+}, { urls: ['<all_urls>'] })
+
 chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
   if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
@@ -836,10 +865,12 @@ chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
 
 chrome.webRequest.onCompleted.addListener((details) => {
   requestHeadersById.delete(details.requestId)
+  pendingYoutubeRequests.delete(details.requestId)
 }, { urls: ['<all_urls>'] })
 
 chrome.webRequest.onErrorOccurred.addListener((details) => {
   requestHeadersById.delete(details.requestId)
+  pendingYoutubeRequests.delete(details.requestId)
 }, { urls: ['<all_urls>'] })
 
 chrome.webRequest.onHeadersReceived.addListener((details) => {

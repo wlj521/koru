@@ -70,6 +70,7 @@ const VT_STYLES = `
 @keyframes vt-spin {
   to { transform: rotate(360deg); }
 }
+
 .vt-menu {
   all: initial;
   position: fixed;
@@ -402,6 +403,7 @@ interface Candidate {
 interface PlatformFormat {
   url?: string
   audioUrl?: string
+  audioContentLength?: number
   mimeType?: string
   qualityLabel?: string
   height?: number
@@ -556,6 +558,41 @@ function cacheYoutubeDetail(detail: PlatformVideoDetail) {
     const oldestKey = youtubeDetailCache.keys().next().value
     if (!oldestKey) break
     youtubeDetailCache.delete(oldestKey)
+  }
+  // Also persist to sessionStorage so content script can recover it
+  // even if postMessage/CustomEvent arrived before listener registration
+  try {
+    sessionStorage.setItem('vt_yt_player', JSON.stringify({
+      detail,
+      capturedAt: Date.now(),
+      href: window.location.href,
+    }))
+  } catch {
+    // storage may be full
+  }
+}
+
+// Restore YouTube player response from sessionStorage if available
+// This bridges the race between MAIN-world dispatch and ISOLATED-world listener
+function restoreYoutubeDetailFromSession() {
+  try {
+    const raw = sessionStorage.getItem('vt_yt_player')
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (!parsed?.detail || !parsed?.href) return
+    // Only restore if the stored page URL matches the current page
+    const storedKey = youtubePageKeyFrom(parsed.href)
+    const currentKey = currentYouTubePageKey()
+    if (!storedKey || !currentKey || storedKey !== currentKey) return
+    // Don't overwrite a fresher cache entry
+    const existing = youtubeDetailCache.get(storedKey)
+    if (existing && parsed.capturedAt) {
+      const existingAge = Date.now() - (youtubeDetailCache.get(storedKey)?.title ? Date.now() : 0)
+      if (existingAge < 5000) return // existing is recent enough
+    }
+    handlePlatformDetail(parsed.detail as PlatformVideoDetail)
+  } catch {
+    // ignore parse errors
   }
 }
 
@@ -1598,7 +1635,10 @@ function formatBitrate(bitrate?: number) {
 
 function youtubeOutputExtension(format: PlatformFormat) {
   const haystack = `${format.url || ''} ${format.audioUrl || ''} ${format.mimeType || ''} ${format.format || ''}`.toLowerCase()
-  if (haystack.includes('webm')) return format.audioUrl ? 'mkv' : 'webm'
+  if (haystack.includes('webm')) {
+    // formatSelector with '+' means yt-dlp will merge video+audio → output as mkv
+    return (format.audioUrl || format.formatSelector?.includes('+')) ? 'mkv' : 'webm'
+  }
   return 'mp4'
 }
 
@@ -1654,7 +1694,9 @@ function candidateExtension(candidate: Candidate) {
   const lower = candidate.url.toLowerCase().split('?')[0]
   const haystack = `${candidate.url} ${candidate.audioUrl || ''} ${candidate.mimeType || ''} ${candidate.container || ''}`.toLowerCase()
   const match = /\.([a-z0-9]{2,5})$/i.exec(lower)
-  if (candidate.audioUrl && haystack.includes('webm')) return 'MKV'
+  // formatSelector with '+' means yt-dlp will merge video+audio (e.g. "248+ba[ext=m4a]/ba/...")
+  const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
+  if (hasAudio && haystack.includes('webm')) return 'MKV'
   if (candidate.audioUrl) return 'MP4'
   if (candidateLooksAudioOnly(candidate)) {
     if (haystack.includes('mp3')) return 'MP3'
@@ -1847,11 +1889,12 @@ function menuCandidateSecondaryLabel(candidate: Candidate) {
   if (isYoutubePageCandidate(candidate)) {
     return 'yt-dlp \u81ea\u52a8\u9009\u62e9\u5e76\u5408\u5e76\u97f3\u9891'
   }
+  const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
   const parts = [
     formatBytes(candidate.contentLength),
     formatBitrate(candidate.bitrate),
     candidateExtension(candidate),
-    candidate.audioUrl ? '\u89c6\u9891+\u97f3\u9891' : '',
+    hasAudio ? '\u89c6\u9891+\u97f3\u9891' : '',
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(' / ') : '\u6d4f\u89c8\u5668\u76f4\u94fe'
 }
@@ -2094,8 +2137,15 @@ function createButton(video: HTMLVideoElement) {
   const button = document.createElement('button')
   button.className = BUTTON_CLASS + ' vt-btn'
   button.type = 'button'
-  button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
-  button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
+  const isYoutube = detectPlatform() === 'youtube'
+  if (isYoutube) {
+    button.textContent = '\u4e0b\u8f7d...'
+    button.title = '\u6b63\u5728\u83b7\u53d6\u89c6\u9891\u4fe1\u606f...'
+    button.dataset.vtWaitingSince = String(Date.now())
+  } else {
+    button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
+    button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
+  }
   button.addEventListener('click', event => {
     event.preventDefault()
     event.stopPropagation()
@@ -2161,11 +2211,42 @@ function syncVideoButtons() {
   }
   const pageKey = currentPageKey()
   const targetVideo = primaryVisibleVideo()
-  if (detectPlatform() === 'youtube' && (!targetVideo || !youtubeButtonReady(targetVideo))) {
+  if (!targetVideo) {
     removeAllButtons()
     return
   }
-  const activeVideos = new Set(targetVideo ? [targetVideo] : [])
+
+  // For YouTube: keep the button visible even without media candidates yet,
+  // as player data may arrive slightly later (SPA navigation race).
+  // The button text shows "loading" until data is available.
+  // Only remove if we've been waiting >5s without data.
+  const isYoutube = detectPlatform() === 'youtube'
+  if (isYoutube && !youtubeButtonReady(targetVideo)) {
+    // Check how long we've been waiting — use existing button age
+    const existingButton = videoButtons.get(targetVideo)
+    if (existingButton?.isConnected) {
+      const age = Date.now() - (Number(existingButton.dataset.vtWaitingSince) || 0)
+      if (age < 5000) {
+        // Keep button, show loading text
+        existingButton.textContent = '\u4e0b\u8f7d...'
+        existingButton.title = '\u6b63\u5728\u83b7\u53d6\u89c6\u9891\u4fe1\u606f...'
+        positionButton(targetVideo, existingButton)
+        return
+      }
+      // >5s without data — remove and let next refresh recreate
+      existingButton.remove()
+      videoButtons.delete(targetVideo)
+    }
+    // No existing button or expired — don't create one yet, wait for player data
+    // But do ensure any orphan buttons from other page keys are cleaned up
+    document.querySelectorAll<HTMLButtonElement>(`.${BUTTON_CLASS}`).forEach(button => {
+      if (button.dataset.videoToolPageKey !== pageKey) button.remove()
+    })
+    scheduleRefresh(350)
+    return
+  }
+
+  const activeVideos = new Set([targetVideo])
 
   activeVideos.forEach(video => {
     let button = videoButtons.get(video)
@@ -2175,6 +2256,12 @@ function syncVideoButtons() {
       button = createButton(video)
     }
     button.dataset.videoToolPageKey = pageKey
+    // Update button text from loading state once data is available
+    if (isYoutube && button.dataset.vtWaitingSince) {
+      button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
+      button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
+      delete button.dataset.vtWaitingSince
+    }
     positionButton(video, button)
   })
 
@@ -2330,8 +2417,16 @@ async function init() {
   window.addEventListener('popstate', handlePageNavigation)
   window.addEventListener('hashchange', handlePageNavigation)
   window.addEventListener('yt-navigate-start', handlePageNavigation)
+  window.addEventListener('yt-page-data-updated', handlePageNavigation)
   window.addEventListener('yt-navigate-finish', handlePageNavigation)
   startObservers()
+
+  // Try to restore cached YouTube player data from sessionStorage
+  // to bridge the MAIN-world→ISOLATED-world message race
+  if (detectPlatform() === 'youtube') {
+    restoreYoutubeDetailFromSession()
+  }
+
   scheduleRefresh(0)
 
   const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
@@ -2348,6 +2443,7 @@ if (chrome?.runtime?.onMessage) {
     if (msg.type === 'SET_HOST_ENABLED') {
       setExtensionEnabled(Boolean(msg.enabled))
     }
+
   })
 }
 

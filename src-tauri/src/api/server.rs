@@ -51,6 +51,7 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     let app = Router::new()
         .route("/health", get(health_check))
         .route("/download", post(create_download))
+        .route("/tasks", get(list_tasks))
         .layer(CorsLayer::permissive())
         .with_state(DesktopApiState {
             app: app_handle,
@@ -139,4 +140,67 @@ async fn create_download(
             (StatusCode::BAD_REQUEST, error).into_response()
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+struct ProgressItem {
+    id: i64,
+    filename: String,
+    total_size: u64,
+    downloaded_size: u64,
+    status: String,
+    // Real-time progress fields (from in-memory yt-dlp parsing)
+    phase: String,         // "downloading_video", "downloading_audio", "merging", "completed", "failed"
+    percent: f64,          // 0.0 ~ 100.0
+    speed: String,         // e.g. "5.6MiB/s"
+    eta: String,           // e.g. "00:08"
+    message: String,       // last yt-dlp output line
+}
+
+/// GET /tasks — returns all tasks with download progress info
+/// The browser extension polls this to show download progress
+async fn list_tasks(
+    State(api): State<DesktopApiState>,
+) -> impl IntoResponse {
+    let tasks = api
+        .state
+        .store
+        .lock()
+        .unwrap()
+        .list_tasks()
+        .unwrap_or_default();
+
+    // Merge with real-time progress from yt-dlp stderr parsing
+    let realtime = api.state.task_progress.lock().unwrap();
+
+    let progress: Vec<ProgressItem> = tasks
+        .into_iter()
+        .map(|task| {
+            let live = realtime.get(&task.id);
+            ProgressItem {
+                id: task.id,
+                filename: task.filename.clone(),
+                total_size: live.map(|p| p.total_bytes).unwrap_or(task.total_size),
+                downloaded_size: task.downloaded_size.max(
+                    live.map(|p| p.downloaded_bytes).unwrap_or(0)
+                ),
+                status: format!("{:?}", task.status).to_lowercase(),
+                phase: live.map(|p| p.phase.clone()).unwrap_or_else(|| {
+                    match task.status {
+                        crate::download::types::TaskStatus::Completed => "completed".to_string(),
+                        crate::download::types::TaskStatus::Downloading => "downloading_video".to_string(),
+                        crate::download::types::TaskStatus::Failed => "failed".to_string(),
+                        crate::download::types::TaskStatus::Paused => "paused".to_string(),
+                        crate::download::types::TaskStatus::Pending => "pending".to_string(),
+                    }
+                }),
+                percent: live.map(|p| p.percent).unwrap_or(0.0),
+                speed: live.map(|p| p.speed.clone()).unwrap_or_default(),
+                eta: live.map(|p| p.eta.clone()).unwrap_or_default(),
+                message: live.map(|p| p.message.clone()).unwrap_or_default(),
+            }
+        })
+        .collect();
+
+    Json(progress)
 }
