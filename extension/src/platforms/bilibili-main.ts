@@ -203,6 +203,25 @@ function collectBilibiliFormats(playInfo: any): BiliFormat[] {
     })
   }
 
+  // 音频流作为独立候选（供菜单显示音频下载选项）
+  for (const stream of dash.audio || []) {
+    const url = streamUrl(stream)
+    if (!url) continue
+    const audioSize = biliTrustedSize(stream.size)
+    formats.push({
+      url,
+      qualityLabel: '音频',
+      height: 0,
+      width: 0,
+      bandwidth: biliNumber(stream.bandwidth),
+      contentLength: audioSize,
+      codecs: String(stream.codecs || ''),
+      format: biliContainer(stream.mimeType),
+      mimeType: stream.mimeType || 'audio/mp4',
+      fps: 0,
+    })
+  }
+
   return formats.sort((a, b) =>
     (b.height || 0) - (a.height || 0)
     || (b.bandwidth || 0) - (a.bandwidth || 0)

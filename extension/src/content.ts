@@ -1936,6 +1936,14 @@ function menuCandidateOptions(items: Candidate[]) {
     : platform !== 'youtube'
       ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
       : []
+  // B站：在视频选项后面加上音频选项
+  if (platform === 'bilibili') {
+    const videoItems = menuItems.filter(c => !candidateLooksAudioOnly(c))
+    const audioItems = menuItems.filter(c => candidateLooksAudioOnly(c))
+    if (audioItems.length > 0 && videoItems.length > 0) {
+      menuItems = [...videoItems, ...audioItems]
+    }
+  }
   if (platformFormats.length > 0) menuItems = platformFormats
   const seen = new Set<string>()
   const result: Candidate[] = []

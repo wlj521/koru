@@ -2200,9 +2200,12 @@ async fn finalize_part_file(part_path: &Path, destination: &Path) -> Result<(), 
     Ok(())
 }
 
-fn is_douyin_mp3_task(task: &TaskRow) -> bool {
-    matches!(task.platform.as_deref(), Some("douyin"))
-        && task.filename.to_ascii_lowercase().ends_with(".mp3")
+fn is_audio_extraction_task(task: &TaskRow) -> bool {
+    task.filename.to_ascii_lowercase().ends_with(".mp3")
+        && matches!(
+            task.platform.as_deref(),
+            Some("douyin") | Some("youtube") | Some("bilibili") | Some("xiaohongshu")
+        )
 }
 
 async fn maybe_finalize_audio_output(
@@ -2210,7 +2213,7 @@ async fn maybe_finalize_audio_output(
     task: &TaskRow,
     destination: &Path,
 ) -> Result<(), String> {
-    if !is_douyin_mp3_task(task) {
+    if !is_audio_extraction_task(task) {
         return Ok(());
     }
 
