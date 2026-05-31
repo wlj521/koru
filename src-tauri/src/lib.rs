@@ -7,6 +7,7 @@ mod system;
 mod task;
 
 use std::collections::HashMap;
+use std::io::{BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -35,7 +36,7 @@ use crate::task::store::{TaskRow, TaskStore};
 
 /// Real-time progress for a single download task
 /// Updated by the download thread and read by the HTTP API for the extension
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub(crate) struct DownloadProgress {
     pub total_bytes: u64,
     pub downloaded_bytes: u64,
@@ -44,6 +45,16 @@ pub(crate) struct DownloadProgress {
     pub percent: f64,
     pub phase: String,
     pub message: String,
+    /// YouTube: 视频流总字节
+    pub video_total: u64,
+    /// YouTube: 视频流已下载字节
+    pub video_downloaded: u64,
+    /// YouTube: 音频流总字节
+    pub audio_total: u64,
+    /// YouTube: 音频流已下载字节
+    pub audio_downloaded: u64,
+    /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
+    pub merge_phase: String,
 }
 
 #[derive(Clone)]
@@ -297,7 +308,15 @@ async fn get_task(
                 task_data.total_size = task_data.total_size.max(live.total_bytes);
             }
             if live.downloaded_bytes > 0 {
-                task_data.downloaded_size = task_data.downloaded_size.max(live.downloaded_bytes);
+                task_data.downloaded_size = live.downloaded_bytes.max(task_data.downloaded_size);
+            }
+            // YouTube 分阶段进度
+            if live.video_total > 0 || live.audio_total > 0 {
+                task_data.video_total = Some(live.video_total);
+                task_data.video_downloaded = Some(live.video_downloaded);
+                task_data.audio_total = Some(live.audio_total);
+                task_data.audio_downloaded = Some(live.audio_downloaded);
+                task_data.merge_phase = Some(live.merge_phase.clone());
             }
         }
     }
@@ -828,6 +847,7 @@ async fn download_direct_file(
                     percent,
                     phase: "downloading".to_string(),
                     message: format!("Downloaded {:.1}%", percent),
+                    ..Default::default()
                 },
             );
 
@@ -1310,40 +1330,162 @@ async fn download_youtube_stream_pair(
     let referer = task.referer.as_deref();
     let video_temp = sidecar_path(destination, "video.stream");
     let audio_temp = sidecar_path(destination, "audio.stream");
+    let video_temp_clone = video_temp.clone();
+    let audio_temp_clone = audio_temp.clone();
 
-    let video_download = download_media_to_file(DownloadMediaArgs {
-        state,
-        task,
-        url: &task.url,
-        destination: &video_temp,
-        platform: Some("youtube"),
-        referer,
-        request_headers: task.request_headers.as_deref(),
-        progress_offset: 0,
-        cancel: Arc::clone(&cancel),
-    })
-    .await?;
-    let DownloadResult::Completed(video_size) = video_download else {
-        return Ok(DownloadResult::Paused);
-    };
+    // 设置初始合并状态
+    state.task_progress.lock().unwrap().insert(
+        task.id,
+        DownloadProgress {
+            phase: "downloading".to_string(),
+            merge_phase: "waiting".to_string(),
+            ..Default::default()
+        },
+    );
 
-    let audio_download = download_media_to_file(DownloadMediaArgs {
-        state,
-        task,
-        url: audio_url,
-        destination: &audio_temp,
-        platform: Some("youtube"),
-        referer,
-        request_headers: task.audio_request_headers
+    // 后台进度更新任务：每 400ms 读取文件大小，更新 task_progress
+    let state_clone = state.clone();
+    let task_id = task.id;
+    let video_temp_for_progress = video_temp.clone();
+    let audio_temp_for_progress = audio_temp.clone();
+    let progress_handle = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(400));
+        loop {
+            interval.tick().await;
+            let video_size = tokio::fs::metadata(&video_temp_for_progress)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            let audio_size = tokio::fs::metadata(&audio_temp_for_progress)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            let total = video_size + audio_size;
+            state_clone.task_progress.lock().unwrap().insert(
+                task_id,
+                DownloadProgress {
+                    total_bytes: total,
+                    downloaded_bytes: total,
+                    speed: String::new(),
+                    eta: String::new(),
+                    percent: 0.0,
+                    phase: "downloading".to_string(),
+                    message: if audio_size > 0 {
+                        format!("视频 + 音频下载中")
+                    } else {
+                        format!("视频下载中")
+                    },
+                    video_total: video_size,
+                    video_downloaded: video_size,
+                    audio_total: audio_size,
+                    audio_downloaded: audio_size,
+                    merge_phase: "waiting".to_string(),
+                },
+            );
+            // 同时更新 SQLite 总进度
+            let _ = state_clone
+                .store
+                .lock()
+                .unwrap()
+                .update_progress(task_id, total);
+        }
+    });
+
+    // 并行下载视频流和音频流
+    let video_handle = tokio::spawn({
+        let state = state.clone();
+        let task_clone = task.clone();
+        let cancel = Arc::clone(&cancel);
+        let url = task.url.clone();
+        let referer = referer.map(|s| s.to_string());
+        let headers = task.request_headers.clone();
+        async move {
+            download_media_to_file(DownloadMediaArgs {
+                state: &state,
+                task: &task_clone,
+                url: &url,
+                destination: &video_temp_clone,
+                platform: Some("youtube"),
+                referer: referer.as_deref(),
+                request_headers: headers.as_deref(),
+                progress_offset: 0,
+                cancel,
+            })
+            .await
+        }
+    });
+
+    let audio_handle = tokio::spawn({
+        let state = state.clone();
+        let task_clone = task.clone();
+        let cancel = Arc::clone(&cancel);
+        let audio_url = audio_url.to_string();
+        let referer = referer.map(|s| s.to_string());
+        let headers = task
+            .audio_request_headers
             .as_deref()
-            .or(task.request_headers.as_deref()),
-        progress_offset: video_size,
-        cancel,
-    })
-    .await?;
-    if matches!(audio_download, DownloadResult::Paused) {
+            .or(task.request_headers.as_deref())
+            .map(|s| s.to_string());
+        async move {
+            download_media_to_file(DownloadMediaArgs {
+                state: &state,
+                task: &task_clone,
+                url: &audio_url,
+                destination: &audio_temp_clone,
+                platform: Some("youtube"),
+                referer: referer.as_deref(),
+                request_headers: headers.as_deref(),
+                progress_offset: 0,
+                cancel,
+            })
+            .await
+        }
+    });
+
+    // 等待两个下载都完成
+    let video_result = video_handle
+        .await
+        .map_err(|e| format!("video download task failed: {e}"))?;
+    let audio_result = audio_handle
+        .await
+        .map_err(|e| format!("audio download task failed: {e}"))?;
+
+    // 停止进度更新任务
+    progress_handle.abort();
+
+    // 解析结果
+    let video_result = video_result.map_err(|e| format!("video download failed: {e}"))?;
+    let audio_result = audio_result.map_err(|e| format!("audio download failed: {e}"))?;
+
+    // 检查是否有暂停
+    if matches!(video_result, DownloadResult::Paused)
+        || matches!(audio_result, DownloadResult::Paused)
+    {
         return Ok(DownloadResult::Paused);
     }
+
+    let video_size = match video_result {
+        DownloadResult::Completed(size) => size,
+        _ => return Err("video download failed".to_string()),
+    };
+    let _audio_size = match audio_result {
+        DownloadResult::Completed(size) => size,
+        _ => return Err("audio download failed".to_string()),
+    };
+
+    // 合并阶段
+    let premerge_size = video_size + _audio_size;
+    state.task_progress.lock().unwrap().insert(
+        task.id,
+        DownloadProgress {
+            total_bytes: premerge_size,
+            downloaded_bytes: premerge_size,
+            phase: "merging".to_string(),
+            merge_phase: "merging".to_string(),
+            message: "正在合并音视频...".to_string(),
+            ..Default::default()
+        },
+    );
 
     if tokio::fs::metadata(destination).await.is_ok() {
         tokio::fs::remove_file(destination)
@@ -1369,7 +1511,126 @@ async fn download_youtube_stream_pair(
         .unwrap()
         .update_progress(task.id, final_size)?;
 
+    // 标记完成
+    state.task_progress.lock().unwrap().insert(
+        task.id,
+        DownloadProgress {
+            total_bytes: final_size,
+            downloaded_bytes: final_size,
+            percent: 100.0,
+            phase: "completed".to_string(),
+            merge_phase: "done".to_string(),
+            message: "下载完成".to_string(),
+            video_downloaded: video_size,
+            ..Default::default()
+        },
+    );
+
     Ok(DownloadResult::Completed(final_size))
+}
+
+/// yt-dlp 进度解析结果
+enum YtDlpProgressLine {
+    /// `[download] Destination: <file>` — 开始下载某个轨道
+    Destination(String),
+    /// `[download] 12.3% of ~300.00MiB at 5.00MiB/s` — 某个轨道的进度
+    DownloadProgress { total: u64, downloaded: u64 },
+    /// `[Merger] Merging formats ...` — 开始合并
+    Merging,
+}
+
+/// 解析 yt-dlp stderr 输出行
+fn parse_yt_dlp_line(line: &str) -> Option<YtDlpProgressLine> {
+    let line = line.trim();
+
+    // [Merger] Merging formats into "output.mp4"
+    if line.starts_with("[Merger]") || line.starts_with("[ffmpeg]") {
+        return Some(YtDlpProgressLine::Merging);
+    }
+
+    // [download] Destination: video.f137.mp4
+    if let Some(rest) = line.strip_prefix("[download]").and_then(|s| s.strip_prefix(" Destination:")) {
+        return Some(YtDlpProgressLine::Destination(rest.trim().to_string()));
+    }
+
+    // [download]  12.3% of ~300.00MiB at 5.00MiB/s ETA 01:00
+    if line.starts_with("[download]") && line.contains('%') && line.contains(" of ") {
+        let after_prefix = &line["[download]".len()..];
+        let pct_part = after_prefix.trim_start();
+        let pct_str = pct_part.split('%').next()?.trim();
+        let percent: f64 = pct_str.parse().ok()?;
+
+        let after_pct = &pct_part[pct_part.find('%')? + 1..];
+        let size_start = after_pct.find(" of ")? + " of ".len();
+        let size_str = after_pct[size_start..]
+            .split_whitespace()
+            .next()?
+            .trim_start_matches('~');
+        let total = parse_yt_dlp_size(size_str)?;
+        let downloaded = (percent / 100.0 * total as f64) as u64;
+
+        return Some(YtDlpProgressLine::DownloadProgress { total, downloaded });
+    }
+
+    None
+}
+
+/// 按 `\r` 或 `\n` 分割的行读取器（yt-dlp 进度用 `\r` 覆写同一行）
+struct CarriageReturnReader<R> {
+    inner: BufReader<R>,
+    buf: Vec<u8>,
+}
+
+impl<R: std::io::Read> CarriageReturnReader<R> {
+    fn new(reader: R) -> Self {
+        Self {
+            inner: BufReader::new(reader),
+            buf: Vec::with_capacity(4096),
+        }
+    }
+
+    fn read_line_crlf(&mut self) -> std::io::Result<usize> {
+        self.buf.clear();
+        let mut byte = [0u8; 1];
+        loop {
+            match self.inner.read(&mut byte) {
+                Ok(0) => {
+                    if self.buf.is_empty() {
+                        return Ok(0);
+                    }
+                    return Ok(self.buf.len());
+                }
+                Ok(_) => {
+                    if byte[0] == b'\r' || byte[0] == b'\n' {
+                        return Ok(self.buf.len());
+                    }
+                    self.buf.push(byte[0]);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+/// 解析 yt-dlp 大小字符串（如 `300.00MiB`, `1.5GiB`, `50.00KiB`）为字节数
+fn parse_yt_dlp_size(s: &str) -> Option<u64> {
+    let s = s.trim();
+    let (num_str, unit) = if let Some(pos) = s.find(|c: char| c.is_alphabetic()) {
+        (&s[..pos], &s[pos..])
+    } else {
+        (s, "")
+    };
+    let num: f64 = num_str.parse().ok()?;
+    let multiplier = match unit {
+        "B" => 1.0,
+        "KiB" | "KB" => 1024.0,
+        "MiB" | "MB" => 1024.0 * 1024.0,
+        "GiB" | "GB" => 1024.0 * 1024.0 * 1024.0,
+        "TiB" | "TB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => 1.0,
+    };
+    Some((num * multiplier) as u64)
 }
 
 async fn download_youtube_with_yt_dlp(
@@ -1407,9 +1668,15 @@ async fn download_youtube_with_yt_dlp(
     let mut cmd = std::process::Command::new(&yt_dlp);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    // 禁用 Python 缓冲，让 stderr 进度行实时输出
+    cmd.env("PYTHONUNBUFFERED", "1");
+    // webm 内容 → 输出 mkv，mp4 内容 → 输出 mp4
+    let is_webm = contains_webm(&page_url)
+        || task.audio_url.as_deref().is_some_and(contains_webm)
+        || task.mime_type.as_deref().is_some_and(contains_webm);
     cmd
         .arg("--no-playlist")
-        .arg("--no-progress")
+        .arg("--newline")
         .arg("--concurrent-fragments")
         .arg("8")
         .arg("--retries")
@@ -1423,7 +1690,7 @@ async fn download_youtube_with_yt_dlp(
         .arg("-f")
         .arg(format_selector)
         .arg("--merge-output-format")
-        .arg("mp4")
+        .arg(if is_webm { "mkv" } else { "mp4" })
         .arg("-o")
         .arg(destination)
         .arg(&page_url);
@@ -1445,6 +1712,113 @@ async fn download_youtube_with_yt_dlp(
         .spawn()
         .map_err(|e| format!("start yt-dlp: {e}"))?;
 
+    // 读取 yt-dlp stderr 实时解析进度（区分视频/音频/合并阶段）
+    let stderr = child.stderr.take();
+    let task_id_for_thread = task.id;
+    let state_for_thread = state.clone();
+    let stderr_log = Arc::new(Mutex::new(String::new()));
+    let stderr_log_clone = stderr_log.clone();
+    let mut stderr_thread = stderr.map(|stderr| {
+        std::thread::spawn(move || {
+            let mut reader = CarriageReturnReader::new(stderr);
+            // 0 = 尚未确定, 1 = 视频轨道, 2 = 音频轨道
+            let mut track_index: u8 = 0;
+            let mut video_total: u64 = 0;
+            let mut video_downloaded: u64 = 0;
+            let mut audio_total: u64 = 0;
+            let mut audio_downloaded: u64 = 0;
+
+            loop {
+                match reader.read_line_crlf() {
+                    Ok(0) => break,
+                    Err(_) => break,
+                    Ok(_) => {
+                        let line = String::from_utf8_lossy(&reader.buf).to_string();
+                        let trimmed = line.trim();
+                        if trimmed.contains("ERROR") || trimmed.contains("error") {
+                            stderr_log_clone.lock().unwrap().push_str(&line);
+                            stderr_log_clone.lock().unwrap().push('\n');
+                        }
+
+                        match parse_yt_dlp_line(&line) {
+                            Some(YtDlpProgressLine::Destination(_filename)) => {
+                                track_index += 1;
+                            }
+                            Some(YtDlpProgressLine::DownloadProgress { total, downloaded, .. }) => {
+                                if track_index == 1 {
+                                    video_total = total;
+                                    video_downloaded = downloaded;
+                                } else if track_index >= 2 {
+                                    audio_total = total;
+                                    audio_downloaded = downloaded;
+                                }
+                                // 更新 SQLite（总进度 = 视频 + 音频已下载）
+                                let _ = state_for_thread
+                                    .store
+                                    .lock()
+                                    .unwrap()
+                                    .update_progress(task_id_for_thread, video_downloaded + audio_downloaded);
+                                // 更新内存进度（含分阶段信息）
+                                let total_all = video_total + audio_total;
+                                let downloaded_all = video_downloaded + audio_downloaded;
+                                state_for_thread.task_progress.lock().unwrap().insert(
+                                    task_id_for_thread,
+                                    DownloadProgress {
+                                        total_bytes: total_all,
+                                        downloaded_bytes: downloaded_all,
+                                        speed: String::new(),
+                                        eta: String::new(),
+                                        percent: if total_all > 0 {
+                                            (downloaded_all as f64 / total_all as f64 * 100.0).round()
+                                        } else {
+                                            0.0
+                                        },
+                                        phase: "downloading".to_string(),
+                                        message: if audio_total > 0 {
+                                            format!("视频 {:.0}% · 音频 {:.0}%",
+                                                if video_total > 0 { video_downloaded as f64 / video_total as f64 * 100.0 } else { 0.0 },
+                                                audio_downloaded as f64 / audio_total as f64 * 100.0,
+                                            )
+                                        } else if video_total > 0 {
+                                            format!("视频 {:.0}%", video_downloaded as f64 / video_total as f64 * 100.0)
+                                        } else {
+                                            String::new()
+                                        },
+                                        video_total,
+                                        video_downloaded,
+                                        audio_total,
+                                        audio_downloaded,
+                                        merge_phase: "waiting".to_string(),
+                                    },
+                                );
+                            }
+                            Some(YtDlpProgressLine::Merging) => {
+                                state_for_thread.task_progress.lock().unwrap().insert(
+                                    task_id_for_thread,
+                                    DownloadProgress {
+                                        total_bytes: video_total + audio_total,
+                                        downloaded_bytes: video_total + audio_total,
+                                        speed: String::new(),
+                                        eta: String::new(),
+                                        percent: 100.0,
+                                        phase: "merging".to_string(),
+                                        message: "正在合并音视频...".to_string(),
+                                        video_total,
+                                        video_downloaded,
+                                        audio_total,
+                                        audio_downloaded,
+                                        merge_phase: "merging".to_string(),
+                                    },
+                                );
+                            }
+                            None => {}
+                        }
+                    }
+                }
+            }
+        })
+    });
+
     loop {
         if cancel.load(Ordering::SeqCst) {
             let _ = child.kill();
@@ -1452,22 +1826,29 @@ async fn download_youtube_with_yt_dlp(
         }
         match child.try_wait().map_err(|e| format!("wait yt-dlp: {e}"))? {
             Some(status) => {
+                if let Some(handle) = stderr_thread.take() {
+                    let _ = handle.join();
+                }
                 if !status.success() {
-                    let mut stderr_buf = String::new();
-                    if let Some(ref mut stderr) = child.stderr {
-                        use std::io::Read;
-                        let _ = stderr.read_to_string(&mut stderr_buf);
-                    }
+                    let err_msg = stderr_log.lock().unwrap().trim().to_string();
                     return Err(format!(
                         "yt-dlp failed with exit code {:?}: {}",
                         status.code(),
-                        stderr_buf.lines().last().unwrap_or("").trim()
+                        if err_msg.is_empty() {
+                            "unknown error".to_string()
+                        } else {
+                            err_msg
+                        }
                     ));
                 }
                 break;
             }
             None => std::thread::sleep(Duration::from_millis(250)),
         }
+    }
+
+    if let Some(handle) = stderr_thread {
+        let _ = handle.join();
     }
 
     // yt-dlp 输出文件可能扩展名有变化，用 fallback 查找
@@ -2329,11 +2710,7 @@ fn youtube_output_extension(
 ) -> &'static str {
     let audio = audio_url.unwrap_or_default();
     if contains_webm(url) || contains_webm(audio) || mime_type.is_some_and(contains_webm) {
-        if audio_url.is_some() {
-            "mkv"
-        } else {
-            "webm"
-        }
+        "mkv"
     } else {
         "mp4"
     }

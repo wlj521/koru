@@ -592,6 +592,28 @@ function bestYoutubeAudioForVideo(video: Candidate, audios: Candidate[]) {
     })[0]
 }
 
+/** 根据 itag 或 qualityLabel 匹配网络拦截到的真实 googlevideo 候选 */
+function findMatchingNetworkCandidate(formatCandidate: Candidate, tabId?: number): Candidate | undefined {
+  const candidates = tabId != null ? (tabCandidates.get(tabId) || []) : [...tabCandidates.values()].flat()
+  const youtubeCandidates = candidates.filter(c => c.source === 'youtube' && isYoutubeMediaRequest(c.url) && !isAudioRequest(c.url))
+  // 优先按 itag 匹配
+  if (formatCandidate.itag) {
+    const byItag = youtubeCandidates.find(c => c.itag === formatCandidate.itag)
+    if (byItag) return byItag
+  }
+  // 按 qualityLabel 匹配
+  if (formatCandidate.qualityLabel) {
+    const byQuality = youtubeCandidates.find(c => c.qualityLabel === formatCandidate.qualityLabel)
+    if (byQuality) return byQuality
+  }
+  // 按 height 匹配
+  if (formatCandidate.height) {
+    const byHeight = youtubeCandidates.find(c => c.height === formatCandidate.height)
+    if (byHeight) return byHeight
+  }
+  return undefined
+}
+
 function youtubeMediaContainer(url: string, mimeType?: string) {
   const lower = `${url} ${mimeType || ''}`.toLowerCase()
   if (lower.includes('webm')) return 'webm'
@@ -765,17 +787,51 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (isHostDisabled(sender.tab?.url)) return true
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
-      const selectedPageUrl = youtubePageUrl(download.url)
-      const pageUrl = youtubePageUrl(download.pageUrl)
-        || youtubePageUrl(download.referer)
-        || youtubePageUrl(sender.tab?.url)
-        || selectedPageUrl
-      if (pageUrl) {
-        download.url = pageUrl
-        download.pageUrl = pageUrl
-        download.referer = pageUrl
-        download.audioUrl = undefined
-        download.audioRequestHeaders = undefined
+      const isMediaUrl = isYoutubeMediaRequest(download.url)
+      if (isMediaUrl) {
+        // 真实 googlevideo 流 URL：直接传递给桌面端用自有引擎下载
+        const pageUrl = youtubePageUrl(download.pageUrl)
+          || youtubePageUrl(download.referer)
+          || youtubePageUrl(sender.tab?.url)
+        if (pageUrl) {
+          download.pageUrl = pageUrl
+          download.referer = pageUrl
+        }
+      } else {
+        // 尝试匹配网络拦截到的真实 googlevideo 候选（按 itag/quality/height）
+        const matched = findMatchingNetworkCandidate(download, sender.tab?.id)
+        if (matched) {
+          const audios = (tabAudioCandidates.get(sender.tab?.id ?? -1) || [])
+          const pairedAudio = matched.audioUrl
+            ? audios.find(a => stableServiceMediaUrl(a.url) === stableServiceMediaUrl(matched.audioUrl!))
+            : bestYoutubeAudioForVideo(matched, audios)
+          download.url = matched.url
+          download.requestHeaders = matched.requestHeaders || download.requestHeaders
+          if (pairedAudio) {
+            download.audioUrl = pairedAudio.url
+            download.audioRequestHeaders = pairedAudio.requestHeaders
+          }
+          const pageUrl = youtubePageUrl(matched.pageUrl)
+            || youtubePageUrl(sender.tab?.url)
+          if (pageUrl) {
+            download.pageUrl = pageUrl
+            download.referer = pageUrl
+          }
+        } else {
+          // 无网络拦截候选：fallback 到页面 URL → yt-dlp
+          const selectedPageUrl = youtubePageUrl(download.url)
+          const pageUrl = youtubePageUrl(download.pageUrl)
+            || youtubePageUrl(download.referer)
+            || youtubePageUrl(sender.tab?.url)
+            || selectedPageUrl
+          if (pageUrl) {
+            download.url = pageUrl
+            download.pageUrl = pageUrl
+            download.referer = pageUrl
+            download.audioUrl = undefined
+            download.audioRequestHeaders = undefined
+          }
+        }
       }
     }
     postDownloadToDesktopApi(download)

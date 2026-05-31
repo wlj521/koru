@@ -16,6 +16,16 @@ export interface TaskRow {
   created_at: string
   completed_at: string | null
   error_message: string | null
+  /** YouTube: 视频流总字节 */
+  video_total?: number
+  /** YouTube: 视频流已下载字节 */
+  video_downloaded?: number
+  /** YouTube: 音频流总字节 */
+  audio_total?: number
+  /** YouTube: 音频流已下载字节 */
+  audio_downloaded?: number
+  /** YouTube: 合并阶段 ("waiting" / "merging" / "done") */
+  merge_phase?: string
 }
 
 const DEMO_TASKS: TaskRow[] = [

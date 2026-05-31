@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Coding Guidelines (Karpathy)
+
+1. **先思考再编码** — 不要假设，不要隐藏困惑。不确定就问，存在多种方案时列出来不要擅自选择。
+2. **简洁优先** — 最少代码解决问题。不要加没要求的功能、抽象或"灵活性"。如果 200 行能 50 行搞定，重写。
+3. **外科手术式改动** — 只改必须改的，不顺手"改进"旁边代码。匹配现有风格，每行改动都应直接追溯到用户需求。
+4. **目标驱动执行** — 定义可验证的成功标准（写测试 → 通过），循环验证直到确认。
+
 ## Project Overview
 
 IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书。技术栈：**Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3**。

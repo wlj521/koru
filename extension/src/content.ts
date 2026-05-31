@@ -1156,17 +1156,23 @@ function contentCandidateKey(candidate: Candidate) {
   }
   if (candidate.source === 'douyin' && candidate.awemeId) {
     const quality = candidate.qualityLabel || candidate.height || 'default'
-    return `douyin:${candidate.awemeId}:${quality}:${candidate.bitrate || 0}:${contentStableMediaUrl(candidate.url)}`
+    return `douyin:${candidate.awemeId}:${quality}:${contentStableMediaUrl(candidate.url)}`
   }
   return `${candidate.source}:${contentStableMediaUrl(candidate.url)}`
 }
 
 function contentStableMediaUrl(url: string) {
-  if (!isYoutubeMediaCandidateUrl(url)) return url
+  if (!isYoutubeMediaCandidateUrl(url) && !isDouyinMediaUrl(url)) return url
   try {
     const parsed = new URL(url)
-    for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn']) {
-      parsed.searchParams.delete(key)
+    // YouTube：去掉分片/缓冲相关参数
+    if (isYoutubeMediaCandidateUrl(url)) {
+      for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn', 'clen', 'lmt', 'expire', 'sig', 'lsig']) {
+        parsed.searchParams.delete(key)
+      }
+    } else {
+      // 抖音：只保留基础 URL（去掉所有查询参数），用于去重
+      parsed.search = ''
     }
     return parsed.toString()
   } catch {
@@ -1189,6 +1195,11 @@ function contentYoutubeMediaDetails(url: string) {
 function isYoutubeMediaCandidateUrl(url: string) {
   const lower = url.toLowerCase()
   return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+}
+
+function isDouyinMediaUrl(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('douyinvod.com') || lower.includes('douyin.com/obj/')
 }
 
 function isSyntheticYoutubeFormatUrl(url: string) {
@@ -1635,10 +1646,12 @@ function formatBitrate(bitrate?: number) {
 
 function youtubeOutputExtension(format: PlatformFormat) {
   const haystack = `${format.url || ''} ${format.audioUrl || ''} ${format.mimeType || ''} ${format.format || ''}`.toLowerCase()
-  if (haystack.includes('webm')) {
-    // formatSelector with '+' means yt-dlp will merge video+audio → output as mkv
-    return (format.audioUrl || format.formatSelector?.includes('+')) ? 'mkv' : 'webm'
+  // formatSelector with '+' means yt-dlp will merge video+audio → output as mkv
+  if (format.audioUrl || format.formatSelector?.includes('+')) {
+    return haystack.includes('webm') ? 'mkv' : 'mp4'
   }
+  // 单流无合并：VP9/AV1 容器实际输出 mkv（yt-dlp 默认行为）
+  if (haystack.includes('webm')) return 'mkv'
   return 'mp4'
 }
 
@@ -1694,9 +1707,11 @@ function candidateExtension(candidate: Candidate) {
   const lower = candidate.url.toLowerCase().split('?')[0]
   const haystack = `${candidate.url} ${candidate.audioUrl || ''} ${candidate.mimeType || ''} ${candidate.container || ''}`.toLowerCase()
   const match = /\.([a-z0-9]{2,5})$/i.exec(lower)
-  // formatSelector with '+' means yt-dlp will merge video+audio (e.g. "248+ba[ext=m4a]/ba/...")
   const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
+  if (hasAudio && candidate.source === 'youtube' && haystack.includes('webm')) return 'MKV'
   if (hasAudio && haystack.includes('webm')) return 'MKV'
+  // YouTube 来源的视频候选（即使没有 formatSelector），yt-dlp 也会合并音视频 → MKV
+  if (candidate.source === 'youtube' && !candidateLooksAudioOnly(candidate) && haystack.includes('webm')) return 'MKV'
   if (candidate.audioUrl) return 'MP4'
   if (candidateLooksAudioOnly(candidate)) {
     if (haystack.includes('mp3')) return 'MP3'
@@ -1706,7 +1721,7 @@ function candidateExtension(candidate: Candidate) {
     if (haystack.includes('webm')) return 'WEBM'
     return 'M4A'
   }
-  if (haystack.includes('webm')) return 'WEBM'
+  if (haystack.includes('webm')) return 'MKV'
   if (match) return match[1].toUpperCase()
   if (candidate.mimeType.includes('mpegurl')) return 'M3U8'
   return 'MP4'
@@ -1868,21 +1883,12 @@ function trimMenuText(value: string, max = 42) {
 }
 
 function menuCandidatePrimaryLabel(candidate: Candidate, index: number) {
-  if (isYoutubePageCandidate(candidate)) return '\u63a8\u8350'
-  if (candidate.source === 'douyin') {
-    const label = candidate.qualityLabel || (candidate.height ? `${candidate.height}P` : '')
-    return label
-      ? (candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
-        ? `${label} ${Math.round(candidate.fps)}fps`
-        : label)
-      : String(index + 1)
-  }
-  const label = candidate.qualityLabel
+  if (isYoutubePageCandidate(candidate)) return '推荐'
+  // 所有平台：只保留分辨率 + 编码，去掉 "play_adaptive" 等冗余文本，帧率放到副标题
+  const raw = candidate.qualityLabel || ''
+  const cleaned = raw.replace(/\s*play_\w+/gi, '').trim()
     || (candidate.height ? `${candidate.height}P` : '')
-    || (index === 0 ? '\u63a8\u8350' : `\u9009\u9879 ${index + 1}`)
-  return candidate.fps && candidate.fps > 30 && !/\d+\s*fps/i.test(label)
-    ? `${label} ${Math.round(candidate.fps)}fps`
-    : label
+  return cleaned || String(index + 1)
 }
 
 function menuCandidateSecondaryLabel(candidate: Candidate) {
@@ -1990,6 +1996,11 @@ function sendDownloadCandidate(candidate: Candidate) {
 
 function effectiveDownloadUrl(candidate: Candidate) {
   if (candidate.source === 'youtube') {
+    // 如果有真实 googlevideo 流 URL，直接传递给自有引擎下载
+    if (isYoutubeMediaCandidateUrl(candidate.url) && !isSyntheticYoutubeFormatUrl(candidate.url)) {
+      return candidate.url
+    }
+    // 否则 fallback 到页面 URL，走 yt-dlp
     return effectivePageUrl(candidate)
   }
   return candidate.url
@@ -2118,7 +2129,7 @@ async function refreshCandidates() {
     addCandidateToMap(byKey, candidate)
   }
 
-  if (platform !== 'youtube') {
+  if (platform !== 'youtube' && platform !== 'douyin') {
     for (const video of visibleVideos()) {
       const candidate = candidateFromVideo(video)
       if (candidate && !isUnusableCandidate(candidate, platform)) addCandidateToMap(byKey, candidate)

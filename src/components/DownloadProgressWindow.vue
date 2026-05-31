@@ -19,7 +19,10 @@ let timer: number | null = null
 const statusKey = computed(() => task.value?.status.toLowerCase() || '')
 
 const statusText = computed(() => {
-  if (statusKey.value === 'downloading') return '正在接收数据'
+  if (statusKey.value === 'downloading') {
+    if (task.value?.merge_phase === 'merging') return '正在合并音视频'
+    return '正在接收数据'
+  }
   if (statusKey.value === 'paused') return '已暂停'
   if (statusKey.value === 'completed') return '下载完成'
   if (statusKey.value === 'failed') return task.value?.error_message || '下载失败'
@@ -29,8 +32,36 @@ const statusText = computed(() => {
 const progress = computed(() => {
   if (!task.value) return 0
   if (statusKey.value === 'completed') return 100
+  // YouTube 分阶段进度：用 video+audio 实际下载量计算
+  if (task.value.video_total || task.value.audio_total) {
+    const total = (task.value.video_total || 0) + (task.value.audio_total || 0)
+    const downloaded = (task.value.video_downloaded || 0) + (task.value.audio_downloaded || 0)
+    if (total > 0) return Math.max(0, Math.min(100, (downloaded / total) * 100))
+  }
   if (task.value.total_size <= 0) return 0
   return Math.max(0, Math.min(100, (task.value.downloaded_size / task.value.total_size) * 100))
+})
+
+// YouTube 分阶段进度
+const isYoutubePhased = computed(() => {
+  return !!(task.value?.video_total || task.value?.audio_total)
+})
+
+const videoProgress = computed(() => {
+  if (!task.value?.video_total) return 0
+  return Math.max(0, Math.min(100, ((task.value.video_downloaded || 0) / task.value.video_total) * 100))
+})
+
+const audioProgress = computed(() => {
+  if (!task.value?.audio_total) return 0
+  return Math.max(0, Math.min(100, ((task.value.audio_downloaded || 0) / task.value.audio_total) * 100))
+})
+
+const mergeStatus = computed(() => {
+  const phase = task.value?.merge_phase
+  if (!phase || phase === 'waiting') return '等待中'
+  if (phase === 'merging') return '合并中...'
+  return '已完成'
 })
 
 const remainingText = computed(() => {
@@ -205,6 +236,28 @@ onBeforeUnmount(() => {
 
         <div class="progress-bar" aria-label="总体下载进度">
           <span :style="{ width: `${progress}%` }"></span>
+        </div>
+
+        <!-- YouTube 分阶段进度（IDM 风格） -->
+        <div v-if="isYoutubePhased" class="phased-progress">
+          <div class="phase-row">
+            <span class="phase-label">视频</span>
+            <div class="phase-bar">
+              <span :style="{ width: `${videoProgress}%` }"></span>
+            </div>
+            <span class="phase-text">{{ videoProgress.toFixed(0) }}%</span>
+          </div>
+          <div class="phase-row">
+            <span class="phase-label">音频</span>
+            <div class="phase-bar">
+              <span :style="{ width: `${audioProgress}%` }"></span>
+            </div>
+            <span class="phase-text">{{ audioProgress.toFixed(0) }}%</span>
+          </div>
+          <div class="phase-row">
+            <span class="phase-label">合并</span>
+            <div class="phase-status" :class="{ active: task?.merge_phase === 'merging' }">{{ mergeStatus }}</div>
+          </div>
         </div>
 
         <div class="controls">
@@ -451,6 +504,71 @@ onBeforeUnmount(() => {
   background: var(--color-progress-fill);
   box-shadow: 0 0 18px var(--color-primary-glow);
   transition: width 0.24s ease;
+}
+
+/* YouTube 分阶段进度 */
+.download-progress .phased-progress {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.download-progress .phase-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.download-progress .phase-label {
+  flex: 0 0 32px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.download-progress .phase-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-panel);
+}
+
+.download-progress .phase-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.24s ease;
+}
+
+.download-progress .phase-row:first-child .phase-bar span {
+  background: var(--color-primary);
+}
+
+.download-progress .phase-row:nth-child(2) .phase-bar span {
+  background: #22c55e;
+}
+
+.download-progress .phase-text {
+  flex: 0 0 42px;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.download-progress .phase-status {
+  flex: 1;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.download-progress .phase-status.active {
+  color: var(--color-primary);
+  font-weight: 600;
 }
 
 .download-progress .controls {

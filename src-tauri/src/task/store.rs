@@ -135,6 +135,11 @@ impl TaskStore {
                     request_headers: row.get(15)?,
                     audio_request_headers: row.get(16)?,
                     format_selector: row.get(17)?,
+                    video_total: None,
+                    video_downloaded: None,
+                    audio_total: None,
+                    audio_downloaded: None,
+                    merge_phase: None,
                 })
             })
             .map_err(|e| format!("query: {e}"))?;
@@ -174,6 +179,11 @@ impl TaskStore {
                     request_headers: row.get(15)?,
                     audio_request_headers: row.get(16)?,
                     format_selector: row.get(17)?,
+                    video_total: None,
+                    video_downloaded: None,
+                    audio_total: None,
+                    audio_downloaded: None,
+                    merge_phase: None,
                 })
             })
             .map_err(|e| format!("query get task: {e}"))?;
@@ -298,6 +308,21 @@ pub struct TaskRow {
     pub audio_request_headers: Option<String>,
     #[serde(skip_serializing)]
     pub format_selector: Option<String>,
+    /// YouTube: 视频流总字节（实时更新，不持久化）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_total: Option<u64>,
+    /// YouTube: 视频流已下载字节
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_downloaded: Option<u64>,
+    /// YouTube: 音频流总字节
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_total: Option<u64>,
+    /// YouTube: 音频流已下载字节
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_downloaded: Option<u64>,
+    /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge_phase: Option<String>,
 }
 
 impl std::str::FromStr for TaskStatus {
