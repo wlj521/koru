@@ -114,6 +114,7 @@ pub(crate) struct PendingDownload {
     #[serde(skip_serializing)]
     pub(crate) audio_request_headers: Option<HashMap<String, String>>,
     pub(crate) format_selector: Option<String>,
+    pub(crate) output_format: Option<String>,
     pub(crate) content_length: Option<u64>,
 }
 
@@ -129,6 +130,7 @@ pub(crate) struct DownloadExtras {
     request_headers: Option<HashMap<String, String>>,
     audio_request_headers: Option<HashMap<String, String>>,
     format_selector: Option<String>,
+    output_format: Option<String>,
     content_length: Option<u64>,
 }
 
@@ -271,6 +273,7 @@ async fn confirm_pending_download(
             request_headers: pending.request_headers,
             audio_request_headers: pending.audio_request_headers,
             format_selector: pending.format_selector,
+            output_format: pending.output_format,
             content_length: pending.content_length,
         },
         start_immediately,
@@ -345,6 +348,7 @@ pub(crate) async fn create_download_task(
         request_headers: extras.request_headers,
         audio_request_headers: extras.audio_request_headers,
         format_selector: extras.format_selector,
+        output_format: extras.output_format,
         content_length: extras.content_length,
     };
     let request_headers_json = serialize_request_headers(extras.request_headers.as_ref())?;
@@ -379,6 +383,7 @@ pub(crate) async fn create_download_task(
         platform.as_deref(),
         extras.audio_url.as_deref(),
         info.mime_type.as_deref(),
+        extras.output_format.as_deref(),
     );
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
@@ -1662,7 +1667,7 @@ async fn download_youtube_with_yt_dlp(
         .format_selector
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or("bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b");
+        .unwrap_or("bv*+ba/b");
 
     // 使用 std::process::Command（确保 creation_flags 生效）
     let mut cmd = std::process::Command::new(&yt_dlp);
@@ -1670,10 +1675,11 @@ async fn download_youtube_with_yt_dlp(
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     // 禁用 Python 缓冲，让 stderr 进度行实时输出
     cmd.env("PYTHONUNBUFFERED", "1");
-    // webm 内容 → 输出 mkv，mp4 内容 → 输出 mp4
-    let is_webm = contains_webm(&page_url)
-        || task.audio_url.as_deref().is_some_and(contains_webm)
-        || task.mime_type.as_deref().is_some_and(contains_webm);
+    // 从 destination 文件扩展名确定输出格式，确保与 filename 一致
+    let merge_format = destination
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4");
     cmd
         .arg("--no-playlist")
         .arg("--newline")
@@ -1690,7 +1696,7 @@ async fn download_youtube_with_yt_dlp(
         .arg("-f")
         .arg(format_selector)
         .arg("--merge-output-format")
-        .arg(if is_webm { "mkv" } else { "mp4" })
+        .arg(merge_format)
         .arg("-o")
         .arg(destination)
         .arg(&page_url);
@@ -1852,9 +1858,15 @@ async fn download_youtube_with_yt_dlp(
     }
 
     // yt-dlp 输出文件可能扩展名有变化，用 fallback 查找
-    let final_size = resolve_output_file_size(destination)
+    let (final_size, actual_path) = resolve_output_file_size(destination)
         .await
         .map_err(|e| format!("read yt-dlp output file: {e}"))?;
+    // 如果 yt-dlp 改变了文件扩展名（如 .mp4 → .mkv），更新数据库中的 filename
+    if let Some(ref actual) = actual_path {
+        if let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) {
+            let _ = state.store.lock().unwrap().update_filename(task.id, actual_name);
+        }
+    }
     state
         .store
         .lock()
@@ -2672,11 +2684,18 @@ fn normalize_download_filename(
     platform: Option<&str>,
     audio_url: Option<&str>,
     mime_type: Option<&str>,
+    output_format: Option<&str>,
 ) -> String {
     let lower_name = filename.to_ascii_lowercase();
     let lower_url = url.to_ascii_lowercase();
     if matches!(platform, Some("youtube")) {
-        let extension = youtube_output_extension(url, audio_url, mime_type);
+        // 1. 优先用 output_format（扩展显式传来的格式）
+        // 2. 其次用 filename 已有的视频扩展名（扩展已根据流类型设好）
+        // 3. 最后 fallback 到 URL 推断
+        let extension = output_format
+            .filter(|f| *f == "mkv" || *f == "mp4")
+            .or_else(|| existing_video_extension(&lower_name))
+            .unwrap_or_else(|| youtube_output_extension(url, audio_url, mime_type));
         if lower_name.ends_with(".m4s")
             || lower_name.ends_with(".m4a")
             || lower_name.ends_with(".bin")
@@ -2704,6 +2723,13 @@ fn normalize_download_filename(
     } else {
         filename.to_string()
     }
+}
+
+fn existing_video_extension(lower_name: &str) -> Option<&'static str> {
+    if lower_name.ends_with(".mkv") { return Some("mkv"); }
+    if lower_name.ends_with(".mp4") { return Some("mp4"); }
+    if lower_name.ends_with(".webm") { return Some("webm"); }
+    None
 }
 
 fn youtube_output_extension(
@@ -2844,13 +2870,13 @@ fn append_yt_dlp_std_headers_std(command: &mut std::process::Command, headers: O
     }
 }
 
-async fn resolve_output_file_size(destination: &Path) -> Result<u64, String> {
+async fn resolve_output_file_size(destination: &Path) -> Result<(u64, Option<PathBuf>), String> {
     // 先尝试目标路径
     if let Ok(meta) = tokio::fs::metadata(destination).await {
-        return Ok(meta.len());
+        return Ok((meta.len(), None));
     }
 
-    // yt-dlp 可能加上了额外的后缀，在父目录找最新文件
+    // yt-dlp 可能改变了扩展名，在父目录找最新文件
     if let Some(parent) = destination.parent() {
         let mut dir = tokio::fs::read_dir(parent)
             .await
@@ -2878,15 +2904,17 @@ async fn resolve_output_file_size(destination: &Path) -> Result<u64, String> {
                 }
             }
         }
-        if let Some((_, size, _)) = latest {
-            return Ok(size);
+        if let Some((_, size, path)) = latest {
+            // 如果实际文件路径与 destination 不同，返回实际路径以便更新数据库
+            let actual = if path != destination { Some(path) } else { None };
+            return Ok((size, actual));
         }
     }
 
     // 实在找不到就尝试重新读取目标路径，返回准确错误
     tokio::fs::metadata(destination)
         .await
-        .map(|meta| meta.len())
+        .map(|meta| (meta.len(), None))
         .map_err(|e| format!("找不到输出文件: {e}"))
 }
 

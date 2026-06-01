@@ -100,6 +100,8 @@ function candidateMeta(candidate: Candidate) {
 }
 
 function sendDownload(candidate: Candidate) {
+  const ext = (candidate.filename || '').split('.').pop()?.toLowerCase() || ''
+  const outputFormat = (ext === 'mkv' || ext === 'mp4') ? ext : undefined
   chrome.runtime.sendMessage({
     type: 'DOWNLOAD_NOW',
     url: candidate.url,
@@ -112,6 +114,7 @@ function sendDownload(candidate: Candidate) {
     referer: candidate.referer,
     formatSelector: candidate.formatSelector,
     contentLength: candidate.contentLength,
+    outputFormat,
   })
 }
 

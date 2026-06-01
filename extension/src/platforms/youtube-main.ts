@@ -229,13 +229,13 @@ function collectYoutubeDetail(player: any) {
   function formatSelectorFor(video: YoutubeFormat) {
     const height = Number(video.height || 0)
     const itag = String(video.itag || '').trim()
-    const mp4VideoAtHeight = height > 0 ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+    const bestVideoAtHeight = height > 0 ? `bv*[height<=${height}]` : 'bv*'
     const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
-    const mp4Audio = 'ba[ext=m4a]/ba'
+    const bestAudio = 'ba/b'
     if (itag) {
-      return `${itag}+${mp4Audio}/${itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+      return `${itag}+${bestAudio}/${itag}/${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
     }
-    return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+    return `${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
   }
 
   const videoFormats: YoutubePlatformFormat[] = formats

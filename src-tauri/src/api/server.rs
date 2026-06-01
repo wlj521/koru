@@ -36,6 +36,8 @@ struct DownloadRequest {
     audio_request_headers: Option<HashMap<String, String>>,
     #[serde(rename = "formatSelector")]
     format_selector: Option<String>,
+    #[serde(rename = "outputFormat")]
+    output_format: Option<String>,
     #[serde(rename = "contentLength")]
     content_length: Option<u64>,
     referer: Option<String>,
@@ -122,6 +124,7 @@ async fn create_download(
         request_headers: payload.request_headers,
         audio_request_headers: payload.audio_request_headers,
         format_selector: payload.format_selector,
+        output_format: payload.output_format,
         content_length: payload.content_length,
     };
     queue_pending_download(&api.state, pending);

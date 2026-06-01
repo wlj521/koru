@@ -1674,13 +1674,13 @@ function youtubeSyntheticFormatUrl(format: PlatformFormat) {
 function youtubeFormatSelector(format: PlatformFormat) {
   const height = Number(format.height || 0)
   const itag = String(format.itag || '').trim()
-  const mp4VideoAtHeight = height > 0 ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+  const bestVideoAtHeight = height > 0 ? `bv*[height<=${height}]` : 'bv*'
   const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
-  const mp4Audio = 'ba[ext=m4a]/ba'
+  const bestAudio = 'ba/b'
   if (itag) {
-    return `${itag}+${mp4Audio}/${itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+    return `${itag}+${bestAudio}/${itag}/${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
   }
-  return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+  return `${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
 }
 
 function youtubeItagFromUrl(url: string) {
@@ -1987,6 +1987,8 @@ function sendDownloadCandidate(candidate: Candidate) {
         : douyinCurrentFilename(primaryVisibleVideo() || undefined) || candidate.filename
     )
     : candidate.filename
+  const ext = filename.split('.').pop()?.toLowerCase() || ''
+  const outputFormat = (ext === 'mkv' || ext === 'mp4') ? ext : undefined
   void safeSendMessage({
     type: 'DOWNLOAD_NOW',
     url: effectiveDownloadUrl(candidate),
@@ -1999,6 +2001,7 @@ function sendDownloadCandidate(candidate: Candidate) {
     referer: effectivePageUrl(candidate),
     formatSelector: candidate.formatSelector || youtubeCandidateFormatSelector(candidate),
     contentLength: candidate.contentLength,
+    outputFormat,
   })
 }
 

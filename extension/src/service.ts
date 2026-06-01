@@ -200,7 +200,7 @@ function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
     || current?.audioRequestHeaders
     || (audioUrl ? requestHeadersForUrl(audioUrl) : undefined)
 
-  return {
+  const result = {
     ...msg,
     source,
     audioUrl,
@@ -208,6 +208,8 @@ function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
     audioRequestHeaders,
     formatSelector: msg.formatSelector || current?.formatSelector,
   }
+  console.log('[VideoTool] enrichDownloadMessage outputFormat:', (msg as any).outputFormat, '→', (result as any).outputFormat)
+  return result
 }
 
 function youtubePageUrl(url?: string) {
@@ -659,7 +661,8 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string }) {
+  console.log('[VideoTool] postDownloadToDesktopApi outputFormat:', msg.outputFormat, 'filename:', msg.filename)
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -674,6 +677,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       referer: msg.referer,
       formatSelector: msg.formatSelector,
       contentLength: msg.contentLength,
+      outputFormat: msg.outputFormat,
     }),
   }).then((response) => {
     if (!response.ok) {
@@ -693,6 +697,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       referer: msg.referer,
       formatSelector: msg.formatSelector,
       contentLength: msg.contentLength,
+      outputFormat: msg.outputFormat,
     })
   })
 }

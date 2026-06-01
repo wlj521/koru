@@ -257,6 +257,35 @@ impl TaskStore {
         Ok(())
     }
 
+    pub fn update_filename(&self, task_id: i64, filename: &str) -> Result<(), String> {
+        // 同时更新 save_path 中的文件名（如果 save_path 看起来像文件路径）
+        let row = self.conn.query_row(
+            "SELECT save_path FROM tasks WHERE id = ?1",
+            params![task_id],
+            |row| row.get::<_, String>(0),
+        );
+        if let Ok(save_path) = row {
+            let path = std::path::Path::new(&save_path);
+            if path.extension().is_some() {
+                if let Some(parent) = path.parent() {
+                    let new_path = parent.join(filename).to_string_lossy().to_string();
+                    self.conn.execute(
+                        "UPDATE tasks SET filename = ?1, save_path = ?2 WHERE id = ?3",
+                        params![filename, new_path, task_id],
+                    ).map_err(|e| format!("update filename: {e}"))?;
+                    return Ok(());
+                }
+            }
+        }
+        self.conn
+            .execute(
+                "UPDATE tasks SET filename = ?1 WHERE id = ?2",
+                params![filename, task_id],
+            )
+            .map_err(|e| format!("update filename: {e}"))?;
+        Ok(())
+    }
+
     pub fn update_total_size(&self, task_id: i64, total_size: u64) -> Result<(), String> {
         self.conn
             .execute(
