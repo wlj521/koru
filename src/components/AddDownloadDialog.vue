@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
+import { useCategoryState, withTrailingSeparator, directoryFromSaveAs } from '../composables/useCategory'
 
 const store = useDownloadStore()
 const emit = defineEmits<{ close: [] }>()
@@ -16,55 +17,17 @@ const loading = ref(false)
 const error = ref('')
 const fileSize = ref(0)
 const mimeType = ref<string | null>(null)
-const addingCategory = ref(false)
-const categoryDraft = ref('')
-
-const defaultCategories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
-const categories = ref(loadCategories())
-const categoryPaths = ref(loadCategoryPaths())
+const {
+  categories, categoryPaths, addingCategory, categoryDraft,
+  saveCategoryPathForCurrent: saveCategoryPathRaw,
+  openCategoryDialog, closeCategoryDialog, confirmCategory: confirmCategoryRaw,
+} = useCategoryState()
 
 const displaySize = computed(() => formatSize(fileSize.value))
 const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value)
 const canCreateTask = computed(() => saveAs.value.trim().length > 0 && !loading.value)
 const currentFilename = computed(() => fileNameFromPath(saveAs.value) || fileNameFromUrl(url.value))
 const canAddCategory = computed(() => categoryDraft.value.trim().length > 0)
-
-function loadCategories() {
-  try {
-    const raw = window.localStorage.getItem('video-tool.categories')
-    const saved = raw ? JSON.parse(raw) : []
-    if (Array.isArray(saved)) {
-      return [...new Set([...defaultCategories, ...saved.filter(item => typeof item === 'string' && item.trim())])]
-    }
-  } catch {
-  }
-  return [...defaultCategories]
-}
-
-function saveCategories() {
-  window.localStorage.setItem('video-tool.categories', JSON.stringify(categories.value))
-}
-
-function loadCategoryPaths() {
-  try {
-    const raw = window.localStorage.getItem('video-tool.categoryPaths')
-    const saved = raw ? JSON.parse(raw) : {}
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      return saved as Record<string, string>
-    }
-  } catch {
-  }
-  return {}
-}
-
-function saveCategoryPathForCurrent() {
-  if (!useCategoryPath.value || !categoryPath.value.trim()) return
-  categoryPaths.value = {
-    ...categoryPaths.value,
-    [category.value]: withTrailingSeparator(categoryPath.value.trim()),
-  }
-  window.localStorage.setItem('video-tool.categoryPaths', JSON.stringify(categoryPaths.value))
-}
 
 function fileNameFromUrl(rawUrl: string) {
   try {
@@ -80,23 +43,10 @@ function fileNameFromUrl(rawUrl: string) {
   }
 }
 
-function fileNameFromSaveAs(path: string) {
-  return path.split(/[\\/]/).filter(Boolean).pop() || 'download'
+function fileNameFromPath(path: string, fallback = '') {
+  return path.split(/[\\/]/).filter(Boolean).pop() || fallback
 }
 
-function fileNameFromPath(path: string) {
-  return path.split(/[\\/]/).filter(Boolean).pop() || ''
-}
-
-function directoryFromSaveAs(path: string) {
-  const index = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
-  return index >= 0 ? path.slice(0, index + 1) : ''
-}
-
-function withTrailingSeparator(path: string) {
-  if (!path) return ''
-  return /[\\/]$/.test(path) ? path : `${path}\\`
-}
 
 function inferCategory(name: string) {
   const ext = name.split('.').pop()?.toLowerCase() || ''
@@ -136,6 +86,10 @@ function formatSize(bytes: number) {
   return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
 }
 
+function saveCategoryPathForCurrent() {
+  saveCategoryPathRaw(category.value, categoryPath.value, useCategoryPath.value)
+}
+
 function syncSaveAsFromCategoryPath() {
   if (!useCategoryPath.value) return
   saveAs.value = `${withTrailingSeparator(categoryPath.value)}${currentFilename.value}`
@@ -149,25 +103,8 @@ function applyCategoryPath() {
   syncSaveAsFromCategoryPath()
 }
 
-function openCategoryDialog() {
-  categoryDraft.value = ''
-  addingCategory.value = true
-}
-
-function closeCategoryDialog() {
-  categoryDraft.value = ''
-  addingCategory.value = false
-}
-
 function confirmCategory() {
-  const name = categoryDraft.value.trim()
-  if (!name) return
-  if (!categories.value.includes(name)) {
-    categories.value.push(name)
-    saveCategories()
-  }
-  category.value = name
-  closeCategoryDialog()
+  confirmCategoryRaw(category)
 }
 
 function pickerInitialDir() {
@@ -231,7 +168,7 @@ async function createTask(startImmediately: boolean) {
   try {
     await store.addTask(
       url.value.trim(),
-      fileNameFromSaveAs(saveAs.value.trim()),
+      fileNameFromPath(saveAs.value.trim(), 'download'),
       saveAs.value.trim(),
       detectPlatform(url.value),
       startImmediately,

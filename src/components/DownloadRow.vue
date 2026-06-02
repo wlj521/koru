@@ -45,29 +45,6 @@ function fileKind(): string {
   return 'file'
 }
 
-function estimatedSpeedMbps(): number {
-  const base = 1.4 + props.task.segments * 0.55 + (props.task.id % 5) * 0.42
-  return Math.max(0.8, base + progress() / 75)
-}
-
-function formatSpeed(): string {
-  if (normalizedStatus() !== 'downloading') return '—'
-  return `${estimatedSpeedMbps().toFixed(1)} MB/s`
-}
-
-function formatRemaining(): string {
-  if (normalizedStatus() !== 'downloading') return '—'
-  if (props.task.total_size <= 0) return '未知'
-
-  const remainingBytes = Math.max(0, props.task.total_size - props.task.downloaded_size)
-  const seconds = Math.ceil(remainingBytes / (estimatedSpeedMbps() * 1024 * 1024))
-  if (seconds < 60) return `${seconds}秒`
-
-  const minutes = Math.floor(seconds / 60)
-  const restSeconds = seconds % 60
-  return `${minutes}分${restSeconds.toString().padStart(2, '0')}秒`
-}
-
 function formatDownloadTime(value: string): string {
   if (!value) return '—'
   const date = new Date(value)

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
+import { useCategoryState, withTrailingSeparator, directoryFromSaveAs } from '../composables/useCategory'
 
 interface PendingDownload {
   id: string
@@ -22,9 +23,11 @@ interface FileInfo {
 const currentWindow = getCurrentWindow()
 const requestId = currentWindow.label.replace(/^download-request-/, '')
 
-const defaultCategories = ['常规', '视频', '音乐', '文档', '压缩文件', '程序']
-const categories = ref(loadCategories())
-const categoryPaths = ref(loadCategoryPaths())
+const {
+  categories, categoryPaths, addingCategory, categoryDraft,
+  saveCategoryPathForCurrent: saveCategoryPathRaw,
+  openCategoryDialog, closeCategoryDialog, confirmCategory: confirmCategoryRaw,
+} = useCategoryState()
 
 const loading = ref(true)
 const submitting = ref(false)
@@ -38,13 +41,10 @@ const platform = ref<string | null>(null)
 const saveAs = ref('')
 const categoryPath = ref('')
 const useCategoryPath = ref(true)
-const description = ref('')
 const fileSize = ref(0)
 const mimeType = ref<string | null>(null)
 const acceptRanges = ref(false)
 const pendingHadSavePath = ref(false)
-const addingCategory = ref(false)
-const categoryDraft = ref('')
 
 const canSubmit = computed(() => {
   return url.value.trim().length > 0 && saveAs.value.trim().length > 0 && !loading.value && !submitting.value
@@ -59,41 +59,8 @@ const metaLine = computed(() => {
 const currentFilename = computed(() => fileNameFromSaveAs(saveAs.value) || fileNameFromUrl(url.value))
 const canAddCategory = computed(() => categoryDraft.value.trim().length > 0)
 
-function loadCategories() {
-  try {
-    const raw = window.localStorage.getItem('video-tool.categories')
-    const saved = raw ? JSON.parse(raw) : []
-    if (Array.isArray(saved)) {
-      return [...new Set([...defaultCategories, ...saved.filter(item => typeof item === 'string' && item.trim())])]
-    }
-  } catch {
-  }
-  return [...defaultCategories]
-}
-
-function saveCategories() {
-  window.localStorage.setItem('video-tool.categories', JSON.stringify(categories.value))
-}
-
-function loadCategoryPaths() {
-  try {
-    const raw = window.localStorage.getItem('video-tool.categoryPaths')
-    const saved = raw ? JSON.parse(raw) : {}
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      return saved as Record<string, string>
-    }
-  } catch {
-  }
-  return {}
-}
-
 function saveCategoryPathForCurrent() {
-  if (!useCategoryPath.value || !categoryPath.value.trim()) return
-  categoryPaths.value = {
-    ...categoryPaths.value,
-    [category.value]: withTrailingSeparator(categoryPath.value.trim()),
-  }
-  window.localStorage.setItem('video-tool.categoryPaths', JSON.stringify(categoryPaths.value))
+  saveCategoryPathRaw(category.value, categoryPath.value, useCategoryPath.value)
 }
 
 function formatSize(bytes: number) {
@@ -137,15 +104,6 @@ function fileNameFromSaveAs(path: string) {
   return name ? sanitizeFilename(name) : ''
 }
 
-function directoryFromSaveAs(path: string) {
-  const index = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
-  return index >= 0 ? path.slice(0, index + 1) : ''
-}
-
-function withTrailingSeparator(path: string) {
-  if (!path) return ''
-  return /[\\/]$/.test(path) ? path : `${path}\\`
-}
 
 function pathLooksLikeFile(path: string, filename: string) {
   return path.split(/[\\/]/).pop()?.toLowerCase() === filename.toLowerCase()
@@ -176,25 +134,8 @@ function applyCategoryPath() {
   syncSaveAsFromCategoryPath()
 }
 
-function openCategoryDialog() {
-  categoryDraft.value = ''
-  addingCategory.value = true
-}
-
-function closeCategoryDialog() {
-  categoryDraft.value = ''
-  addingCategory.value = false
-}
-
 function confirmCategory() {
-  const name = categoryDraft.value.trim()
-  if (!name) return
-  if (!categories.value.includes(name)) {
-    categories.value.push(name)
-    saveCategories()
-  }
-  category.value = name
-  closeCategoryDialog()
+  confirmCategoryRaw(category)
 }
 
 function pickerInitialDir() {
@@ -367,11 +308,6 @@ onMounted(() => {
             :title="categoryPath"
             @input="syncSaveAsFromCategoryPath"
           />
-        </label>
-
-        <label class="field-row">
-          <span class="field-label">描述</span>
-          <input v-model="description" class="field-control" placeholder="可选" />
         </label>
 
         <div v-if="infoHint" class="hint-box">{{ infoHint }}</div>

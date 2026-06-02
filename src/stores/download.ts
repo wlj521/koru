@@ -49,9 +49,9 @@ function taskKind(task: TaskRow) {
   const ext = task.filename.split('.').pop()?.toLowerCase() || ''
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
   if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return 'document'
-  if (['mp3', 'wav', 'flac', 'aac', 'ogg'].includes(ext)) return 'music'
+  if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'].includes(ext)) return 'music'
   if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return 'program'
-  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(ext)) return 'video'
+  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'm3u8'].includes(ext)) return 'video'
   if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) return 'image'
   return 'file'
 }
@@ -104,16 +104,8 @@ export const useDownloadStore = defineStore('download', () => {
   })
 
   const stats = computed(() => {
-    const total = tasks.value.length
     const downloading = tasks.value.filter(task => normalizeStatus(task.status) === 'downloading').length
-    const completed = tasks.value.filter(task => normalizeStatus(task.status) === 'completed').length
-    const paused = tasks.value.filter(task => normalizeStatus(task.status) === 'paused').length
-    const failed = tasks.value.filter(task => normalizeStatus(task.status) === 'failed').length
-    const downloadedBytes = tasks.value.reduce((sum, task) => sum + task.downloaded_size, 0)
-    const totalBytes = tasks.value.reduce((sum, task) => sum + task.total_size, 0)
-    const overallProgress = totalBytes > 0 ? Math.round((downloadedBytes / totalBytes) * 100) : 0
-
-    return { total, downloading, completed, paused, failed, downloadedBytes, totalBytes, overallProgress }
+    return { downloading }
   })
 
   async function loadTasks() {

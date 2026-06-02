@@ -1,6 +1,5 @@
 mod api;
 mod download;
-mod extractor;
 mod media;
 mod system;
 
@@ -1473,13 +1472,13 @@ async fn download_youtube_stream_pair(
         DownloadResult::Completed(size) => size,
         _ => return Err("video download failed".to_string()),
     };
-    let _audio_size = match audio_result {
+    let audio_size = match audio_result {
         DownloadResult::Completed(size) => size,
         _ => return Err("audio download failed".to_string()),
     };
 
     // 合并阶段
-    let premerge_size = video_size + _audio_size;
+    let premerge_size = video_size + audio_size;
     state.task_progress.lock().unwrap().insert(
         task.id,
         DownloadProgress {
@@ -1741,9 +1740,9 @@ async fn download_youtube_with_yt_dlp(
     let state_for_thread = state.clone();
     let stderr_log = Arc::new(Mutex::new(String::new()));
     let stderr_log_clone = stderr_log.clone();
-    let mut stdout_thread  = stdout.map(|stderr| {
+    let mut stdout_thread  = stdout.map(|stdout| {
         std::thread::spawn(move || {
-            let mut reader = CarriageReturnReader::new(stderr);
+            let mut reader = CarriageReturnReader::new(stdout);
             // 0 = 尚未确定, 1 = 视频轨道, 2 = 音频轨道
             let mut track_index: u8 = 0;
             let mut video_total: u64 = 0;
@@ -1937,11 +1936,11 @@ async fn download_bilibili_dash(
         .map_err(|e| format!("read bilibili page: {e}"))?;
     let playinfo = extract_bilibili_playinfo(&html)
         .ok_or_else(|| "B站页面里没有找到 DASH 播放信息".to_string())?;
-    let (videos, audios) = extractor::bilibili::parse_dash_streams(&playinfo);
-    let video = extractor::bilibili::select_best_video(&videos)
+    let (videos, audios) = parse_bilibili_dash(&playinfo);
+    let video = select_best_bilibili_video(&videos)
         .cloned()
         .ok_or_else(|| "B站播放信息里没有可下载的视频流".to_string())?;
-    let audio = extractor::bilibili::select_best_audio(&audios).cloned();
+    let audio = select_best_bilibili_audio(&audios).cloned();
 
     let video_temp = sidecar_path(destination, "video.m4s");
     let audio_temp = sidecar_path(destination, "audio.m4s");
@@ -2983,6 +2982,84 @@ fn extract_bilibili_playinfo(html: &str) -> Option<String> {
             .trim_end_matches(';')
             .to_string(),
     )
+}
+
+#[derive(Debug, Clone)]
+struct DashStream {
+    #[allow(dead_code)]
+    id: u64,
+    url: String,
+    #[allow(dead_code)]
+    width: u64,
+    height: u64,
+    codecid: u64,
+    bandwidth: u64,
+}
+
+fn parse_bilibili_dash(api_response: &str) -> (Vec<DashStream>, Vec<DashStream>) {
+    let json: serde_json::Value =
+        serde_json::from_str(api_response).ok().unwrap_or(serde_json::Value::Null);
+    let dash = &json["data"]["dash"];
+
+    let videos: Vec<DashStream> = dash["video"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    Some(DashStream {
+                        id: v["id"].as_u64()?,
+                        url: v["baseUrl"].as_str()?.to_string(),
+                        width: v["width"].as_u64().unwrap_or(0),
+                        height: v["height"].as_u64().unwrap_or(0),
+                        codecid: v["codecid"].as_u64().unwrap_or(0),
+                        bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let audios: Vec<DashStream> = dash["audio"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    Some(DashStream {
+                        id: v["id"].as_u64()?,
+                        url: v["baseUrl"].as_str()?.to_string(),
+                        width: 0,
+                        height: 0,
+                        codecid: v["codecid"].as_u64().unwrap_or(0),
+                        bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    (videos, audios)
+}
+
+fn select_best_bilibili_video(videos: &[DashStream]) -> Option<&DashStream> {
+    fn codec_priority(codecid: u64) -> u32 {
+        match codecid {
+            13 => 3,
+            12 => 2,
+            7 => 1,
+            _ => 0,
+        }
+    }
+    let mut sorted: Vec<&DashStream> = videos.iter().collect();
+    sorted.sort_by(|a, b| {
+        let a_priority = codec_priority(a.codecid);
+        let b_priority = codec_priority(b.codecid);
+        b_priority.cmp(&a_priority).then(b.height.cmp(&a.height))
+    });
+    sorted.first().copied()
+}
+
+fn select_best_bilibili_audio(audios: &[DashStream]) -> Option<&DashStream> {
+    audios.iter().max_by_key(|a| a.bandwidth)
 }
 
 fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {

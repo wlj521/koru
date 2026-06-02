@@ -367,13 +367,6 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.download-progress .eyebrow {
-  margin-bottom: 7px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1;
-}
-
 .download-progress .title-line {
   min-width: 0;
   display: flex;

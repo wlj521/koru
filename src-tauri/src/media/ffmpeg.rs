@@ -11,13 +11,13 @@ pub struct Ffmpeg {
     bin: String,
 }
 
-#[allow(dead_code)]
 impl Ffmpeg {
     pub fn new() -> Self {
         let bin = Self::find_binary().unwrap_or_else(|| "ffmpeg".into());
         Self { bin }
     }
 
+    #[allow(dead_code)]
     pub fn with_binary(bin: &str) -> Self {
         Self {
             bin: bin.to_string(),
@@ -177,59 +177,6 @@ impl Ffmpeg {
         Ok(())
     }
 
-    pub async fn convert_m3u8_to_mp4(&self, m3u8: &str, output: &Path) -> Result<(), String> {
-        let status = self.new_command()
-            .args([
-                "-i",
-                m3u8,
-                "-c",
-                "copy",
-                "-bsf:a",
-                "aac_adtstoasc",
-                &output.to_string_lossy(),
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
-            .map_err(|e| format!("ffmpeg m3u8: {e}"))?;
-
-        if !status.success() {
-            return Err(format!(
-                "ffmpeg m3u8 conversion failed with exit code {:?}",
-                status.code()
-            ));
-        }
-        Ok(())
-    }
-
-    pub async fn concat_segments(&self, file_list: &Path, output: &Path) -> Result<(), String> {
-        let status = self.new_command()
-            .args([
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                &file_list.to_string_lossy(),
-                "-c",
-                "copy",
-                &output.to_string_lossy(),
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
-            .map_err(|e| format!("ffmpeg concat: {e}"))?;
-
-        if !status.success() {
-            return Err(format!(
-                "ffmpeg concat failed with exit code {:?}",
-                status.code()
-            ));
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

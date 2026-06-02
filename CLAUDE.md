@@ -35,12 +35,11 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 src-tauri/          # Rust 后端 (Tauri lib + main)
   src/
     download/       # 下载引擎 (engine/segment/merge/manager/types)
-    extractor/      # 平台提取器 (youtube/bilibili/douyin/xiaohongshu/generic)
     task/           # SQLite 持久化 (store.rs)
     media/          # ffmpeg 封装 (HLS→MP4, 音视频合并, 分片拼接)
     api/            # 本地 HTTP API (axum)
     system/         # 系统托盘
-    lib.rs          # Tauri 入口 + IPC 命令注册
+    lib.rs          # Tauri 入口 + IPC 命令注册 + bilibili DASH 解析
     main.rs         # 启动入口 + 托盘 + HTTP 服务
 src/                # Vue 3 前端
   components/       # 11 个 UI 组件
@@ -103,7 +102,6 @@ Chrome 扩展修改后，需要同步到本地安装目录：
 - **reqwest 0.13**: TLS feature is `"rustls"` (not `"rustls-tls"`)
 - **ureq 3**: Use `.header()` not `.set()` for request headers
 - **axum 0.8**: `Router::new().route()` API unchanged, but `into_make_service()` signature differs
-- Public API modules (extractors, download engine, ffmpeg) use `#![allow(dead_code)]` — they're wired up later
 
 ## Frontend Gotchas
 

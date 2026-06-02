@@ -9,7 +9,9 @@
     "prepare:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-browser-assets.ps1",
     "preview": "vite preview",
     "tauri": "tauri",
-    "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1"
+    "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1",
+    "extension:build": "cd extension && pnpm build",
+    "extension:sync": "powershell -NoProfile -Command \"cd extension; pnpm build; Copy-Item -Path dist\\* -Destination \\\"$env:LOCALAPPDATA\\VideoTool\\Extension\\\" -Recurse -Force\""
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",

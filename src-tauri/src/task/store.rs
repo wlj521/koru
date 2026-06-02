@@ -246,7 +246,6 @@ impl TaskStore {
         Ok(())
     }
 
-    #[allow(dead_code)]
     pub fn update_progress(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
         self.conn
             .execute(
