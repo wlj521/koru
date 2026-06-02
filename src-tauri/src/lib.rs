@@ -7,7 +7,7 @@ mod system;
 mod task;
 
 use std::collections::HashMap;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read,BufRead};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 #[cfg(target_os = "windows")]
@@ -1713,18 +1713,35 @@ async fn download_youtube_with_yt_dlp(
     append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
 
     let mut child = cmd
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("start yt-dlp: {e}"))?;
 
     // 读取 yt-dlp stderr 实时解析进度（区分视频/音频/合并阶段）
+    let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let stderr_thread = stderr.map(|stderr| {
+    std::thread::spawn(move || {
+        let reader = BufReader::new(stderr);
+        for line in reader.lines() {
+        match line {
+            Ok(line) => {
+                eprintln!("{}", line);
+            }
+            Err(err) => {
+                eprintln!("stderr read error: {}", err);
+                break;
+            }
+        }
+    }
+    })
+});
     let task_id_for_thread = task.id;
     let state_for_thread = state.clone();
     let stderr_log = Arc::new(Mutex::new(String::new()));
     let stderr_log_clone = stderr_log.clone();
-    let mut stderr_thread = stderr.map(|stderr| {
+    let mut stdout_thread  = stdout.map(|stderr| {
         std::thread::spawn(move || {
             let mut reader = CarriageReturnReader::new(stderr);
             // 0 = 尚未确定, 1 = 视频轨道, 2 = 音频轨道
@@ -1741,6 +1758,7 @@ async fn download_youtube_with_yt_dlp(
                     Ok(_) => {
                         let line = String::from_utf8_lossy(&reader.buf).to_string();
                         let trimmed = line.trim();
+                        println!("[yt-dlp stderr] {}", trimmed);
                         if trimmed.contains("ERROR") || trimmed.contains("error") {
                             stderr_log_clone.lock().unwrap().push_str(&line);
                             stderr_log_clone.lock().unwrap().push('\n');
@@ -1832,7 +1850,7 @@ async fn download_youtube_with_yt_dlp(
         }
         match child.try_wait().map_err(|e| format!("wait yt-dlp: {e}"))? {
             Some(status) => {
-                if let Some(handle) = stderr_thread.take() {
+                if let Some(handle) = stdout_thread .take() {
                     let _ = handle.join();
                 }
                 if !status.success() {
@@ -1849,8 +1867,14 @@ async fn download_youtube_with_yt_dlp(
                 }
                 break;
             }
-            None => std::thread::sleep(Duration::from_millis(250)),
+            None => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
         }
+    }
+
+    if let Some(handle) = stdout_thread {
+        let _ = handle.join();
     }
 
     if let Some(handle) = stderr_thread {
