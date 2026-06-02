@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 
 const emit = defineEmits<{ close: [] }>()
@@ -14,33 +14,11 @@ interface BrowserIntegrationInfo {
 }
 
 const info = ref<BrowserIntegrationInfo | null>(null)
-const checking = ref(false)
 const statusText = ref('')
 const extensionUpdated = ref(false)
 
-const nativeReadyText = computed(() => {
-  if (!info.value) return '检查中'
-  if (info.value.chromeRegistered && info.value.edgeRegistered) return 'Chrome / Edge 已注册'
-  if (info.value.chromeRegistered) return 'Chrome 已注册'
-  if (info.value.edgeRegistered) return 'Edge 已注册'
-  return '未注册'
-})
-
 async function refreshInfo() {
   info.value = await invoke<BrowserIntegrationInfo>('browser_integration_info')
-}
-
-async function checkStatus() {
-  checking.value = true
-  statusText.value = ''
-  try {
-    info.value = await invoke<BrowserIntegrationInfo>('browser_integration_info')
-    statusText.value = '状态已刷新'
-  } catch (error) {
-    statusText.value = String(error)
-  } finally {
-    checking.value = false
-  }
 }
 
 async function revealExtensionDir() {
@@ -93,55 +71,10 @@ onMounted(async () => {
         </header>
 
         <div class="dialog-body">
-          <div v-if="extensionUpdated" class="update-banner">
-            检测到新版本扩展，请重启浏览器以完成更新。
-          </div>
-
-          <!-- Status grid -->
-          <div class="status-grid">
-            <div class="status-cell">
-              <span class="eyebrow">扩展目录</span>
-              <strong :class="{ muted: !info?.extensionInstalled }">
-                {{ info?.extensionInstalled ? '✓ 已就绪' : '✗ 未安装' }}
-              </strong>
-            </div>
-            <div class="status-cell">
-              <span class="eyebrow">Chrome</span>
-              <strong :class="{ muted: !info?.chromeRegistered }">
-                {{ info?.chromeRegistered ? '✓ 已注册' : '✗ 未注册' }}
-              </strong>
-            </div>
-            <div class="status-cell">
-              <span class="eyebrow">NMH</span>
-              <strong :class="{ muted: !(info?.nativeHostPath) }">
-                {{ info?.nativeHostPath ? '✓ 已安装' : '✗ 未找到' }}
-              </strong>
-            </div>
-            <div class="status-cell">
-              <span class="eyebrow">Edge</span>
-              <strong :class="{ muted: !info?.edgeRegistered }">
-                {{ info?.edgeRegistered ? '✓ 已注册' : '✗ 未注册' }}
-              </strong>
-            </div>
-          </div>
-
           <p class="guide-text">
             安装程序已完成集成配置。在浏览器中打开扩展管理页面，开启「开发者模式」，
             点击「加载已解压的扩展程序」，选择下方目录即可。
           </p>
-
-          <div class="action-row">
-            <button class="btn primary" type="button" :disabled="checking" @click="checkStatus">
-              <svg v-if="!checking" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M23 4v6h-6"/>
-                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-              </svg>
-              <svg v-else class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 12a9 9 0 1 1-6.2-8.6"/>
-              </svg>
-              {{ checking ? '检查中...' : '检查状态' }}
-            </button>
-          </div>
 
           <section class="option-section">
             <label class="option-label" for="extension-path">加载已解压扩展时选择这个目录</label>
@@ -176,7 +109,6 @@ onMounted(async () => {
             </button>
           </div>
 
-          <p v-if="statusText" class="status-message">{{ statusText }}</p>
         </div>
 
         <footer class="dialog-footer">
