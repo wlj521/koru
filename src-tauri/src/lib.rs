@@ -512,6 +512,20 @@ async fn open_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Resu
 }
 
 #[tauri::command]
+async fn open_user_guide(app: tauri::AppHandle) -> Result<(), String> {
+    let resource_dir = app.path().resource_dir().map_err(|e| format!("resource dir: {e}"))?;
+    let guide_path = if cfg!(debug_assertions) {
+        resource_dir.join("resources/user-guide.html")
+    } else {
+        resource_dir.join("user-guide.html")
+    };
+    if !guide_path.exists() {
+        return Err(format!("使用指南不存在：{}", guide_path.to_string_lossy()));
+    }
+    open_path(&guide_path)
+}
+
+#[tauri::command]
 async fn reveal_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let task = state
         .store
@@ -3457,6 +3471,7 @@ pub fn run() {
             reveal_browser_extension_dir,
             open_browser_extensions,
             check_extension_update,
+            open_user_guide,
         ])
         .setup(move |app| {
             let port = 17320u16;
