@@ -512,12 +512,15 @@ async fn open_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Resu
 
 #[tauri::command]
 async fn open_user_guide(app: tauri::AppHandle) -> Result<(), String> {
-    let resource_dir = app.path().resource_dir().map_err(|e| format!("resource dir: {e}"))?;
     let guide_path = if cfg!(debug_assertions) {
+        let resource_dir = app.path().resource_dir().map_err(|e| format!("resource dir: {e}"))?;
         resource_dir.join("resources/user-guide.html")
     } else {
-        resource_dir.join("user-guide.html")
+        let exe_path = std::env::current_exe().map_err(|e| format!("exe path: {e}"))?;
+        let exe_dir = exe_path.parent().ok_or("无法获取可执行文件目录")?;
+        exe_dir.join("resources/user-guide.html")
     };
+
     if !guide_path.exists() {
         return Err(format!("使用指南不存在：{}", guide_path.to_string_lossy()));
     }
