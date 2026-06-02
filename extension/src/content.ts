@@ -2050,7 +2050,6 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
   const menu = document.createElement('div')
   menu.className = MENU_CLASS + ' vt-menu'
-  menu.title = 'Video Tool download choices'
   menu.style.height = `${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px`
 
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })

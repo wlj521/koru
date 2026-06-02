@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc && powershell -NoProfile -Command \"Copy-Item -LiteralPath src/popup.html -Destination dist/popup.html -Force\"",
+    "build": "tsc && powershell -NoProfile -Command \"Copy-Item -LiteralPath src\\popup.html,manifest.json -Destination dist -Force\"",
     "watch": "tsc --watch"
   },
   "devDependencies": {

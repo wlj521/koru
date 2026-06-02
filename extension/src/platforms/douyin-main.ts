@@ -155,13 +155,19 @@ function isLikelyDouyinVideoUrl(url: string) {
 }
 
 function labelFromDouyinKey(key: string) {
-  const text = String(key || '').trim()
-  if (/bytevc|h265|265|hevc/i.test(text)) return 'H265'
-  if (/h264|264/i.test(text)) return 'H264'
-  if (/download/i.test(text)) return 'download'
-  if (/origin|source/i.test(text)) return 'source'
-  if (/low/i.test(text)) return 'low bitrate'
-  return labelFromDouyinGear(text) || 'default'
+  const text = String(key || "").trim();
+
+  if (/bytevc|h265|265|hevc/i.test(text)) return "H265";
+  if (/h264|264/i.test(text)) return "H264";
+
+  if (/low/i.test(text)) return "low bitrate";
+
+  // 屏蔽来源类标签：origin / source / download / default 不返回
+  const gearLabel = labelFromDouyinGear(text);
+  if (gearLabel && !/source|origin|download|default|play_addr|download_addr/i.test(gearLabel))
+    return gearLabel;
+
+  return ""; // fallback 空字符串，不显示来源类
 }
 
 function qualityLabelFromBitrate(item: DouyinBitrate, address?: DouyinAddress) {
@@ -182,22 +188,29 @@ function pushAddressFormat(
   formats: DouyinFormat[],
   address: DouyinAddress | undefined,
   video: any,
-  qualityLabel: string,
+  qualityLabel?: string,
   bitrate = 0,
 ) {
-  const url = pickAddressUrl(address)
-  if (!url || !isLikelyDouyinVideoUrl(url)) return
-  const height = douyinNumber(address?.height || video.height)
+  const url = pickAddressUrl(address);
+  if (!url || !isLikelyDouyinVideoUrl(url)) return;
+  const height = douyinNumber(address?.height || video.height);
+  // height + 编码
+  const labelParts = [];
+  if (height > 0) labelParts.push(`${height}p`);
+  if (qualityLabel) labelParts.push(qualityLabel);
+
+  const label = labelParts.join(" ").trim();
+  if (!label) return; // 空标签就不加
   pushUniqueFormat(formats, {
     url,
-    qualityLabel: height > 0 && !/\d+p/i.test(qualityLabel) ? `${height}p ${qualityLabel}` : qualityLabel,
+    qualityLabel:label,
     width: douyinNumber(address?.width || video.width),
     height,
     bitrate,
     contentLength: douyinTrustedSize(address?.data_size),
-    format: 'mp4',
-    mimeType: 'video/mp4',
-  })
+    format: "mp4",
+    mimeType: "video/mp4",
+  });
 }
 
 function walkDouyinFormatAddresses(
