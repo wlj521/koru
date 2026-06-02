@@ -127,8 +127,9 @@ impl TaskStore {
                     segments: row.get(7)?,
                     mime_type: row.get(8)?,
                     platform: row.get(9)?,
-                    created_at: row.get(10)?,
-                    completed_at: row.get(11)?,
+                    created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
+                    completed_at: row.get::<_, Option<String>>(11)?
+                        .map(|v| v.replace(' ', "T") + "Z"),
                     error_message: row.get(12)?,
                     audio_url: row.get(13)?,
                     referer: row.get(14)?,
@@ -171,8 +172,9 @@ impl TaskStore {
                     segments: row.get(7)?,
                     mime_type: row.get(8)?,
                     platform: row.get(9)?,
-                    created_at: row.get(10)?,
-                    completed_at: row.get(11)?,
+                    created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
+                    completed_at: row.get::<_, Option<String>>(11)?
+                        .map(|v| v.replace(' ', "T") + "Z"),
                     error_message: row.get(12)?,
                     audio_url: row.get(13)?,
                     referer: row.get(14)?,
