@@ -397,6 +397,7 @@ onBeforeUnmount(() => {
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   word-break: break-all;
 }
 
