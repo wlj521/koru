@@ -1758,7 +1758,6 @@ async fn download_youtube_with_yt_dlp(
                     Ok(_) => {
                         let line = String::from_utf8_lossy(&reader.buf).to_string();
                         let trimmed = line.trim();
-                        println!("[yt-dlp stderr] {}", trimmed);
                         if trimmed.contains("ERROR") || trimmed.contains("error") {
                             stderr_log_clone.lock().unwrap().push_str(&line);
                             stderr_log_clone.lock().unwrap().push('\n');
