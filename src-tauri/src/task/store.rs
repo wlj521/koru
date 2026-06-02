@@ -218,6 +218,16 @@ impl TaskStore {
         Ok(())
     }
 
+    pub fn reset_for_restart(&self, task_id: i64) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'downloading', downloaded_size = 0, completed_at = NULL, error_message = NULL, created_at = datetime('now') WHERE id = ?1",
+                params![task_id],
+            )
+            .map_err(|e| format!("reset for restart: {e}"))?;
+        Ok(())
+    }
+
     pub fn mark_paused(&self, task_id: i64) -> Result<(), String> {
         self.conn
             .execute(

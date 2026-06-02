@@ -489,8 +489,7 @@ async fn restart_task(
     remove_download_artifacts(&destination);
     {
         let store = state.store.lock().unwrap();
-        store.update_progress(task_id, 0)?;
-        store.mark_downloading(task_id)?;
+        store.reset_for_restart(task_id)?;
     }
     spawn_download(state.inner().clone(), task_id)?;
     open_download_progress_window(&app, task_id)
