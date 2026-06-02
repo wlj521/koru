@@ -1376,9 +1376,9 @@ async fn download_youtube_stream_pair(
                     percent: 0.0,
                     phase: "downloading".to_string(),
                     message: if audio_size > 0 {
-                        format!("视频 + 音频下载中")
+                        "视频 + 音频下载中".to_string()
                     } else {
-                        format!("视频下载中")
+                        "视频下载中".to_string()
                     },
                     video_total: video_size,
                     video_downloaded: video_size,
@@ -3053,10 +3053,10 @@ fn auto_update_extension(app: &tauri::AppHandle) -> bool {
         })
         .flatten();
 
-    match (bundled_version, installed_version) {
-        (Some(bundled), Some(installed)) if bundled == installed => false,
-        _ => true,
-    }
+    !matches!(
+            (bundled_version, installed_version),
+            (Some(bundled), Some(installed)) if bundled == installed
+        )
 }
 
 fn video_tool_data_dir() -> PathBuf {
