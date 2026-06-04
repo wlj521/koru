@@ -142,8 +142,13 @@ function formatDownloadTime(value: string): string {
 }
 
 .table-row.selected {
-  border-color: var(--color-selected-border);
-  background: var(--color-selected-bg);
+  border-color: rgba(91, 156, 245, 0.22);
+  background: linear-gradient(90deg, rgba(91, 156, 245, 0.10), rgba(167, 139, 250, 0.05));
+}
+
+[data-theme="wubai"] .table-row.selected {
+  border-color: rgba(0, 122, 255, 0.18);
+  background: linear-gradient(90deg, rgba(0, 122, 255, 0.07), rgba(88, 86, 214, 0.03));
 }
 
 .table-row.selected:hover {
