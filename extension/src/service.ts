@@ -35,8 +35,176 @@ const requestHeadersById = new Map<string, Record<string, string>>()
 const requestHeadersByUrl = new Map<string, Record<string, string>>()
 let disabledHosts = new Set<string>()
 
+// ===== Download intercept: file types + bypass =====
+const DEFAULT_FILE_TYPES = [
+  '3gp', '7z', 'aac', 'ace', 'aif', 'apk', 'arj', 'asf', 'avi',
+  'bin', 'bz2', 'exe', 'gz', 'gzip', 'img', 'iso', 'lzh',
+  'm4a', 'm4v', 'mkv', 'mov', 'mp3', 'mp4', 'mpa', 'mpe', 'mpeg',
+  'mpg', 'msi', 'msu', 'ogg', 'ogv', 'pdf', 'plj', 'pps', 'ppt',
+  'qt', 'r0*', 'r1*', 'ra', 'rar', 'rm', 'rmvb', 'sea', 'sit',
+  'sitx', 'tar', 'tif', 'tiff', 'wav', 'wma', 'wmv', 'z', 'zip',
+]
+let cachedFileTypes: string[] = DEFAULT_FILE_TYPES
+let interceptEnabled = true
+const bypassUrls = new Map<string, number>()
+const BYPASS_TTL = 30_000
+
+function isBypassed(url: string): boolean {
+  const expireAt = bypassUrls.get(url)
+  if (expireAt === undefined) return false
+  if (Date.now() > expireAt) {
+    bypassUrls.delete(url)
+    return false
+  }
+  bypassUrls.delete(url)
+  return true
+}
+
+function extractExtension(filenameOrUrl: string): string {
+  const filename = filenameOrUrl.replace(/\\/g, '/').split('/').pop() || ''
+  const queryStripped = filename.split('?')[0]
+  const dotIndex = queryStripped.lastIndexOf('.')
+  if (dotIndex === -1) return ''
+  return queryStripped.slice(dotIndex + 1).toLowerCase()
+}
+
+function isFileTypeMatch(ext: string, fileTypes: string[]): boolean {
+  if (!ext) return false
+  const lower = ext.toLowerCase()
+  for (const pattern of fileTypes) {
+    const p = pattern.toLowerCase()
+    if (p.endsWith('*')) {
+      if (lower.startsWith(p.slice(0, -1))) return true
+    } else if (lower === p) {
+      return true
+    }
+  }
+  return false
+}
+
+function extractFilename(item: chrome.downloads.DownloadItem): string | undefined {
+  if (item.filename) {
+    const parts = item.filename.replace(/\\/g, '/').split('/')
+    const name = parts[parts.length - 1]
+    if (name) return name
+  }
+  return extractFilenameFromUrl(item.finalUrl || item.url)
+}
+
+function extractFilenameFromUrl(url: string): string | undefined {
+  try {
+    const pathname = new URL(url).pathname
+    const segments = pathname.split('/')
+    const last = segments[segments.length - 1]
+    if (last && last.includes('.')) return decodeURIComponent(last)
+  } catch {}
+  return undefined
+}
+
+function inferFilenameFromLink(linkUrl: string, selectionText?: string): string | undefined {
+  return extractFilenameFromUrl(linkUrl) || (selectionText && selectionText.trim().length < 200 ? selectionText.trim() : undefined)
+}
+
+async function checkTauriHealth(): Promise<boolean> {
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 1500)
+    const resp = await fetch(`${DESKTOP_API}/health`, { signal: controller.signal })
+    clearTimeout(timeout)
+    return resp.ok
+  } catch {
+    return false
+  }
+}
+
+function showNotification(title: string, message: string) {
+  chrome.notifications.create({
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('tarui-extension-48.png'),
+    title,
+    message,
+    priority: 2,
+  })
+}
+
+async function syncFileTypes(): Promise<void> {
+  try {
+    const resp = await fetch(`${DESKTOP_API}/api/file-types`)
+    if (resp.ok) {
+      const data = await resp.json()
+      cachedFileTypes = data.file_types || DEFAULT_FILE_TYPES
+      interceptEnabled = data.intercept_enabled !== false
+      await chrome.storage.local.set({
+        fileTypes: cachedFileTypes,
+        downloadInterceptEnabled: interceptEnabled,
+      })
+      return
+    }
+  } catch {}
+  // Tauri unavailable, use cached or defaults
+  const cached = await chrome.storage.local.get(['fileTypes', 'downloadInterceptEnabled'])
+  const stored = cached['fileTypes']
+  cachedFileTypes = Array.isArray(stored) ? stored : DEFAULT_FILE_TYPES
+  interceptEnabled = cached.downloadInterceptEnabled !== false
+}
+
+async function handleDownloadIntercept(item: chrome.downloads.DownloadItem) {
+  const tauriAvailable = await checkTauriHealth()
+  if (!tauriAvailable) return
+
+  chrome.downloads.cancel(item.id)
+
+  const referer = item.referrer || ''
+  const body: Record<string, unknown> = {
+    url: item.finalUrl || item.url,
+    platform: 'browser',
+  }
+  const filename = extractFilename(item)
+  if (filename) body.filename = filename
+  if (item.mime) body.mimeType = item.mime
+  if (referer) { body.pageUrl = referer; body.referer = referer }
+  if (item.fileSize > 0) body.contentLength = item.fileSize
+
+  let sent = false
+  try {
+    const resp = await fetch(`${DESKTOP_API}/download`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    sent = resp.ok
+  } catch {
+    sent = false
+  }
+
+  if (!sent) {
+    recoverBrowserDownload(item)
+  }
+}
+
+function recoverBrowserDownload(item: chrome.downloads.DownloadItem) {
+  const url = item.finalUrl || item.url
+  bypassUrls.set(url, Date.now() + BYPASS_TTL)
+  chrome.downloads.download({
+    url: url,
+    filename: extractFilename(item),
+  })
+  showNotification(
+    'VideoTool 下载接管失败',
+    'Tauri 可能未正常运行，已恢复浏览器下载。请确保 VideoTool 正在运行。'
+  )
+}
+
 chrome.storage.local.get([DISABLED_HOSTS_KEY], (result) => {
   disabledHosts = new Set(Array.isArray(result[DISABLED_HOSTS_KEY]) ? result[DISABLED_HOSTS_KEY] as string[] : [])
+})
+
+// Keep in-memory disabledHosts in sync when storage changes (e.g. after SW restart)
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && DISABLED_HOSTS_KEY in changes) {
+    const val = changes[DISABLED_HOSTS_KEY].newValue
+    disabledHosts = new Set(Array.isArray(val) ? val as string[] : [])
+  }
 })
 
 function hostFromUrl(url?: string) {
@@ -849,6 +1017,49 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.runtime.onInstalled.addListener(() => {
   nativeHostUnavailable = false
+  chrome.contextMenus.create({
+    id: 'vt-download',
+    title: 'VideoTool 下载',
+    contexts: ['link'],
+  })
+  syncFileTypes()
+})
+
+chrome.runtime.onStartup.addListener(() => {
+  syncFileTypes()
+})
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== 'vt-download') return
+  const linkUrl = info.linkUrl
+  if (!linkUrl) return
+
+  // Respect OFF state: check storage directly
+  const host = hostFromUrl(linkUrl)
+  if (host) {
+    const result = await chrome.storage.local.get([DISABLED_HOSTS_KEY])
+    const disabled = new Set(Array.isArray(result[DISABLED_HOSTS_KEY]) ? result[DISABLED_HOSTS_KEY] as string[] : [])
+    if (disabled.has(host)) return
+  }
+
+  const filename = inferFilenameFromLink(linkUrl, info.selectionText)
+  const body: Record<string, unknown> = {
+    url: linkUrl,
+    platform: 'browser',
+  }
+  if (filename) body.filename = filename
+  if (tab?.url) { body.pageUrl = tab.url; body.referer = tab.url }
+
+  try {
+    await fetch(`${DESKTOP_API}/download`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch (e) {
+    console.warn('[VideoTool] Failed to send download to Tauri:', e)
+    showNotification('VideoTool 下载失败', '无法连接到 VideoTool，请确保应用正在运行。')
+  }
 })
 
 chrome.action.onClicked.addListener((tab) => {
@@ -1005,3 +1216,15 @@ function isYoutubeMediaRequest(url: string) {
   const lower = url.toLowerCase()
   return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
 }
+
+// ===== Download intercept listener =====
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  if (isBypassed(item.finalUrl || item.url)) return
+  if (isHostDisabled(item.finalUrl || item.url)) return
+  if (!interceptEnabled) return
+
+  const ext = extractExtension(item.filename || item.url)
+  if (!isFileTypeMatch(ext, cachedFileTypes)) return
+
+  handleDownloadIntercept(item)
+})

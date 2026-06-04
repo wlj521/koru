@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9Xgyhnt7BQMM/cQAHWnozapbc/tN/3p3HP+S+bxpz7PBLklZoGMqHUBl/2lo79t9dfxoijWsONBKin8mfuia5ZM15rMVUrrH53fIKNvfe5POr0XqVEKq5GU9c4rb+GCxsQQtx5z5IW2UGD2WueIikLFc7t3wDHHTDsrsno38bOLEezIWscEghaBjRBf+2VAOnPlFrfgH4ViQuX4pGU88aybrEEArCqFf8brQ+WoT0trQcbXiCeua/1Qdc97tyFzWxM433nyrkSUhDRKYeWVvIediV/lacTr8GQZPYYDYpp6jT3Djf8Zqm+hSW8dQo/sq39LjBr9J63kAmFm78UmcQwIDAQAB",
   "description": "YouTube, Bilibili, Douyin, Xiaohongshu视频下载",
-  "permissions": ["storage", "nativeMessaging", "webRequest", "tabs"],
+  "permissions": ["storage", "nativeMessaging", "webRequest", "tabs", "contextMenus", "downloads", "notifications"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "dist/service.js",

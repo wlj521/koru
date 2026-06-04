@@ -54,6 +54,7 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
         .route("/health", get(health_check))
         .route("/download", post(create_download))
         .route("/tasks", get(list_tasks))
+        .route("/api/file-types", get(get_file_types))
         .layer(CorsLayer::permissive())
         .with_state(DesktopApiState {
             app: app_handle,
@@ -77,6 +78,14 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
 
 async fn health_check() -> &'static str {
     "ok"
+}
+
+async fn get_file_types() -> Json<serde_json::Value> {
+    let config = crate::file_types::load_config();
+    Json(serde_json::json!({
+        "file_types": config.file_types,
+        "intercept_enabled": config.intercept_enabled,
+    }))
 }
 
 async fn create_download(

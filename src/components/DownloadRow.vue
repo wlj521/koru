@@ -42,6 +42,7 @@ function fileKind(): string {
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
   if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return 'document'
   if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) return 'image'
+  if (['exe', 'msi', 'msu', 'apk', 'bin', 'img', 'iso'].includes(ext)) return 'program'
   return 'file'
 }
 
@@ -83,13 +84,17 @@ function formatDownloadTime(value: string): string {
           <circle cx="18" cy="16" r="3"/>
         </svg>
         <svg v-else-if="fileKind() === 'archive'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 8v13H3V8"/>
-          <path d="M10 12h4"/>
+          <rect x="2" y="3" width="20" height="18" rx="2"/>
+          <path d="M8 3v4"/><path d="M12 3v4"/><path d="M16 3v4"/>
+          <path d="M8 11h8"/>
         </svg>
         <svg v-else-if="fileKind() === 'image'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2"/>
           <circle cx="8.5" cy="8.5" r="1.5"/>
           <path d="M21 15l-5-5L5 21"/>
+        </svg>
+        <svg v-else-if="fileKind() === 'program'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
         </svg>
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -203,6 +208,11 @@ function formatDownloadTime(value: string): string {
 .file-icon.document {
   color: var(--color-file-document);
   background: var(--color-file-document-bg);
+}
+
+.file-icon.program {
+  color: var(--color-file-program);
+  background: var(--color-file-program-bg);
 }
 
 .file-icon.image {

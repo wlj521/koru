@@ -4,6 +4,7 @@ mod media;
 mod system;
 
 mod task;
+mod file_types;
 
 use std::collections::HashMap;
 use std::io::{BufReader, Read,BufRead};
@@ -3151,7 +3152,7 @@ fn auto_update_extension(app: &tauri::AppHandle) -> bool {
         )
 }
 
-fn video_tool_data_dir() -> PathBuf {
+pub(crate) fn video_tool_data_dir() -> PathBuf {
     dirs_next::data_local_dir()
         .or_else(dirs_next::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
@@ -3429,6 +3430,17 @@ fn reveal_path(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("reveal path: {e}"))
 }
 
+#[tauri::command]
+fn get_file_types() -> crate::file_types::FileTypesConfig {
+    crate::file_types::load_config()
+}
+
+#[tauri::command]
+fn save_file_types(config: crate::file_types::FileTypesConfig) -> Result<(), String> {
+    crate::file_types::save_config(&config);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let db_path = dirs_next::data_dir()
@@ -3474,6 +3486,8 @@ pub fn run() {
             open_browser_extensions,
             check_extension_update,
             open_user_guide,
+            get_file_types,
+            save_file_types,
         ])
         .setup(move |app| {
             let port = 17320u16;
