@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "prepare:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-browser-assets.ps1",
     "preview": "vite preview",
+    "nsis:defines": "node scripts/generate-nsis-defines.mjs",
     "tauri": "tauri",
     "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1",
     "extension:build": "cd extension && pnpm build",

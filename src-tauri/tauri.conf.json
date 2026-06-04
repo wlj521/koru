@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build && pnpm prepare:browser"
+    "beforeBuildCommand": "pnpm build && pnpm prepare:browser && pnpm nsis:defines"
   },
   "app": {
     "windows": [
