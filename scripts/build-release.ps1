@@ -57,26 +57,18 @@ if (-not (Test-Path $bundleBase)) {
 
 # Copy installers into VideoTool-{version}/
 $nsisFiles = Get-ChildItem "$bundleBase\nsis\*.exe" -ErrorAction SilentlyContinue
-$msiFiles = Get-ChildItem "$bundleBase\msi\*.msi" -ErrorAction SilentlyContinue
 
 if ($nsisFiles) { Copy-Item $nsisFiles.FullName -Destination $buildDir -Force }
-if ($msiFiles) { Copy-Item $msiFiles.FullName -Destination $buildDir -Force }
 
-if (-not $nsisFiles -and -not $msiFiles) {
-    Write-Warning "No installer files found under $bundleBase"
-    if (Test-Path $bundleBase) {
-        Get-ChildItem $bundleBase -Directory | ForEach-Object { Write-Warning "  Available: $($_.Name)" }
-    }
+if (-not $nsisFiles) {
+    Write-Warning "No NSIS installer found under $bundleBase"
 }
 
 # Copy extension into VideoTool-{version}/Extension/
 Copy-Item "src-tauri\resources\extension" -Destination (Join-Path $buildDir "Extension") -Recurse
 
-# Zip 1: Full package (installers + extension)
+# Zip: Full package (installers + extension)
 Compress-Archive -Path $buildDir -DestinationPath (Join-Path $dest "VideoTool-$version.zip")
-
-# Zip 2: Extension only
-Compress-Archive -Path (Join-Path $buildDir "Extension") -DestinationPath (Join-Path $dest "VideoTool-$version-extension.zip")
 
 Write-Host "Build output: release/"
 Get-ChildItem $dest -Depth 1 | Format-Table Name, @{N='Size';E={if($_.PSIsContainer){''}else{[math]::Round($_.Length/1MB,1).ToString()+'MB'}}} -AutoSize
