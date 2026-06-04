@@ -39,8 +39,9 @@ onBeforeUnmount(() => {
   <DownloadInfoWindow v-if="windowMode === 'request'" />
   <DownloadProgressWindow v-else-if="windowMode === 'progress'" />
   <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
-  <main v-else class="app-shell">
+  <template v-else>
     <SnowEffect />
+    <main class="app-shell">
     <section class="toolbar glass" aria-label="下载工具栏">
       <ToolBar />
     </section>
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
       </aside>
     </section>
   </main>
+  </template>
 </template>
 
 <style scoped>

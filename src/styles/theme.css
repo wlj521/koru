@@ -14,7 +14,6 @@ body,
 }
 
 body {
-  overflow: hidden;
   background: var(--color-bg);
 }
 
@@ -29,7 +28,6 @@ button {
 
 #app {
   position: relative;
-  overflow: hidden;
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--font-size-base);
