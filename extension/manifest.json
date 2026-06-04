@@ -44,14 +44,18 @@
   "action": {
     "default_title": "VideoTool",
     "default_icon": {
-      "16": "icon16.png",
-      "48": "icon48.png",
-      "128": "icon128.png"
+      "16": "tarui-extension-16.png",
+      "32": "tarui-extension-32.png",
+      "48": "tarui-extension-48.png",
+      "64": "tarui-extension-64.png",
+      "128": "tarui-extension-128.png"
     }
   },
   "icons": {
-    "16": "icon16.png",
-    "48": "icon48.png",
-    "128": "icon128.png"
+    "16": "tarui-extension-16.png",
+    "32": "tarui-extension-32.png",
+    "48": "tarui-extension-48.png",
+    "64": "tarui-extension-64.png",
+    "128": "tarui-extension-128.png"
   }
 }

@@ -30,7 +30,7 @@
     "active": true,
     "targets": "all",
     "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "../ffmpeg/ffmpeg.exe", "../ffmpeg/yt-dlp.exe", "icons/*"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "icon": ["icons/tarui-desktop-32.png", "icons/tarui-desktop-128.png", "icons/icon.ico"],
     "windows": {
       "nsis": {
         "languages": ["SimpChinese", "English"],

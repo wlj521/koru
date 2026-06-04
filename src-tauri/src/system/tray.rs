@@ -9,7 +9,7 @@ use crate::{pause_all_downloads, AppState};
 
 fn load_tray_icon<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'static>> {
     let resource_dir = app.path().resource_dir().ok()?;
-    for name in &["tray-24.png", "tray-20.png", "tray-16.png"] {
+    for name in &["tarui-desktop-48.png", "tarui-desktop-32.png", "tarui-desktop-16.png"] {
         let path = resource_dir.join("icons").join(name);
         if let Ok(icon) = Image::from_path(&path) {
             return Some(icon);
