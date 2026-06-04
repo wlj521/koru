@@ -2059,7 +2059,6 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
     const item = document.createElement('button')
     const primaryLabel = menuCandidatePrimaryLabel(candidate, index)
     const audioPrimaryLabel = String(candidate.qualityLabel || '').toLowerCase() === '音频'
-      || String(candidate.qualityLabel || '').toLowerCase() === '闃抽'
     const qualityColumnWidth = /^\d+$/.test(primaryLabel) ? '44px' : audioPrimaryLabel ? '56px' : '72px'
     item.type = 'button'
     item.className = 'vt-menu__item'
