@@ -142,17 +142,19 @@ function formatDownloadTime(value: string): string {
 }
 
 .table-row.selected {
-  border-color: rgba(91, 156, 245, 0.22);
-  background: linear-gradient(90deg, rgba(91, 156, 245, 0.10), rgba(167, 139, 250, 0.05));
+  border-color: transparent;
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.3);
 }
 
 [data-theme="wubai"] .table-row.selected {
-  border-color: rgba(0, 122, 255, 0.18);
-  background: linear-gradient(90deg, rgba(0, 122, 255, 0.07), rgba(88, 86, 214, 0.03));
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.25);
 }
 
 .table-row.selected:hover {
-  border-color: var(--color-primary);
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.18), rgba(52, 211, 153, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4);
 }
 
 .file-cell {

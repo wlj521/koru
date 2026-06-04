@@ -17,17 +17,17 @@ export const THEMES: ThemeMeta[] = [
     name: 'yanhui',
     label: '深色',
     description: 'Dark Mode',
-    bgPreview: '#0f0f11',
-    accentPreview: '#5b9cf5',
-    textPreview: '#ececef',
+    bgPreview: '#0C0D11',
+    accentPreview: '#60A5FA',
+    textPreview: '#F0F1F4',
   },
   {
     name: 'wubai',
     label: '浅色',
     description: 'Light Mode',
-    bgPreview: '#f5f5f7',
-    accentPreview: '#007aff',
-    textPreview: '#1d1d1f',
+    bgPreview: '#F7F8FA',
+    accentPreview: '#2563EB',
+    textPreview: '#1A1D21',
   },
 ]
 

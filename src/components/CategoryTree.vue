@@ -228,11 +228,11 @@ function toggleNode(key: string) {
 
 .nav-item.active {
   color: var(--color-text);
-  background: linear-gradient(90deg, rgba(91, 156, 245, 0.12), rgba(167, 139, 250, 0.06));
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
 }
 
 [data-theme="wubai"] .nav-item.active {
-  background: linear-gradient(90deg, rgba(0, 122, 255, 0.08), rgba(88, 86, 214, 0.04));
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
 }
 
 .nav-item.active::before {
@@ -244,7 +244,7 @@ function toggleNode(key: string) {
   width: 3px;
   height: 16px;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #5b9cf5, #a78bfa);
+  background: linear-gradient(180deg, #60A5FA, #34D399);
 }
 
 .nav-item.child {
