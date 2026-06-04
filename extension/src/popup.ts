@@ -156,22 +156,3 @@ chrome.storage.local.get(['candidates'], (result) => {
     })
   })
 })
-
-document.getElementById('downloadAll')?.addEventListener('click', () => {
-  chrome.storage.local.get(['candidates'], (result) => {
-    const candidates = compactCandidates(Array.isArray(result.candidates) ? result.candidates as Candidate[] : [])
-    candidates.forEach(c => {
-      sendDownload(c)
-    })
-    window.close()
-  })
-})
-
-document.getElementById('refresh')?.addEventListener('click', () => {
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs[0]?.id) {
-      chrome.tabs.sendMessage(tabs[0].id, { type: 'REFRESH_CANDIDATES' }).catch(() => {})
-    }
-  })
-  window.close()
-})

@@ -82,32 +82,11 @@
       padding: 32px 24px;
       font-size: 13px;
     }
-    .actions { display: flex; gap: 8px; margin-top: 12px; }
-    .actions button {
-      flex: 1;
-      padding: 6px;
-      border: 1px solid var(--vt-stone-700);
-      border-radius: 6px;
-      background: var(--vt-stone-800);
-      color: var(--vt-stone-200);
-      cursor: pointer;
-      font-size: 12px;
-      font-family: inherit;
-      transition: all 0.15s;
-    }
-    .actions button:hover {
-      background: var(--vt-stone-750);
-      border-color: var(--vt-stone-600);
-    }
   </style>
 </head>
 <body>
   <h3>Video Tool <span id="tabCount"></span></h3>
   <div id="candidates"><div class="empty">&#26816;&#27979;&#20013;...</div></div>
-  <div class="actions">
-    <button id="downloadAll">&#19979;&#36733;&#20840;&#37096;</button>
-    <button id="refresh">&#21047;&#26032;</button>
-  </div>
   <script src="popup.js"></script>
 </body>
 </html>
