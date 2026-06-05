@@ -1,0 +1,562 @@
+import {
+  Candidate,
+  tabCandidates, tabAudioCandidates,
+  requestHeadersById, requestHeadersByUrl,
+} from './types.js'
+
+// ===== URL detection =====
+
+export function detectSource(url: string) {
+  const lower = url.toLowerCase()
+  if (lower.includes('youtube.com') || lower.includes('googlevideo.com')) return 'youtube'
+  if (lower.includes('bilibili.com') || lower.includes('bilivideo.com')) return 'bilibili'
+  if (lower.includes('douyin.com') || lower.includes('douyinvod.com')) return 'douyin'
+  if (lower.includes('xiaohongshu.com') || lower.includes('xhscdn') || lower.includes('sns-video')) return 'xiaohongshu'
+  return 'video'
+}
+
+export function mediaMimeType(url: string) {
+  const lower = url.toLowerCase()
+  if (lower.includes('.m3u8')) return 'application/vnd.apple.mpegurl'
+  if (lower.includes('.mpd')) return 'application/dash+xml'
+  return 'video/mp4'
+}
+
+export function responseHeaderValue(headers: chrome.webRequest.HttpHeader[] | undefined, name: string) {
+  return headers
+    ?.find(header => header.name.toLowerCase() === name)
+    ?.value
+    ?.toLowerCase() || ''
+}
+
+export function mediaFilename(url: string, source: string) {
+  try {
+    const parsed = new URL(url)
+    const name = parsed.pathname.split('/').filter(Boolean).pop() || `${source}_${Date.now()}.mp4`
+    if (/\.(mp4|m4s|m4a|m3u8|mpd|webm)(\?|$)/i.test(name)) return name.replace(/[<>:"/\\|?*]/g, '_')
+  } catch {
+    // fall through
+  }
+  return `${source}_${Date.now()}.mp4`
+}
+
+export function normalizeMediaUrl(url: string) {
+  if (!isYoutubeMediaRequest(url)) return url
+
+  try {
+    const parsed = new URL(url)
+    for (const key of ['range', 'rn', 'rbuf']) {
+      parsed.searchParams.delete(key)
+    }
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+export function stableServiceMediaUrl(url: string) {
+  if (!isYoutubeMediaRequest(url)) return url
+
+  try {
+    const parsed = new URL(url)
+    for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn']) {
+      parsed.searchParams.delete(key)
+    }
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
+export function titleFromUrl(url?: string) {
+  if (!url) return ''
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname.includes('youtube.com')) {
+      const title = parsed.searchParams.get('title')
+      if (title) return title.replace(/[<>:"/\\|?*]/g, '_')
+    }
+  } catch {
+    // fall through
+  }
+  return ''
+}
+
+// ===== Request headers =====
+
+function shouldForwardRequestHeader(name: string) {
+  return [
+    'accept',
+    'accept-language',
+    'cookie',
+    'origin',
+    'referer',
+    'user-agent',
+    'x-client-data',
+    'x-goog-visitor-id',
+    'x-youtube-client-name',
+    'x-youtube-client-version',
+  ].includes(name)
+}
+
+export function captureRequestHeaders(headers?: chrome.webRequest.HttpHeader[]) {
+  const result: Record<string, string> = {}
+  for (const header of headers || []) {
+    const name = header.name.toLowerCase()
+    if (!shouldForwardRequestHeader(name) || !header.value) continue
+    result[name] = header.value
+  }
+  return Object.keys(result).length > 0 ? result : undefined
+}
+
+export function rememberRequestHeaders(requestId: string, url: string, headers?: Record<string, string>) {
+  if (!headers) return
+  requestHeadersById.set(requestId, headers)
+  requestHeadersByUrl.set(stableServiceMediaUrl(url), headers)
+  if (requestHeadersByUrl.size > 120) {
+    const firstKey = requestHeadersByUrl.keys().next().value
+    if (firstKey) requestHeadersByUrl.delete(firstKey)
+  }
+}
+
+export function requestHeadersForUrl(url: string) {
+  return requestHeadersByUrl.get(stableServiceMediaUrl(url))
+}
+
+// ===== YouTube helpers =====
+
+export function youtubePageUrl(url?: string) {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0]
+      return id ? `https://youtu.be/${id}` : undefined
+    }
+    if (!host.endsWith('youtube.com')) return undefined
+    if (parsed.pathname === '/watch') {
+      const id = parsed.searchParams.get('v')
+      return id ? `https://www.youtube.com/watch?v=${id}` : undefined
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    if (match) return `https://www.youtube.com/${match[1]}/${match[2]}`
+  } catch {
+    // fall through
+  }
+  return undefined
+}
+
+export function youtubeVideoId(url?: string) {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.replace(/^www\./, '')
+    if (host === 'youtu.be') {
+      return parsed.pathname.split('/').filter(Boolean)[0] || undefined
+    }
+    if (!host.endsWith('youtube.com')) return undefined
+    if (parsed.pathname === '/watch') {
+      return parsed.searchParams.get('v') || undefined
+    }
+    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
+    return match?.[2] || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function youtubePageKey(url?: string) {
+  const videoId = youtubeVideoId(url)
+  return videoId ? `youtube:${videoId}` : undefined
+}
+
+export function isYoutubeVideoRequest(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('googlevideo.com') && (lower.includes('mime=video') || lower.includes('videoplayback'))
+}
+
+export function isYoutubeMediaRequest(url: string) {
+  const lower = url.toLowerCase()
+  return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+}
+
+// ===== Media detection =====
+
+export function isMediaRequest(url: string) {
+  const lower = url.toLowerCase()
+  if (isAudioRequest(url)) return false
+  return /\.(mp4|m4s|m3u8|mpd|webm)(\?|$)/i.test(lower)
+    || lower.includes('mime=video')
+    || lower.includes('videoplayback')
+    || lower.includes('bilivideo.com')
+    || lower.includes('douyinvod.com')
+    || lower.includes('googlevideo.com')
+    || isXhsVideoRequest(url)
+}
+
+export function isAudioRequest(url: string) {
+  const lower = url.toLowerCase()
+  return /\.(m4a|mp3|aac|ogg)(\?|$)/i.test(lower)
+    || lower.includes('mime=audio')
+    || lower.includes('mime_type=audio')
+    || /\/audio[/?&._-]/i.test(url)
+    || /[?&]audio=/i.test(url)
+    || lower.includes('audioonly')
+}
+
+export function isXhsVideoRequest(url: string) {
+  const lower = url.toLowerCase()
+  if (/\.(css|js|json|png|jpe?g|gif|webp|avif|svg|woff2?|ttf|otf)(\?|$)/i.test(lower)) return false
+  return lower.includes('sns-video')
+    || (lower.includes('xhscdn') && (lower.includes('/video') || /\.(mp4|m4v|m3u8|mpd)(\?|$)/i.test(lower)))
+}
+
+export function isMediaContentType(contentType: string) {
+  return contentType.startsWith('video/')
+    || contentType.includes('mpegurl')
+    || contentType.includes('dash+xml')
+    || contentType.includes('mp4')
+    || contentType.includes('octet-stream')
+}
+
+export function isDefinitelyNotMediaContentType(contentType: string) {
+  if (!contentType) return false
+  return contentType.startsWith('text/')
+    || contentType.startsWith('image/')
+    || contentType.startsWith('font/')
+    || contentType.includes('javascript')
+    || contentType.includes('json')
+    || contentType.includes('css')
+    || contentType.includes('html')
+    || contentType.includes('xml')
+}
+
+export function trustedMediaSize(value: number) {
+  return Number.isFinite(value) && value >= 100_000 && value <= 200 * 1024 * 1024 * 1024 ? value : 0
+}
+
+export function mediaSizeFromHeaders(details: { responseHeaders?: chrome.webRequest.HttpHeader[]; statusCode?: number }) {
+  const contentRange = responseHeaderValue(details.responseHeaders, 'content-range')
+  const rangeMatch = /\/(\d+)\s*$/.exec(contentRange)
+  if (rangeMatch) return trustedMediaSize(Number(rangeMatch[1]))
+
+  const contentLength = Number(responseHeaderValue(details.responseHeaders, 'content-length') || 0)
+  if (details.statusCode === 206) return 0
+  return trustedMediaSize(contentLength)
+}
+
+// ===== Candidate management =====
+
+export function mergeCandidates(first: Candidate[], second: Candidate[]) {
+  const merged = new Map<string, Candidate>()
+  for (const item of [...first, ...second]) {
+    if (isUnusableServiceCandidate(item)) continue
+    const candidate = {
+      ...item,
+      url: normalizeMediaUrl(item.url),
+      audioUrl: item.audioUrl ? normalizeMediaUrl(item.audioUrl) : item.audioUrl,
+    }
+    const existing = merged.get(candidateKey(candidate))
+    merged.set(candidateKey(candidate), existing ? {
+      ...existing,
+      url: chooseServiceCandidateUrl(existing, candidate),
+      audioUrl: existing.audioUrl || candidate.audioUrl,
+      requestHeaders: candidate.captureSource === 'network' && candidate.requestHeaders
+        ? candidate.requestHeaders
+        : existing.requestHeaders || candidate.requestHeaders,
+      audioRequestHeaders: existing.audioRequestHeaders || candidate.audioRequestHeaders,
+      pageUrl: candidate.pageUrl || existing.pageUrl,
+      referer: candidate.referer || existing.referer,
+      contentLength: Math.max(existing.contentLength || 0, candidate.contentLength || 0) || undefined,
+      height: existing.height || candidate.height,
+      fps: existing.fps || candidate.fps,
+      bitrate: existing.bitrate || candidate.bitrate,
+      qualityLabel: existing.qualityLabel || candidate.qualityLabel,
+      itag: existing.itag || candidate.itag,
+      container: existing.container || candidate.container,
+      formatSelector: existing.formatSelector || candidate.formatSelector,
+      captureSource: chooseServiceCaptureSource(existing.captureSource, candidate.captureSource),
+      awemeId: existing.awemeId || candidate.awemeId,
+      pageKey: existing.pageKey || candidate.pageKey,
+      titleKey: existing.titleKey || candidate.titleKey,
+      capturedAt: Math.max(existing.capturedAt || 0, candidate.capturedAt || 0) || undefined,
+      filename: isGenericMediaFilename(existing.filename) && !isGenericMediaFilename(candidate.filename)
+        ? candidate.filename
+        : existing.filename,
+    } : candidate)
+  }
+  return preferYoutubePageCandidates([...merged.values()])
+    .sort((a, b) => {
+      if (a.source === 'youtube' || b.source === 'youtube') return 0
+      return (b.capturedAt || 0) - (a.capturedAt || 0)
+    })
+    .slice(0, 30)
+}
+
+function isUnusableServiceCandidate(candidate: Candidate) {
+  if (candidate.source !== 'youtube') return false
+  if (youtubePageUrl(candidate.url)) return false
+  if (candidate.formatSelector) return false
+  const sourceIsUsable = candidate.captureSource === 'network' || candidate.captureSource === 'player'
+  return !sourceIsUsable || !isYoutubeMediaRequest(candidate.url)
+}
+
+function preferYoutubePageCandidates(items: Candidate[]) {
+  const youtubePages = items.filter(candidate => candidate.source === 'youtube' && youtubePageUrl(candidate.url))
+  if (youtubePages.length === 0) return items
+  const latestPageByUrl = new Map<string, Candidate>()
+  for (const candidate of youtubePages) {
+    latestPageByUrl.set(youtubePageUrl(candidate.url)!, {
+      ...candidate,
+      url: youtubePageUrl(candidate.url)!,
+      pageUrl: youtubePageUrl(candidate.pageUrl) || youtubePageUrl(candidate.url),
+      referer: youtubePageUrl(candidate.referer) || youtubePageUrl(candidate.pageUrl) || youtubePageUrl(candidate.url),
+      audioUrl: undefined,
+      requestHeaders: undefined,
+      audioRequestHeaders: undefined,
+    })
+  }
+  const nonPageCandidates = items.filter(candidate => !(candidate.source === 'youtube' && youtubePageUrl(candidate.url)))
+  return [...latestPageByUrl.values(), ...nonPageCandidates]
+}
+
+function chooseServiceCandidateUrl(existing: Candidate, incoming: Candidate) {
+  if (incoming.captureSource === 'network') return incoming.url
+  if (serviceCaptureSourceRank(incoming.captureSource) >= serviceCaptureSourceRank(existing.captureSource)) {
+    return incoming.url
+  }
+  return existing.url
+}
+
+function serviceCaptureSourceRank(value?: string) {
+  switch (value) {
+    case 'network':
+      return 4
+    case 'player':
+      return 3
+    case 'dom':
+      return 2
+    default:
+      return 1
+  }
+}
+
+function chooseServiceCaptureSource(current?: string, next?: string) {
+  return serviceCaptureSourceRank(next) > serviceCaptureSourceRank(current) ? next : current
+}
+
+function serviceYoutubeCandidatePageKey(candidate: Candidate) {
+  if (candidate.source !== 'youtube') return undefined
+  return candidate.pageKey
+    || youtubePageKey(candidate.pageUrl)
+    || youtubePageKey(candidate.referer)
+    || youtubePageKey(candidate.url)
+}
+
+export function filterYoutubeCandidatesForPage(items: Candidate[], currentUrl?: string) {
+  const currentPageKey = youtubePageKey(currentUrl)
+  if (!currentPageKey) return items
+  const scopedYoutubeItems = items.filter(candidate => candidate.source === 'youtube' && serviceYoutubeCandidatePageKey(candidate))
+  if (scopedYoutubeItems.length === 0) return items
+  return items.filter(candidate => candidate.source !== 'youtube' || serviceYoutubeCandidatePageKey(candidate) === currentPageKey)
+}
+
+function candidateKey(candidate: Candidate) {
+  const pageUrl = candidate.source === 'youtube' ? youtubePageUrl(candidate.url) : undefined
+  const pageScope = serviceYoutubeCandidatePageKey(candidate)
+  if (pageUrl) return `youtube:page:${pageUrl}`
+  if (candidate.source === 'youtube' && candidate.formatSelector) {
+    const quality = candidate.qualityLabel || candidate.height || candidate.itag || candidate.formatSelector
+    return pageScope
+      ? `youtube:format:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
+      : `youtube:format:${youtubeMediaContainer(candidate.url, candidate.mimeType)}:${quality}`
+  }
+  if (candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url)) {
+    const details = serviceYoutubeMediaDetails(candidate.url)
+    if (isAudioRequest(candidate.url)) {
+      return pageScope
+        ? `youtube:audio:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
+        : `youtube:audio:${youtubeMediaContainer(candidate.url, candidate.mimeType)}`
+    }
+    const quality = candidate.qualityLabel || candidate.height || details.quality || candidate.itag || details.itag || stableServiceMediaUrl(candidate.url)
+    return pageScope
+      ? `youtube:${pageScope}:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+      : `youtube:${youtubeMediaContainer(candidate.url, candidate.mimeType || details.mime)}:${quality}`
+  }
+  if (candidate.source === 'douyin' && candidate.awemeId) {
+    const quality = candidate.qualityLabel || candidate.height || 'default'
+    return `douyin:${candidate.awemeId}:${quality}:${candidate.bitrate || 0}:${stableServiceMediaUrl(candidate.url)}`
+  }
+  return `${candidate.source}:${stableServiceMediaUrl(candidate.url)}`
+}
+
+function serviceYoutubeMediaDetails(url: string) {
+  try {
+    const parsed = new URL(url)
+    return {
+      itag: parsed.searchParams.get('itag') || '',
+      mime: parsed.searchParams.get('mime') || parsed.searchParams.get('mime_type') || '',
+      quality: youtubeQualityFromItag(parsed.searchParams.get('itag') || ''),
+    }
+  } catch {
+    return { itag: '', mime: '', quality: '' }
+  }
+}
+
+function youtubeQualityFromItag(itag: string) {
+  const known: Record<string, string> = {
+    '137': '1080p',
+    '399': '1080p',
+    '136': '720p',
+    '398': '720p',
+    '135': '480p',
+    '397': '480p',
+    '134': '360p',
+    '396': '360p',
+    '133': '240p',
+    '395': '240p',
+    '160': '144p',
+    '394': '144p',
+  }
+  return known[itag] || ''
+}
+
+function youtubeQualityFromUrl(url: string) {
+  try {
+    const parsed = new URL(url)
+    return youtubeQualityFromItag(parsed.searchParams.get('itag') || '')
+  } catch {
+    return ''
+  }
+}
+
+function youtubeHeightFromQuality(quality: string) {
+  const match = /^(\d+)p$/i.exec(quality)
+  return match ? Number(match[1]) : undefined
+}
+
+export function youtubeFormatSelectorForDetails(details: { itag: string; quality: string }) {
+  const height = youtubeHeightFromQuality(details.quality)
+  const mp4VideoAtHeight = height ? `bv*[height<=${height}][ext=mp4]` : 'bv*[ext=mp4]'
+  const bestAtHeight = height ? `b[height<=${height}]` : 'b'
+  const mp4Audio = 'ba[ext=m4a]/ba'
+  if (details.itag) {
+    return `${details.itag}+${mp4Audio}/${details.itag}/${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+  }
+  return `${mp4VideoAtHeight}+${mp4Audio}/${bestAtHeight}[ext=mp4]/${bestAtHeight}`
+}
+
+function isGenericMediaFilename(filename?: string) {
+  const lower = (filename || '').toLowerCase()
+  return !lower
+    || /^(videoplayback|video|youtube|googlevideo)(_\d+)?(\.\w+)?$/.test(lower)
+    || /^(youtube|video)_\d+\.\w+$/.test(lower)
+}
+
+function youtubeMediaContainer(url: string, mimeType?: string) {
+  const lower = `${url} ${mimeType || ''}`.toLowerCase()
+  if (lower.includes('webm')) return 'webm'
+  return 'mp4'
+}
+
+export function rememberTabAudioCandidate(tabId: number, candidate: Candidate) {
+  const next = mergeCandidates(tabAudioCandidates.get(tabId) || [], [candidate]).slice(-12)
+  tabAudioCandidates.set(tabId, next)
+  pairYoutubeCandidates(tabId)
+}
+
+export function rememberTabCandidate(tabId: number, candidate: Candidate) {
+  const next = mergeCandidates(tabCandidates.get(tabId) || [], [candidate])
+  tabCandidates.set(tabId, next)
+  chrome.storage.local.set({ candidates: next })
+  pairYoutubeCandidates(tabId)
+}
+
+function pairYoutubeCandidates(tabId: number) {
+  const audios = tabAudioCandidates.get(tabId) || []
+  if (audios.length === 0) return
+  const current = tabCandidates.get(tabId) || []
+  let changed = false
+  const paired = current.map(candidate => {
+    if (candidate.source !== 'youtube' || !isYoutubeVideoRequest(candidate.url)) {
+      return candidate
+    }
+    const bestAudio = bestYoutubeAudioForVideo(candidate, audios)
+    if (!bestAudio) return candidate
+    if (candidate.audioUrl && stableServiceMediaUrl(candidate.audioUrl) === stableServiceMediaUrl(bestAudio.url)) {
+      return candidate
+    }
+    changed = true
+    return {
+      ...candidate,
+      audioUrl: bestAudio.url,
+      audioRequestHeaders: bestAudio.requestHeaders,
+      pageUrl: candidate.pageUrl || bestAudio.pageUrl,
+      referer: candidate.referer || bestAudio.referer,
+    }
+  })
+  if (changed) {
+    tabCandidates.set(tabId, paired)
+    chrome.storage.local.set({ candidates: paired })
+  }
+}
+
+export function bestYoutubeAudioForVideo(video: Candidate, audios: Candidate[]) {
+  const videoContainer = youtubeMediaContainer(video.url, video.mimeType)
+  return [...audios]
+    .sort((a, b) => {
+      const aCompatible = youtubeMediaContainer(a.url, a.mimeType) === videoContainer ? 1 : 0
+      const bCompatible = youtubeMediaContainer(b.url, b.mimeType) === videoContainer ? 1 : 0
+      return bCompatible - aCompatible || (b.contentLength || 0) - (a.contentLength || 0)
+    })[0]
+}
+
+/** 根据 itag 或 qualityLabel 匹配网络拦截到的真实 googlevideo 候选 */
+export function findMatchingNetworkCandidate(formatCandidate: Candidate, tabId?: number): Candidate | undefined {
+  const candidates = tabId != null ? (tabCandidates.get(tabId) || []) : [...tabCandidates.values()].flat()
+  const youtubeCandidates = candidates.filter(c => c.source === 'youtube' && isYoutubeMediaRequest(c.url) && !isAudioRequest(c.url))
+  // 优先按 itag 匹配
+  if (formatCandidate.itag) {
+    const byItag = youtubeCandidates.find(c => c.itag === formatCandidate.itag)
+    if (byItag) return byItag
+  }
+  // 按 qualityLabel 匹配
+  if (formatCandidate.qualityLabel) {
+    const byQuality = youtubeCandidates.find(c => c.qualityLabel === formatCandidate.qualityLabel)
+    if (byQuality) return byQuality
+  }
+  // 按 height 匹配
+  if (formatCandidate.height) {
+    const byHeight = youtubeCandidates.find(c => c.height === formatCandidate.height)
+    if (byHeight) return byHeight
+  }
+  return undefined
+}
+
+export function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
+  const source = msg.source || msg.platform || 'video'
+  const current = [...tabCandidates.values()]
+    .flat()
+    .find(candidate => stableServiceMediaUrl(candidate.url) === stableServiceMediaUrl(msg.url))
+  const currentTabYoutubeMedia = source === 'youtube'
+    ? [...tabCandidates.values()].flat().find(candidate => candidate.source === 'youtube' && isYoutubeMediaRequest(candidate.url))
+    : undefined
+  const requestHeaders = msg.requestHeaders || current?.requestHeaders || requestHeadersForUrl(msg.url)
+    || currentTabYoutubeMedia?.requestHeaders
+  const audioUrl = msg.audioUrl || current?.audioUrl
+  const audioRequestHeaders = msg.audioRequestHeaders
+    || current?.audioRequestHeaders
+    || (audioUrl ? requestHeadersForUrl(audioUrl) : undefined)
+
+  const result = {
+    ...msg,
+    source,
+    audioUrl,
+    requestHeaders,
+    audioRequestHeaders,
+    formatSelector: msg.formatSelector || current?.formatSelector,
+  }
+  console.log('[VideoTool] enrichDownloadMessage outputFormat:', (msg as any).outputFormat, '→', (result as any).outputFormat)
+  return result
+}

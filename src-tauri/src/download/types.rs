@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -15,3 +18,52 @@ pub struct FileInfo {
     pub accept_ranges: bool,
     pub mime_type: Option<String>,
 }
+
+/// Real-time progress for a single download task
+/// Updated by the download thread and read by the HTTP API for the extension
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct DownloadProgress {
+    pub total_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub speed: String,
+    pub eta: String,
+    pub percent: f64,
+    pub phase: String,
+    pub message: String,
+    /// YouTube: 视频流总字节
+    pub video_total: u64,
+    /// YouTube: 视频流已下载字节
+    pub video_downloaded: u64,
+    /// YouTube: 音频流总字节
+    pub audio_total: u64,
+    /// YouTube: 音频流已下载字节
+    pub audio_downloaded: u64,
+    /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
+    pub merge_phase: String,
+}
+
+pub(crate) enum DownloadResult {
+    Completed(u64),
+    Paused,
+}
+
+pub(crate) enum SegmentResult {
+    Completed,
+    Paused,
+}
+
+pub(crate) struct DownloadMediaArgs<'a> {
+    pub state: &'a crate::AppState,
+    pub task: &'a crate::task::store::TaskRow,
+    pub url: &'a str,
+    pub destination: &'a Path,
+    pub platform: Option<&'a str>,
+    pub referer: Option<&'a str>,
+    pub request_headers: Option<&'a str>,
+    pub progress_offset: u64,
+    pub cancel: Arc<AtomicBool>,
+}
+
+pub(crate) const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+pub(crate) const MAX_SEGMENT_CONCURRENCY: usize = 4;
+pub(crate) const MAX_SEGMENT_RETRIES: u32 = 3;

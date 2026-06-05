@@ -1,51 +1,642 @@
-use reqwest::Client;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use super::types::FileInfo;
+use futures_util::StreamExt;
+use reqwest::header::RANGE;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::Semaphore;
 
-pub async fn get_file_info(client: &Client, url: &str) -> Result<FileInfo, String> {
-    let resp = client
-        .head(url)
-        .send()
-        .await
-        .map_err(|e| format!("HEAD request failed: {e}"))?;
+use crate::download::http::{
+    apply_initial_media_range, apply_media_headers, get_file_info_with_headers, media_http_client,
+    probe_range_support, should_retry_without_range,
+};
+use crate::download::types::*;
+use crate::task::store::TaskRow;
+use crate::utils::path::{
+    part_file_path, segment_dir_path, segment_part_path, sidecar_path,
+};
+use crate::utils::url::{is_bilibili_media_url, is_bilibili_page_url, is_youtube_media_url};
+use crate::AppState;
 
-    let size = resp
-        .headers()
-        .get(reqwest::header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0);
+pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String> {
+    {
+        let running = state.running.lock().unwrap();
+        if running.contains_key(&task_id) {
+            return Ok(());
+        }
+    }
 
-    let accept_ranges = resp
-        .headers()
-        .get(reqwest::header::ACCEPT_RANGES)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v == "bytes")
-        .unwrap_or(false);
+    let task = state
+        .store
+        .lock()
+        .unwrap()
+        .get_task(task_id)?
+        .ok_or_else(|| format!("task {task_id} not found"))?;
 
-    let mime_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.to_string());
+    if task.status == TaskStatus::Completed {
+        return Ok(());
+    }
 
-    Ok(FileInfo {
-        size,
-        accept_ranges,
-        mime_type,
-    })
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .running
+        .lock()
+        .unwrap()
+        .insert(task_id, Arc::clone(&cancel));
+
+    tauri::async_runtime::spawn(async move {
+        let result = run_download_task(state.clone(), task, cancel).await;
+        state.running.lock().unwrap().remove(&task_id);
+
+        if let Err(error) = result {
+            let _ = state.store.lock().unwrap().mark_failed(task_id, &error);
+        }
+    });
+
+    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) async fn run_download_task(
+    state: AppState,
+    task: TaskRow,
+    cancel: Arc<AtomicBool>,
+) -> Result<(), String> {
+    state.store.lock().unwrap().mark_downloading(task.id)?;
 
-    #[tokio::test]
-    async fn test_get_file_info() {
-        let client = Client::new();
-        let url = "https://httpbin.org/response-headers?Content-Length=1000&Accept-Ranges=bytes";
-        let info = get_file_info(&client, url).await.unwrap();
-        assert_eq!(info.size, 1000);
-        assert!(info.accept_ranges);
+    let destination = crate::utils::path::task_file_path(&task);
+    let result = if is_youtube_stream_pair_task(&task) {
+        crate::download::platforms::download_youtube_stream_pair(&state, &task, &destination, cancel).await?
+    } else if matches!(task.platform.as_deref(), Some("youtube")) && is_youtube_media_url(&task.url) {
+        download_direct_file(&state, &task, &destination, cancel).await?
+    } else if matches!(task.platform.as_deref(), Some("youtube")) {
+        crate::download::ytdlp::download_youtube_with_yt_dlp(&state, &task, &destination, cancel).await?
+    } else if is_bilibili_stream_pair_task(&task) {
+        crate::download::platforms::download_bilibili_stream_pair(&state, &task, &destination, cancel).await?
+    } else if is_bilibili_page_task(&task) {
+        crate::download::platforms::download_bilibili_dash(&state, &task, &destination, cancel).await?
+    } else {
+        download_direct_file(&state, &task, &destination, cancel).await?
+    };
+    match result {
+        DownloadResult::Completed(downloaded_size) => state
+            .store
+            .lock()
+            .unwrap()
+            .mark_completed(task.id, downloaded_size)?,
+        DownloadResult::Paused => state.store.lock().unwrap().mark_paused(task.id)?,
     }
+
+    Ok(())
+}
+
+pub(crate) async fn download_direct_file(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let url = crate::utils::url::normalize_media_url(&task.url);
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+
+    let client = media_http_client()?;
+    let info = get_file_info_with_headers(
+        &client,
+        &url,
+        task.platform.as_deref(),
+        task.referer.as_deref(),
+        task.request_headers.as_deref(),
+    )
+    .await
+    .unwrap_or(FileInfo {
+        size: task.total_size,
+        accept_ranges: false,
+        mime_type: task.mime_type.clone(),
+    });
+    let known_total = if info.size > 0 { info.size } else { task.total_size };
+    if known_total != task.total_size {
+        state.store.lock().unwrap().update_total_size(task.id, known_total)?;
+    }
+
+    let part_path = part_file_path(destination);
+    let segment_dir = segment_dir_path(destination);
+    let segment_count = if known_total > 0 {
+        task.segments.max(choose_segment_count(known_total))
+    } else {
+        task.segments
+    };
+    let accepts_ranges = if known_total > 0 && segment_count > 1 {
+        probe_range_support(&client, &url, task.platform.as_deref(), task.referer.as_deref(), task.request_headers.as_deref())
+            .await
+            .unwrap_or(info.accept_ranges)
+    } else {
+        info.accept_ranges
+    };
+    if segment_count != task.segments {
+        state.store.lock().unwrap().update_segments(task.id, segment_count)?;
+    }
+    let has_single_part = tokio::fs::metadata(&part_path).await.is_ok();
+    let has_segment_parts = tokio::fs::metadata(&segment_dir).await.is_ok();
+    if known_total > 0 && accepts_ranges && segment_count > 1 && (!has_single_part || has_segment_parts) {
+        return download_segmented_file(
+            state, task, client, &url, task.platform.as_deref(), task.referer.as_deref(),
+            task.request_headers.as_deref(), destination, known_total, segment_count, 0, cancel,
+        ).await;
+    }
+
+    let existing_size = tokio::fs::metadata(&part_path).await.map(|meta| meta.len()).unwrap_or(0);
+    let mut resume_from = if accepts_ranges && existing_size > 0 { existing_size } else { 0 };
+
+    if known_total > 0 && resume_from >= known_total {
+        finalize_part_file(&part_path, destination).await?;
+        maybe_finalize_audio_output(state, task, destination).await?;
+        return Ok(DownloadResult::Completed(known_total));
+    }
+
+    let mut request = apply_initial_media_range(
+        apply_media_headers(client.get(&url), &url, task.platform.as_deref(), task.referer.as_deref(), task.request_headers.as_deref()),
+        &url,
+    );
+    if resume_from > 0 {
+        request = request.header(RANGE, format!("bytes={resume_from}-"));
+    }
+
+    let mut response = request.send().await.map_err(|e| format!("download request failed: {e}"))?;
+    let mut status = response.status();
+    if should_retry_without_range(&url, status) {
+        resume_from = 0;
+        response = apply_media_headers(client.get(&url), &url, task.platform.as_deref(), task.referer.as_deref(), task.request_headers.as_deref())
+            .send().await.map_err(|e| format!("download retry failed: {e}"))?;
+        status = response.status();
+    }
+    if resume_from > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT { resume_from = 0; }
+    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("download got HTTP {status}"));
+    }
+
+    let response_len = response.content_length().unwrap_or(0);
+    let total_size = if known_total > 0 { known_total } else { resume_from + response_len };
+    if total_size > 0 && total_size != task.total_size {
+        state.store.lock().unwrap().update_total_size(task.id, total_size)?;
+    }
+
+    let mut file = if resume_from > 0 {
+        tokio::fs::OpenOptions::new().append(true).open(&part_path).await
+            .map_err(|e| format!("open partial file: {e}"))?
+    } else {
+        tokio::fs::File::create(&part_path).await
+            .map_err(|e| format!("create partial file: {e}"))?
+    };
+
+    let mut downloaded = resume_from;
+    state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+    let mut last_update = Instant::now();
+    let mut stream = response.bytes_stream();
+
+    while let Some(chunk) = stream.next().await {
+        if cancel.load(Ordering::SeqCst) {
+            file.flush().await.map_err(|e| format!("flush paused file: {e}"))?;
+            return Ok(DownloadResult::Paused);
+        }
+        let chunk = chunk.map_err(|e| format!("read download body: {e}"))?;
+        file.write_all(&chunk).await.map_err(|e| format!("write partial file: {e}"))?;
+        downloaded += chunk.len() as u64;
+
+        if last_update.elapsed() >= Duration::from_millis(350) {
+            state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+            let total_size = if known_total > 0 { known_total } else { task.total_size };
+            let percent = if total_size > 0 { (downloaded as f64 / total_size as f64 * 100.0).round() } else { 0.0 };
+            state.task_progress.lock().unwrap().insert(task.id, DownloadProgress {
+                total_bytes: total_size, downloaded_bytes: downloaded, speed: String::new(), eta: String::new(),
+                percent, phase: "downloading".to_string(), message: format!("Downloaded {:.1}%", percent),
+                ..Default::default()
+            });
+            last_update = Instant::now();
+        }
+    }
+
+    file.flush().await.map_err(|e| format!("flush partial file: {e}"))?;
+    state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+
+    if total_size > 0 && downloaded < total_size {
+        return Err(format!("download ended early: {downloaded}/{total_size} bytes"));
+    }
+
+    finalize_part_file(&part_path, destination).await?;
+    maybe_finalize_audio_output(state, task, destination).await?;
+    Ok(DownloadResult::Completed(downloaded))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn download_segmented_file(
+    state: &AppState, task: &TaskRow, client: reqwest::Client, url: &str,
+    platform: Option<&str>, referer: Option<&str>, request_headers: Option<&str>,
+    destination: &Path, total_size: u64, segment_count: u32, progress_offset: u64,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let ranges = segment_ranges(total_size, segment_count);
+    if ranges.len() <= 1 {
+        return Err("segmented download requires at least two ranges".to_string());
+    }
+
+    let segment_dir = segment_dir_path(destination);
+    tokio::fs::create_dir_all(&segment_dir).await.map_err(|e| format!("create segment directory: {e}"))?;
+
+    let mut existing_total = 0u64;
+    for (index, start, end) in &ranges {
+        let part_path = segment_part_path(&segment_dir, *index);
+        existing_total += current_segment_size(&part_path, end - start + 1).await?;
+    }
+
+    state.store.lock().unwrap().update_progress(task.id, progress_offset + existing_total)?;
+
+    if existing_total >= total_size {
+        merge_segment_parts(destination, &segment_dir, &ranges).await?;
+        let _ = tokio::fs::remove_dir_all(&segment_dir).await;
+        maybe_finalize_audio_output(state, task, destination).await?;
+        return Ok(DownloadResult::Completed(total_size));
+    }
+
+    let aggregate = Arc::new(AtomicU64::new(existing_total));
+    let semaphore = Arc::new(Semaphore::new(MAX_SEGMENT_CONCURRENCY));
+    let mut handles = Vec::with_capacity(ranges.len());
+
+    for (index, start, end) in ranges.iter().copied() {
+        let permit = Arc::clone(&semaphore);
+        let client = client.clone();
+        let url = url.to_string();
+        let segment_dir = segment_dir.clone();
+        let state = (*state).clone();
+        let cancel = Arc::clone(&cancel);
+        let aggregate = Arc::clone(&aggregate);
+        let platform = platform.map(str::to_string);
+        let referer = referer.map(str::to_string);
+        let request_headers = request_headers.map(str::to_string);
+        let task_id = task.id;
+
+        handles.push(tauri::async_runtime::spawn(async move {
+            let _permit = permit.acquire_owned().await.map_err(|e| format!("acquire segment slot: {e}"))?;
+            download_segment_part(&state, task_id, &client, &url, &segment_dir, index, start, end,
+                platform.as_deref(), referer.as_deref(), request_headers.as_deref(),
+                progress_offset, aggregate, cancel).await
+        }));
+    }
+
+    let mut paused = false;
+    let mut first_error = None;
+    for handle in handles {
+        match handle.await {
+            Ok(Ok(SegmentResult::Completed)) => {}
+            Ok(Ok(SegmentResult::Paused)) => paused = true,
+            Ok(Err(error)) => {
+                cancel.store(true, Ordering::SeqCst);
+                if first_error.is_none() { first_error = Some(error); }
+            }
+            Err(error) => {
+                cancel.store(true, Ordering::SeqCst);
+                if first_error.is_none() { first_error = Some(format!("join segment task: {error}")); }
+            }
+        }
+    }
+
+    if let Some(error) = first_error { return Err(error); }
+
+    let downloaded = aggregate.load(Ordering::SeqCst).min(total_size);
+    state.store.lock().unwrap().update_progress(task.id, progress_offset + downloaded)?;
+
+    if paused || cancel.load(Ordering::SeqCst) { return Ok(DownloadResult::Paused); }
+
+    for (index, start, end) in &ranges {
+        let part_path = segment_part_path(&segment_dir, *index);
+        let expected = end - start + 1;
+        let actual = current_segment_size(&part_path, expected).await?;
+        if actual < expected {
+            return Err(format!("segment {index} ended early: {actual}/{expected} bytes"));
+        }
+    }
+
+    merge_segment_parts(destination, &segment_dir, &ranges).await?;
+    let _ = tokio::fs::remove_dir_all(&segment_dir).await;
+    maybe_finalize_audio_output(state, task, destination).await?;
+    Ok(DownloadResult::Completed(total_size))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_segment_part(
+    state: &AppState, task_id: i64, client: &reqwest::Client, url: &str, segment_dir: &Path,
+    index: u32, start: u64, end: u64, platform: Option<&str>, referer: Option<&str>,
+    request_headers: Option<&str>, progress_offset: u64, aggregate: Arc<AtomicU64>,
+    cancel: Arc<AtomicBool>,
+) -> Result<SegmentResult, String> {
+    let part_path = segment_part_path(segment_dir, index);
+    let expected_size = end - start + 1;
+
+    for attempt in 0..MAX_SEGMENT_RETRIES {
+        if cancel.load(Ordering::SeqCst) { return Ok(SegmentResult::Paused); }
+
+        let existing_size = current_segment_size(&part_path, expected_size).await?;
+        if existing_size >= expected_size { return Ok(SegmentResult::Completed); }
+
+        let resume_from = start + existing_size;
+        let response = match apply_media_headers(client.get(url), url, platform, referer, request_headers)
+            .header(RANGE, format!("bytes={resume_from}-{end}")).send().await
+        {
+            Ok(response) => response,
+            Err(_error) if attempt + 1 < MAX_SEGMENT_RETRIES => {
+                tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+                continue;
+            }
+            Err(error) => return Err(format!("segment {index} request failed: {error}")),
+        };
+
+        if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+            return Err(format!("segment {index} range request got HTTP {}", response.status()));
+        }
+
+        let mut file = tokio::fs::OpenOptions::new().create(true).append(true).open(&part_path).await
+            .map_err(|e| format!("open segment {index}: {e}"))?;
+
+        let mut written_this_attempt = 0u64;
+        let mut last_update = Instant::now();
+        let mut stream = response.bytes_stream();
+        let mut read_error = None;
+
+        while let Some(chunk) = stream.next().await {
+            if cancel.load(Ordering::SeqCst) {
+                file.flush().await.map_err(|e| format!("flush paused segment {index}: {e}"))?;
+                return Ok(SegmentResult::Paused);
+            }
+            let chunk = match chunk {
+                Ok(chunk) => chunk,
+                Err(error) => { read_error = Some(error.to_string()); break; }
+            };
+
+            let remaining = expected_size.saturating_sub(existing_size + written_this_attempt);
+            if remaining == 0 { break; }
+            let write_len = remaining.min(chunk.len() as u64) as usize;
+            file.write_all(&chunk[..write_len]).await.map_err(|e| format!("write segment {index}: {e}"))?;
+            written_this_attempt += write_len as u64;
+            let downloaded = aggregate.fetch_add(write_len as u64, Ordering::SeqCst) + write_len as u64;
+
+            if last_update.elapsed() >= Duration::from_millis(350) {
+                state.store.lock().unwrap().update_progress(task_id, progress_offset + downloaded)?;
+                last_update = Instant::now();
+            }
+            if existing_size + written_this_attempt >= expected_size { break; }
+        }
+
+        file.flush().await.map_err(|e| format!("flush segment {index}: {e}"))?;
+        let actual = current_segment_size(&part_path, expected_size).await?;
+        state.store.lock().unwrap().update_progress(task_id, progress_offset + aggregate.load(Ordering::SeqCst))?;
+
+        if let Some(error) = read_error {
+            if attempt + 1 < MAX_SEGMENT_RETRIES {
+                tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+                continue;
+            }
+            return Err(format!("read segment {index}: {error}"));
+        }
+        if actual >= expected_size { return Ok(SegmentResult::Completed); }
+        if attempt + 1 < MAX_SEGMENT_RETRIES {
+            tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+        }
+    }
+
+    let actual = current_segment_size(&part_path, expected_size).await?;
+    Err(format!("segment {index} ended early: {actual}/{expected_size} bytes"))
+}
+
+fn segment_ranges(total_size: u64, segment_count: u32) -> Vec<(u32, u64, u64)> {
+    if total_size == 0 { return Vec::new(); }
+    let count = segment_count.max(1);
+    let segment_size = total_size.div_ceil(u64::from(count));
+    (0..count).filter_map(|index| {
+        let start = u64::from(index) * segment_size;
+        if start >= total_size { return None; }
+        let end = (start + segment_size - 1).min(total_size - 1);
+        Some((index, start, end))
+    }).collect()
+}
+
+async fn current_segment_size(path: &Path, expected_size: u64) -> Result<u64, String> {
+    let Ok(meta) = tokio::fs::metadata(path).await else { return Ok(0); };
+    if meta.len() <= expected_size { return Ok(meta.len()); }
+    let file = tokio::fs::OpenOptions::new().write(true).open(path).await
+        .map_err(|e| format!("open oversized segment: {e}"))?;
+    file.set_len(expected_size).await.map_err(|e| format!("truncate oversized segment: {e}"))?;
+    Ok(expected_size)
+}
+
+async fn merge_segment_parts(destination: &Path, segment_dir: &Path, ranges: &[(u32, u64, u64)]) -> Result<(), String> {
+    let part_path = part_file_path(destination);
+    if tokio::fs::metadata(&part_path).await.is_ok() {
+        tokio::fs::remove_file(&part_path).await.map_err(|e| format!("replace partial file: {e}"))?;
+    }
+    let mut output = tokio::fs::File::create(&part_path).await.map_err(|e| format!("create merged partial file: {e}"))?;
+    for (index, start, end) in ranges {
+        let segment_path = segment_part_path(segment_dir, *index);
+        let expected = end - start + 1;
+        let actual = current_segment_size(&segment_path, expected).await?;
+        if actual < expected { return Err(format!("segment {index} is incomplete: {actual}/{expected} bytes")); }
+        let mut segment = tokio::fs::File::open(&segment_path).await.map_err(|e| format!("open segment {index}: {e}"))?;
+        tokio::io::copy(&mut segment, &mut output).await.map_err(|e| format!("merge segment {index}: {e}"))?;
+    }
+    output.flush().await.map_err(|e| format!("flush merged partial file: {e}"))?;
+    finalize_part_file(&part_path, destination).await
+}
+
+pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Result<DownloadResult, String> {
+    let url = crate::utils::url::normalize_media_url(args.url);
+    let url = url.as_str();
+    if let Some(parent) = args.destination.parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(|e| format!("create media directory: {e}"))?;
+    }
+
+    let client = media_http_client()?;
+    let info = get_file_info_with_headers(&client, url, args.platform, args.referer, args.request_headers)
+        .await.unwrap_or(FileInfo { size: 0, accept_ranges: false, mime_type: None });
+    let known_total = info.size;
+    if known_total > 0 && args.progress_offset + known_total > args.task.total_size {
+        args.state.store.lock().unwrap().update_total_size(args.task.id, args.progress_offset + known_total)?;
+    }
+
+    let segment_count = choose_segment_count(known_total);
+    if segment_count > args.task.segments {
+        args.state.store.lock().unwrap().update_segments(args.task.id, segment_count)?;
+    }
+    let accepts_ranges = if known_total > 0 && segment_count > 1 {
+        probe_range_support(&client, url, args.platform, args.referer, args.request_headers)
+            .await.unwrap_or(info.accept_ranges)
+    } else { info.accept_ranges };
+
+    let existing_size = tokio::fs::metadata(args.destination).await.map(|meta| meta.len()).unwrap_or(0);
+    if known_total > 0 && existing_size >= known_total {
+        args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + known_total)?;
+        return Ok(DownloadResult::Completed(known_total));
+    }
+
+    let segment_dir = segment_dir_path(args.destination);
+    let has_segment_parts = tokio::fs::metadata(&segment_dir).await.is_ok();
+    if known_total > 0 && accepts_ranges && segment_count > 1 && (existing_size == 0 || has_segment_parts) {
+        return download_segmented_file(args.state, args.task, client.clone(), url, args.platform,
+            args.referer, args.request_headers, args.destination, known_total, segment_count,
+            args.progress_offset, args.cancel).await;
+    }
+
+    let mut resume_from = if accepts_ranges && existing_size > 0 { existing_size } else { 0 };
+    if known_total > 0 && resume_from >= known_total {
+        args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + known_total)?;
+        return Ok(DownloadResult::Completed(known_total));
+    }
+
+    let mut request = apply_initial_media_range(
+        apply_media_headers(client.get(url), url, args.platform, args.referer, args.request_headers), url);
+    if resume_from > 0 { request = request.header(RANGE, format!("bytes={resume_from}-")); }
+
+    let mut response = request.send().await.map_err(|e| format!("media request failed: {e}"))?;
+    let mut status = response.status();
+    if should_retry_without_range(url, status) {
+        resume_from = 0;
+        response = apply_media_headers(client.get(url), url, args.platform, args.referer, args.request_headers)
+            .send().await.map_err(|e| format!("media retry failed: {e}"))?;
+        status = response.status();
+    }
+    if resume_from > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT { resume_from = 0; }
+    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("media request got HTTP {status}"));
+    }
+
+    let response_len = response.content_length().unwrap_or(0);
+    let total_size = if known_total > 0 { known_total } else { resume_from + response_len };
+    if total_size > 0 && args.progress_offset + total_size > args.task.total_size {
+        args.state.store.lock().unwrap().update_total_size(args.task.id, args.progress_offset + total_size)?;
+    }
+
+    let mut file = if resume_from > 0 {
+        tokio::fs::OpenOptions::new().append(true).open(args.destination).await
+            .map_err(|e| format!("open media temp file: {e}"))?
+    } else {
+        tokio::fs::File::create(args.destination).await.map_err(|e| format!("create media temp file: {e}"))?
+    };
+    let mut downloaded = resume_from;
+    args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+    let mut last_update = Instant::now();
+    let mut stream = response.bytes_stream();
+
+    while let Some(chunk) = stream.next().await {
+        if args.cancel.load(Ordering::SeqCst) {
+            file.flush().await.map_err(|e| format!("flush paused media file: {e}"))?;
+            return Ok(DownloadResult::Paused);
+        }
+        let chunk = chunk.map_err(|e| format!("read media body: {e}"))?;
+        file.write_all(&chunk).await.map_err(|e| format!("write media temp file: {e}"))?;
+        downloaded += chunk.len() as u64;
+        if last_update.elapsed() >= Duration::from_millis(350) {
+            args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+            last_update = Instant::now();
+        }
+    }
+
+    file.flush().await.map_err(|e| format!("flush media temp file: {e}"))?;
+    args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+
+    if total_size > 0 && downloaded < total_size {
+        return Err(format!("media download ended early: {downloaded}/{total_size} bytes"));
+    }
+    Ok(DownloadResult::Completed(downloaded))
+}
+
+pub(crate) async fn finalize_part_file(part_path: &Path, destination: &Path) -> Result<(), String> {
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination).await.map_err(|e| format!("replace existing file: {e}"))?;
+    }
+    tokio::fs::rename(part_path, destination).await.map_err(|e| format!("finalize download: {e}"))?;
+    Ok(())
+}
+
+pub(crate) fn is_audio_extraction_task(task: &TaskRow) -> bool {
+    task.filename.to_ascii_lowercase().ends_with(".mp3")
+        && matches!(task.platform.as_deref(), Some("douyin") | Some("youtube") | Some("bilibili") | Some("xiaohongshu"))
+}
+
+pub(crate) async fn maybe_finalize_audio_output(state: &AppState, task: &TaskRow, destination: &Path) -> Result<(), String> {
+    if !is_audio_extraction_task(task) { return Ok(()); }
+    let mp3_temp = sidecar_path(destination, "audio.mp3");
+    if tokio::fs::metadata(&mp3_temp).await.is_ok() {
+        tokio::fs::remove_file(&mp3_temp).await.map_err(|e| format!("replace temporary mp3: {e}"))?;
+    }
+    state.ffmpeg.extract_audio_to_mp3(destination, &mp3_temp).await?;
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination).await.map_err(|e| format!("replace audio output: {e}"))?;
+    }
+    tokio::fs::rename(&mp3_temp, destination).await.map_err(|e| format!("finalize mp3 output: {e}"))?;
+    Ok(())
+}
+
+pub(crate) fn choose_segment_count(size: u64) -> u32 {
+    match size {
+        0..=10_485_760 => 1,
+        10_485_761..=104_857_600 => 4,
+        104_857_601..=1_073_741_824 => 8,
+        _ => 16,
+    }
+}
+
+pub(crate) fn is_bilibili_stream_pair_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("bilibili"))
+        && is_bilibili_media_url(&task.url)
+        && task.audio_url.as_deref().is_some_and(is_bilibili_media_url)
+}
+
+pub(crate) fn is_youtube_stream_pair_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("youtube"))
+        && is_youtube_media_url(&task.url)
+        && task.audio_url.as_deref().is_some_and(is_youtube_media_url)
+}
+
+fn is_bilibili_page_task(task: &TaskRow) -> bool {
+    matches!(task.platform.as_deref(), Some("bilibili")) && is_bilibili_page_url(&task.url)
+}
+
+pub(crate) async fn resolve_output_file_size(destination: &Path) -> Result<(u64, Option<std::path::PathBuf>), String> {
+    if let Ok(meta) = tokio::fs::metadata(destination).await {
+        return Ok((meta.len(), None));
+    }
+    if let Some(parent) = destination.parent() {
+        let mut dir = tokio::fs::read_dir(parent).await.map_err(|e| format!("read output dir: {e}"))?;
+        let mut latest: Option<(std::time::SystemTime, u64, std::path::PathBuf)> = None;
+        while let Ok(Some(entry)) = dir.next_entry().await {
+            if let Ok(meta) = entry.metadata().await {
+                if meta.is_file() {
+                    if let Ok(modified) = meta.modified() {
+                        let elapsed = modified.elapsed().ok();
+                        if elapsed.map(|d| d.as_secs() < 60).unwrap_or(false) {
+                            let size = meta.len();
+                            if size > 0 {
+                                match &latest {
+                                    None => latest = Some((modified, size, entry.path())),
+                                    Some((prev_time, _, _)) if modified > *prev_time => {
+                                        latest = Some((modified, size, entry.path()));
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, size, path)) = latest {
+            let actual = if path != destination { Some(path) } else { None };
+            return Ok((size, actual));
+        }
+    }
+    tokio::fs::metadata(destination).await
+        .map(|meta| (meta.len(), None))
+        .map_err(|e| format!("找不到输出文件: {e}"))
 }

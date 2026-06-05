@@ -30,7 +30,7 @@ impl Default for FileTypesConfig {
 }
 
 fn file_types_path() -> PathBuf {
-    crate::video_tool_data_dir().join("file-types.json")
+    crate::utils::path::video_tool_data_dir().join("file-types.json")
 }
 
 pub fn load_config() -> FileTypesConfig {

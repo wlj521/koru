@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Row};
 use serde::Serialize;
 
 use crate::download::types::TaskStatus;
@@ -114,35 +114,7 @@ impl TaskStore {
             .map_err(|e| format!("prepare: {e}"))?;
 
         let rows = stmt
-            .query_map([], |row| {
-                let status_str: String = row.get(6)?;
-                Ok(TaskRow {
-                    id: row.get(0)?,
-                    url: row.get(1)?,
-                    filename: row.get(2)?,
-                    save_path: row.get(3)?,
-                    total_size: row.get::<_, i64>(4)? as u64,
-                    downloaded_size: row.get::<_, i64>(5)? as u64,
-                    status: status_str.parse().unwrap_or(TaskStatus::Pending),
-                    segments: row.get(7)?,
-                    mime_type: row.get(8)?,
-                    platform: row.get(9)?,
-                    created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
-                    completed_at: row.get::<_, Option<String>>(11)?
-                        .map(|v| v.replace(' ', "T") + "Z"),
-                    error_message: row.get(12)?,
-                    audio_url: row.get(13)?,
-                    referer: row.get(14)?,
-                    request_headers: row.get(15)?,
-                    audio_request_headers: row.get(16)?,
-                    format_selector: row.get(17)?,
-                    video_total: None,
-                    video_downloaded: None,
-                    audio_total: None,
-                    audio_downloaded: None,
-                    merge_phase: None,
-                })
-            })
+            .query_map([], row_to_task)
             .map_err(|e| format!("query: {e}"))?;
 
         let mut result = Vec::new();
@@ -159,35 +131,7 @@ impl TaskStore {
             .map_err(|e| format!("prepare get task: {e}"))?;
 
         let mut rows = stmt
-            .query_map(params![task_id], |row| {
-                let status_str: String = row.get(6)?;
-                Ok(TaskRow {
-                    id: row.get(0)?,
-                    url: row.get(1)?,
-                    filename: row.get(2)?,
-                    save_path: row.get(3)?,
-                    total_size: row.get::<_, i64>(4)? as u64,
-                    downloaded_size: row.get::<_, i64>(5)? as u64,
-                    status: status_str.parse().unwrap_or(TaskStatus::Pending),
-                    segments: row.get(7)?,
-                    mime_type: row.get(8)?,
-                    platform: row.get(9)?,
-                    created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
-                    completed_at: row.get::<_, Option<String>>(11)?
-                        .map(|v| v.replace(' ', "T") + "Z"),
-                    error_message: row.get(12)?,
-                    audio_url: row.get(13)?,
-                    referer: row.get(14)?,
-                    request_headers: row.get(15)?,
-                    audio_request_headers: row.get(16)?,
-                    format_selector: row.get(17)?,
-                    video_total: None,
-                    video_downloaded: None,
-                    audio_total: None,
-                    audio_downloaded: None,
-                    merge_phase: None,
-                })
-            })
+            .query_map(params![task_id], row_to_task)
             .map_err(|e| format!("query get task: {e}"))?;
 
         match rows.next() {
@@ -363,6 +307,37 @@ pub struct TaskRow {
     /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_phase: Option<String>,
+}
+
+/// Shared row mapper for both `list_tasks` and `get_task`.
+fn row_to_task(row: &Row) -> rusqlite::Result<TaskRow> {
+    let status_str: String = row.get(6)?;
+    Ok(TaskRow {
+        id: row.get(0)?,
+        url: row.get(1)?,
+        filename: row.get(2)?,
+        save_path: row.get(3)?,
+        total_size: row.get::<_, i64>(4)? as u64,
+        downloaded_size: row.get::<_, i64>(5)? as u64,
+        status: status_str.parse().unwrap_or(TaskStatus::Pending),
+        segments: row.get(7)?,
+        mime_type: row.get(8)?,
+        platform: row.get(9)?,
+        created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
+        completed_at: row.get::<_, Option<String>>(11)?
+            .map(|v| v.replace(' ', "T") + "Z"),
+        error_message: row.get(12)?,
+        audio_url: row.get(13)?,
+        referer: row.get(14)?,
+        request_headers: row.get(15)?,
+        audio_request_headers: row.get(16)?,
+        format_selector: row.get(17)?,
+        video_total: None,
+        video_downloaded: None,
+        audio_total: None,
+        audio_downloaded: None,
+        merge_phase: None,
+    })
 }
 
 impl std::str::FromStr for TaskStatus {

@@ -1,0 +1,56 @@
+export const NATIVE_HOST = 'com.videotool.native'
+export const DESKTOP_API = 'http://127.0.0.1:17320'
+export const DISABLED_HOSTS_KEY = 'disabledHosts'
+export const GLOBAL_INTERCEPT_KEY = 'globalInterceptDisabled'
+
+export interface Candidate {
+  url: string
+  filename: string
+  mimeType: string
+  source: string
+  audioUrl?: string
+  requestHeaders?: Record<string, string>
+  audioRequestHeaders?: Record<string, string>
+  pageUrl?: string
+  referer?: string
+  contentLength?: number
+  height?: number
+  fps?: number
+  bitrate?: number
+  qualityLabel?: string
+  itag?: number | string
+  container?: string
+  formatSelector?: string
+  captureSource?: string
+  awemeId?: string
+  pageKey?: string
+  titleKey?: string
+  capturedAt?: number
+}
+
+export const tabCandidates = new Map<number, Candidate[]>()
+export const tabAudioCandidates = new Map<number, Candidate[]>()
+export const requestHeadersById = new Map<string, Record<string, string>>()
+export const requestHeadersByUrl = new Map<string, Record<string, string>>()
+export let disabledHosts = new Set<string>()
+export let globalInterceptDisabled = false
+
+export function setDisabledHosts(value: Set<string>) { disabledHosts = value }
+export function setGlobalInterceptDisabled(value: boolean) { globalInterceptDisabled = value }
+
+// ===== Download intercept: file types + bypass =====
+export const DEFAULT_FILE_TYPES = [
+  '3gp', '7z', 'aac', 'ace', 'aif', 'apk', 'arj', 'asf', 'avi',
+  'bin', 'bz2', 'exe', 'gz', 'gzip', 'img', 'iso', 'lzh',
+  'm4a', 'm4v', 'mkv', 'mov', 'mp3', 'mp4', 'mpa', 'mpe', 'mpeg',
+  'mpg', 'msi', 'msu', 'ogg', 'ogv', 'pdf', 'plj', 'pps', 'ppt',
+  'qt', 'r0*', 'r1*', 'ra', 'rar', 'rm', 'rmvb', 'sea', 'sit',
+  'sitx', 'tar', 'tif', 'tiff', 'wav', 'wma', 'wmv', 'z', 'zip',
+]
+export let cachedFileTypes: string[] = DEFAULT_FILE_TYPES
+export let interceptEnabled = true
+export const bypassUrls = new Map<string, number>()
+export const BYPASS_TTL = 30_000
+
+export function setCachedFileTypes(value: string[]) { cachedFileTypes = value }
+export function setInterceptEnabled(value: boolean) { interceptEnabled = value }
