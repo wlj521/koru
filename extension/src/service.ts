@@ -150,9 +150,16 @@ async function syncFileTypes(): Promise<void> {
   interceptEnabled = cached.downloadInterceptEnabled !== false
 }
 
-async function handleDownloadIntercept(item: chrome.downloads.DownloadItem) {
+async function handleDownloadIntercept(item: chrome.downloads.DownloadItem, suggest?: () => void) {
   const tauriAvailable = await checkTauriHealth()
-  if (!tauriAvailable) return
+  if (!tauriAvailable) { suggest?.(); return }
+
+  // If file type not in cache, re-sync from Tauri (safety net for SSE reconnection gap)
+  const ext = extractExtension(item.filename || item.url)
+  if (ext && !isFileTypeMatch(ext, cachedFileTypes)) {
+    await syncFileTypes()
+    if (!isFileTypeMatch(ext, cachedFileTypes)) { suggest?.(); return }
+  }
 
   chrome.downloads.cancel(item.id)
 
@@ -1034,11 +1041,21 @@ chrome.runtime.onInstalled.addListener(() => {
     contexts: ['link'],
   })
   syncFileTypes()
+  connectSse()
 })
 
 chrome.runtime.onStartup.addListener(() => {
   syncFileTypes()
+  connectSse()
 })
+
+function connectSse() {
+  try {
+    const es = new EventSource(`${DESKTOP_API}/api/events`)
+    es.addEventListener('file_types_changed', () => { syncFileTypes() })
+    es.onerror = () => { es.close() }
+  } catch {}
+}
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== 'vt-download') return
@@ -1245,10 +1262,8 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     if (isHostDisabled(item.finalUrl || item.url)) { suggest(); return }
     if (!interceptEnabled) { suggest(); return }
 
-    const ext = extractExtension(item.filename || item.url)
-    if (!isFileTypeMatch(ext, cachedFileTypes)) { suggest(); return }
-
-    handleDownloadIntercept(item)
+    // File type check is handled inside handleDownloadIntercept (with re-sync)
+    handleDownloadIntercept(item, suggest)
   })
   return true  // tell Chrome: suggest will be called asynchronously
 })

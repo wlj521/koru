@@ -1,5 +1,6 @@
 use axum::{
     extract::State,
+    response::sse::{Event, Sse},
     http::StatusCode,
     response::IntoResponse,
     routing::{get, post},
@@ -7,6 +8,8 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::convert::Infallible;
+use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 
 use crate::{
@@ -18,6 +21,7 @@ use crate::{
 struct DesktopApiState {
     app: tauri::AppHandle,
     state: AppState,
+    file_types_tx: broadcast::Sender<()>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,8 +59,10 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
         .route("/download", post(create_download))
         .route("/tasks", get(list_tasks))
         .route("/api/file-types", get(get_file_types))
+        .route("/api/events", get(sse_handler))
         .layer(CorsLayer::permissive())
         .with_state(DesktopApiState {
+            file_types_tx: state.file_types_tx.clone(),
             app: app_handle,
             state,
         });
@@ -215,4 +221,30 @@ async fn list_tasks(
         .collect();
 
     Json(progress)
+}
+
+/// GET /api/events — SSE stream for file type change notifications
+async fn sse_handler(
+    State(api): State<DesktopApiState>,
+) -> Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>> {
+    let mut rx = api.file_types_tx.subscribe();
+    let stream = async_stream::stream! {
+        loop {
+            match rx.recv().await {
+                Ok(()) => yield Ok(Event::default().event("file_types_changed").data("")),
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    };
+    Sse::new(stream).keep_alive(
+        axum::response::sse::KeepAlive::new()
+            .interval(std::time::Duration::from_secs(15))
+            .text("ping"),
+    )
+}
+
+/// Broadcast file_types_changed to all connected SSE clients (called from lib.rs)
+pub fn notify_file_types_changed(tx: &broadcast::Sender<()>) {
+    let _ = tx.send(());
 }

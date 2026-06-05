@@ -65,6 +65,7 @@ pub(crate) struct AppState {
     pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
     extension_updated: Arc<AtomicBool>,
     pub(crate) task_progress: Arc<Mutex<HashMap<i64, DownloadProgress>>>,
+    pub(crate) file_types_tx: tokio::sync::broadcast::Sender<()>,
 }
 
 const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
@@ -87,7 +88,7 @@ struct BrowserIntegrationInfo {
 }
 
 impl AppState {
-    fn new(store: TaskStore, ffmpeg: Ffmpeg) -> Self {
+    fn new(store: TaskStore, ffmpeg: Ffmpeg, file_types_tx: tokio::sync::broadcast::Sender<()>) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
             ffmpeg,
@@ -95,6 +96,7 @@ impl AppState {
             pending_downloads: Arc::new(Mutex::new(HashMap::new())),
             extension_updated: Arc::new(AtomicBool::new(false)),
             task_progress: Arc::new(Mutex::new(HashMap::new())),
+            file_types_tx,
         }
     }
 }
@@ -3436,8 +3438,9 @@ fn get_file_types() -> crate::file_types::FileTypesConfig {
 }
 
 #[tauri::command]
-fn save_file_types(config: crate::file_types::FileTypesConfig) -> Result<(), String> {
+fn save_file_types(config: crate::file_types::FileTypesConfig, state: tauri::State<'_, AppState>) -> Result<(), String> {
     crate::file_types::save_config(&config);
+    api::server::notify_file_types_changed(&state.file_types_tx);
     Ok(())
 }
 
@@ -3452,7 +3455,8 @@ pub fn run() {
 
     let store = TaskStore::open(&db_path).expect("failed to init store");
     let ffmpeg = Ffmpeg::new();
-    let app_state = AppState::new(store, ffmpeg);
+    let (file_types_tx, _) = tokio::sync::broadcast::channel::<()>(4);
+    let app_state = AppState::new(store, ffmpeg, file_types_tx);
     let api_state = app_state.clone();
     let window_event_state = app_state.clone();
 
