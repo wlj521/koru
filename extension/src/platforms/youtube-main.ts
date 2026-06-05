@@ -1,3 +1,8 @@
+import {
+  extractJsonObject, interceptApiCalls,
+  dispatchRepeated, safeNumber, scheduleAttempts,
+} from './shared.js'
+
 interface YoutubeFormat {
   itag?: number
   url?: string
@@ -79,41 +84,6 @@ function urlFromYoutubeFormat(format: YoutubeFormat) {
   }
 }
 
-function extractJsonAfterMarker(text: string, marker: string) {
-  const markerIndex = text.indexOf(marker)
-  if (markerIndex < 0) return null
-  const equalIndex = text.indexOf('=', markerIndex + marker.length)
-  if (equalIndex < 0) return null
-  const start = text.indexOf('{', equalIndex)
-  if (start < 0) return null
-
-  let depth = 0
-  let inString = false
-  let escaped = false
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (char === '"') {
-      inString = !inString
-      continue
-    }
-    if (inString) continue
-    if (char === '{') depth += 1
-    if (char === '}') {
-      depth -= 1
-      if (depth === 0) return text.slice(start, index + 1)
-    }
-  }
-  return null
-}
-
 function readYoutubePlayerResponse(): any {
   try {
     const player = (window as any).movie_player
@@ -139,7 +109,7 @@ function readYoutubePlayerResponse(): any {
   for (const script of document.querySelectorAll('script')) {
     const text = script.textContent || ''
     if (!text.includes('ytInitialPlayerResponse')) continue
-    const jsonText = extractJsonAfterMarker(text, 'ytInitialPlayerResponse')
+    const jsonText = extractJsonObject(text, 'ytInitialPlayerResponse')
     if (!jsonText) continue
     try {
       const parsed = JSON.parse(jsonText)
@@ -157,11 +127,6 @@ function cleanYoutubeTitle(value?: string) {
     .replace(/\s*[-_]\s*YouTube\s*$/i, '')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-function formatBytesToNumber(value?: string) {
-  const parsed = Number(value || 0)
-  return Number.isFinite(parsed) ? parsed : 0
 }
 
 function youtubeContainer(mime?: string) {
@@ -199,7 +164,7 @@ function collectYoutubeDetail(player: any) {
     .filter(isAudioFormat)
     .sort((a, b) =>
       Number(b.bitrate || 0) - Number(a.bitrate || 0)
-      || formatBytesToNumber(b.contentLength) - formatBytesToNumber(a.contentLength)
+      || safeNumber(b.contentLength) - safeNumber(a.contentLength)
     )
 
   function audioForVideo(video: YoutubeFormat) {
@@ -251,11 +216,11 @@ function collectYoutubeDetail(player: any) {
         fps: Number(format.fps || 0),
         bitrate: Number(format.bitrate || 0),
         // Total expected size = video stream + audio stream (if paired)
-        contentLength: formatBytesToNumber(format.contentLength) + (audio ? formatBytesToNumber(audio.contentLength) : 0),
+        contentLength: safeNumber(format.contentLength) + (audio ? safeNumber(audio.contentLength) : 0),
         format: youtubeContainer(format.mimeType),
         mimeType: format.mimeType || 'video/mp4',
         audioUrl: audio ? urlFromYoutubeFormat(audio) : undefined,
-        audioContentLength: audio ? formatBytesToNumber(audio.contentLength) : undefined,
+        audioContentLength: audio ? safeNumber(audio.contentLength) : undefined,
         itag: format.itag,
         formatSelector: formatSelectorFor(format),
       }
@@ -293,24 +258,12 @@ function persistYoutubeResponse(player: any) {
   }
 }
 
-function dispatchYoutubeDetail(detail: any) {
-  if (!detail) return
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
-  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
-}
-
-function dispatchYoutubeRepeated(detail: any) {
-  dispatchYoutubeDetail(detail)
-  window.setTimeout(() => dispatchYoutubeDetail(detail), 300)
-  window.setTimeout(() => dispatchYoutubeDetail(detail), 1200)
-}
-
 function tryDispatchYoutubePlayer() {
   const player = readYoutubePlayerResponse()
   if (player) {
     persistYoutubeResponse(player)
   }
-  dispatchYoutubeRepeated(collectYoutubeDetail(player))
+  dispatchRepeated(collectYoutubeDetail(player))
 }
 
 window.addEventListener('__video_tool_refresh_youtube_player', () => {
@@ -319,82 +272,32 @@ window.addEventListener('__video_tool_refresh_youtube_player', () => {
   window.setTimeout(tryDispatchYoutubePlayer, 800)
 })
 
-const youtubeOriginalFetch = window.fetch
-window.fetch = async function (...args: Parameters<typeof fetch>) {
-  const input = args[0]
-  const url = input instanceof Request ? input.url : String(input)
-  const response = await youtubeOriginalFetch.apply(this, args)
-
-  if (YOUTUBE_PLAYER_API_PATTERNS.some(pattern => pattern.test(url))) {
-    response.clone().text().then((text) => {
-      if (text.length <= 8 * 1024 * 1024) {
-        try {
-          dispatchYoutubeRepeated(collectYoutubeDetail(JSON.parse(text)))
-        } catch {
-          // ignore non-player responses
-        }
-      }
-    }).catch(() => {})
-  }
-
-  return response
-}
-
-const youtubeOriginalOpen = XMLHttpRequest.prototype.open
-const youtubeOriginalSend = XMLHttpRequest.prototype.send
-
-XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
-  ;(this as any).__videoToolYoutubeUrl = String(url)
-  return (youtubeOriginalOpen as any).apply(this, [method, url, ...rest])
-}
-
-XMLHttpRequest.prototype.send = function (...args: any[]) {
-  this.addEventListener('load', function () {
-    const url = (this as any).__videoToolYoutubeUrl || ''
-    if (!YOUTUBE_PLAYER_API_PATTERNS.some(pattern => pattern.test(url))) return
-    const text = String((this as XMLHttpRequest).responseText || '')
-    if (text.length <= 8 * 1024 * 1024) {
-      try {
-        dispatchYoutubeRepeated(collectYoutubeDetail(JSON.parse(text)))
-      } catch {
-        // ignore non-player responses
-      }
-    }
-  })
-  return (youtubeOriginalSend as any).apply(this, args)
-}
+interceptApiCalls(
+  YOUTUBE_PLAYER_API_PATTERNS,
+  (text) => {
+    try { dispatchRepeated(collectYoutubeDetail(JSON.parse(text))) } catch {}
+  },
+  { urlKey: '__videoToolYoutubeUrl' },
+)
 
 // Clear cached player response from previous page when SPA navigation starts
-// This prevents stale data from being dispatched for the wrong video
 let lastYtPageUrl = ''
 window.addEventListener('yt-navigate-start', () => {
   lastYtPageUrl = location.href
-  // Don't try to read yet — data hasn't loaded
 })
 
-// yt-page-data-updated fires when YouTube has loaded new page JSON data
-// This is EARLIER than yt-navigate-finish — the player response is ready now
 window.addEventListener('yt-page-data-updated', () => {
-  // Only act if we actually navigated to a different page
   if (lastYtPageUrl && lastYtPageUrl !== location.href) {
     lastYtPageUrl = location.href
   }
-  // Immediate read — data should be available
   tryDispatchYoutubePlayer()
-  // Fallback in case the data arrives slightly later
   window.setTimeout(tryDispatchYoutubePlayer, 150)
 })
 
-// yt-navigate-finish: the navigation animation has completed
-// At this point player response should definitely be available
 window.addEventListener('yt-navigate-finish', () => {
   tryDispatchYoutubePlayer()
   window.setTimeout(tryDispatchYoutubePlayer, 200)
   window.setTimeout(tryDispatchYoutubePlayer, 1000)
 })
 
-// Initial page load: immediate + staggered retries
-tryDispatchYoutubePlayer()
-document.addEventListener('DOMContentLoaded', tryDispatchYoutubePlayer, { once: true })
-window.setTimeout(tryDispatchYoutubePlayer, 600)
-window.setTimeout(tryDispatchYoutubePlayer, 1800)
+scheduleAttempts(tryDispatchYoutubePlayer, { onDomReady: true, delays: [600, 1800] })

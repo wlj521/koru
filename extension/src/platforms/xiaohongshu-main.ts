@@ -1,3 +1,8 @@
+import {
+  interceptApiCalls, dispatchRepeated,
+  safeNumber, trustedSize, scheduleAttempts,
+} from './shared.js'
+
 interface XhsStreamItem {
   masterUrl?: unknown
   master_url?: unknown
@@ -64,16 +69,6 @@ function normalizeXhsUrl(value?: unknown) {
   return /^https?:\/\//i.test(decoded) ? decoded : ''
 }
 
-function xhsNumber(value: unknown) {
-  const parsed = Number(value || 0)
-  return Number.isFinite(parsed) ? parsed : 0
-}
-
-function xhsTrustedSize(value: unknown) {
-  const parsed = xhsNumber(value)
-  return parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : 0
-}
-
 function pushXhsUrlValue(urls: string[], value: unknown) {
   if (Array.isArray(value)) {
     for (const item of value) pushXhsUrlValue(urls, item)
@@ -118,7 +113,7 @@ function xhsCodecLabel(labelHint: string) {
 }
 
 function xhsQualityLabel(item: XhsStreamItem, labelHint: string) {
-  const height = xhsNumber(item.height)
+  const height = safeNumber(item.height)
   const qualityType = String(item.qualityType || item.quality_type || '').trim()
   const codec = xhsCodecLabel(String(item.streamType || item.stream_type || labelHint || ''))
   const base = height > 0 ? `${height}P` : qualityType || labelHint || 'default'
@@ -136,16 +131,16 @@ function addXhsStreamItem(formats: XhsFormat[], item: XhsStreamItem, labelHint: 
   const url = xhsUrlCandidates(item).find(isLikelyXhsVideoUrl)
   if (!url || formats.some(format => format.url === url)) return
 
-  const height = xhsNumber(item.height)
-  const bitrate = xhsNumber(item.bitrate) || xhsNumber(item.avgBitrate) || xhsNumber(item.avg_bitrate)
+  const height = safeNumber(item.height)
+  const bitrate = safeNumber(item.bitrate) || safeNumber(item.avgBitrate) || safeNumber(item.avg_bitrate)
   formats.push({
     url,
     qualityLabel: xhsQualityLabel(item, labelHint),
-    width: xhsNumber(item.width),
+    width: safeNumber(item.width),
     height,
     bitrate,
-    contentLength: xhsTrustedSize(item.size) || xhsTrustedSize(item.fileSize) || xhsTrustedSize(item.file_size),
-    fps: xhsNumber(item.fps),
+    contentLength: trustedSize(item.size) || trustedSize(item.fileSize) || trustedSize(item.file_size),
+    fps: safeNumber(item.fps),
     format: url.toLowerCase().includes('.m3u8') ? 'm3u8' : 'mp4',
     mimeType: url.toLowerCase().includes('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4',
   })
@@ -358,25 +353,10 @@ function parseXhsPayload(payload: unknown) {
   return null
 }
 
-function dispatchXhsVideo(result: any) {
-  if (!result) return
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail: result }))
-  window.postMessage({ source: 'video-tool-platform-video', detail: result }, '*')
-}
-
-function dispatchXhsRepeated(result: any) {
-  dispatchXhsVideo(result)
-  window.setTimeout(() => dispatchXhsVideo(result), 300)
-  window.setTimeout(() => dispatchXhsVideo(result), 1200)
-}
-
 function tryReadInitialState() {
   for (const name of XHS_STATE_NAMES) {
     const result = parseXhsPayload((window as any)[name])
-    if (result) {
-      dispatchXhsRepeated(result)
-      return
-    }
+    if (result) { dispatchRepeated(result); return }
   }
 
   const scripts = [
@@ -391,52 +371,14 @@ function tryReadInitialState() {
     const text = script.textContent || ''
     if (!text) continue
     const result = parseXhsPayload(text)
-    if (result) {
-      dispatchXhsRepeated(result)
-      return
-    }
+    if (result) { dispatchRepeated(result); return }
   }
 }
 
-const xhsOriginalFetch = window.fetch
-window.fetch = async function (...args: Parameters<typeof fetch>) {
-  const input = args[0]
-  const url = input instanceof Request ? input.url : String(input)
-  const response = await xhsOriginalFetch.apply(this, args)
+interceptApiCalls(
+  XHS_API_PATTERNS,
+  (text) => { dispatchRepeated(parseXhsPayload(text)) },
+  { urlKey: '__videoToolXhsUrl' },
+)
 
-  if (XHS_API_PATTERNS.some(pattern => pattern.test(url))) {
-    response.clone().text().then((text) => {
-      if (text.length <= 8 * 1024 * 1024) {
-        dispatchXhsRepeated(parseXhsPayload(text))
-      }
-    }).catch(() => {})
-  }
-
-  return response
-}
-
-const xhsOriginalOpen = XMLHttpRequest.prototype.open
-const xhsOriginalSend = XMLHttpRequest.prototype.send
-
-XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
-  ;(this as any).__videoToolXhsUrl = String(url)
-  return (xhsOriginalOpen as any).apply(this, [method, url, ...rest])
-}
-
-XMLHttpRequest.prototype.send = function (...args: any[]) {
-  this.addEventListener('load', function () {
-    const url = (this as any).__videoToolXhsUrl || ''
-    if (!XHS_API_PATTERNS.some(pattern => pattern.test(url))) return
-    const text = String((this as XMLHttpRequest).responseText || '')
-    if (text.length <= 8 * 1024 * 1024) {
-      dispatchXhsRepeated(parseXhsPayload(text))
-    }
-  })
-  return (xhsOriginalSend as any).apply(this, args)
-}
-
-tryReadInitialState()
-document.addEventListener('DOMContentLoaded', tryReadInitialState, { once: true })
-window.setTimeout(tryReadInitialState, 500)
-window.setTimeout(tryReadInitialState, 1800)
-window.setTimeout(tryReadInitialState, 3600)
+scheduleAttempts(tryReadInitialState, { onDomReady: true, delays: [500, 1800, 3600] })

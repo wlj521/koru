@@ -3,11 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc && powershell -NoProfile -Command \"Copy-Item -LiteralPath src\\popup.html,manifest.json -Destination dist -Force\"",
-    "watch": "tsc --watch"
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc --noEmit",
+    "watch": "node esbuild.mjs --watch"
   },
   "devDependencies": {
     "@types/chrome": "^0.1.42",
+    "esbuild": "^0.28.0",
     "typescript": "^6.0.3"
   }
 }

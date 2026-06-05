@@ -1,3 +1,9 @@
+import {
+  extractJsonObject, interceptApiCalls,
+  dispatchDetail, dispatchRepeated,
+  safeNumber, trustedSize, scheduleAttempts,
+} from './shared.js'
+
 interface BiliDashStream {
   baseUrl?: string
   base_url?: string
@@ -35,41 +41,6 @@ const BILIBILI_API_PATTERNS = [
   /\/x\/player\/playurl/i,
 ]
 
-function extractBilibiliJsonAfterMarker(text: string, marker: string) {
-  const markerIndex = text.indexOf(marker)
-  if (markerIndex < 0) return null
-  const equalIndex = text.indexOf('=', markerIndex + marker.length)
-  if (equalIndex < 0) return null
-  const start = text.indexOf('{', equalIndex)
-  if (start < 0) return null
-
-  let depth = 0
-  let inString = false
-  let escaped = false
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (char === '"') {
-      inString = !inString
-      continue
-    }
-    if (inString) continue
-    if (char === '{') depth += 1
-    if (char === '}') {
-      depth -= 1
-      if (depth === 0) return text.slice(start, index + 1)
-    }
-  }
-  return null
-}
-
 function readBilibiliPlayInfo(): any {
   const direct = (window as any).__playinfo__
   if (direct) return direct
@@ -77,7 +48,7 @@ function readBilibiliPlayInfo(): any {
   for (const script of document.querySelectorAll('script')) {
     const text = script.textContent || ''
     if (!text.includes('__playinfo__')) continue
-    const jsonText = extractBilibiliJsonAfterMarker(text, '__playinfo__')
+    const jsonText = extractJsonObject(text, '__playinfo__')
     if (!jsonText) continue
     try {
       return JSON.parse(jsonText)
@@ -96,7 +67,7 @@ function readBilibiliInitialState(): any {
   for (const script of document.querySelectorAll('script')) {
     const text = script.textContent || ''
     if (!text.includes('__INITIAL_STATE__')) continue
-    const jsonText = extractBilibiliJsonAfterMarker(text, '__INITIAL_STATE__')
+    const jsonText = extractJsonObject(text, '__INITIAL_STATE__')
     if (!jsonText) continue
     try {
       return JSON.parse(jsonText)
@@ -106,16 +77,6 @@ function readBilibiliInitialState(): any {
   }
 
   return null
-}
-
-function biliNumber(value: unknown) {
-  const parsed = Number(value || 0)
-  return Number.isFinite(parsed) ? parsed : 0
-}
-
-function biliTrustedSize(value: unknown) {
-  const parsed = biliNumber(value)
-  return parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : 0
 }
 
 function heightFromBiliQn(qn?: number) {
@@ -134,7 +95,7 @@ function heightFromBiliQn(qn?: number) {
 }
 
 function qualityLabel(stream: BiliDashStream) {
-  const height = biliNumber(stream.height) || heightFromBiliQn(stream.id)
+  const height = safeNumber(stream.height) || heightFromBiliQn(stream.id)
   return height > 0 ? `${height}p` : 'default'
 }
 
@@ -171,8 +132,8 @@ function collectBilibiliFormats(playInfo: any): BiliFormat[] {
   const audio = (dash.audio || [])
     .map((stream: BiliDashStream) => ({
       url: streamUrl(stream),
-      bandwidth: biliNumber(stream.bandwidth),
-      size: biliTrustedSize(stream.size),
+      bandwidth: safeNumber(stream.bandwidth),
+      size: trustedSize(stream.size),
     }))
     .filter((stream: { url: string }) => Boolean(stream.url))
     .sort((a: { bandwidth: number }, b: { bandwidth: number }) => (b.bandwidth || 0) - (a.bandwidth || 0))[0]
@@ -182,9 +143,9 @@ function collectBilibiliFormats(playInfo: any): BiliFormat[] {
   for (const stream of dash.video || []) {
     const url = streamUrl(stream)
     if (!url) continue
-    const height = biliNumber(stream.height) || heightFromBiliQn(stream.id)
+    const height = safeNumber(stream.height) || heightFromBiliQn(stream.id)
     const codecs = String(stream.codecs || '')
-    const videoSize = biliTrustedSize(stream.size)
+    const videoSize = trustedSize(stream.size)
     const key = `${height}:${stream.codecid || ''}:${codecs}:${url}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -192,13 +153,13 @@ function collectBilibiliFormats(playInfo: any): BiliFormat[] {
       url,
       qualityLabel: `${qualityLabel(stream)}${codecSuffix(stream)}`,
       height,
-      width: biliNumber(stream.width),
-      bandwidth: biliNumber(stream.bandwidth),
+      width: safeNumber(stream.width),
+      bandwidth: safeNumber(stream.bandwidth),
       contentLength: videoSize > 0 ? videoSize + (audio?.size || 0) : 0,
       codecs,
       format: biliContainer(stream.mimeType),
       mimeType: stream.mimeType || 'video/mp4',
-      fps: biliNumber(stream.frameRate || stream.frame_rate),
+      fps: safeNumber(stream.frameRate || stream.frame_rate),
       audioUrl: audio?.url,
     })
   }
@@ -207,13 +168,13 @@ function collectBilibiliFormats(playInfo: any): BiliFormat[] {
   for (const stream of dash.audio || []) {
     const url = streamUrl(stream)
     if (!url) continue
-    const audioSize = biliTrustedSize(stream.size)
+    const audioSize = trustedSize(stream.size)
     formats.push({
       url,
       qualityLabel: '音频',
       height: 0,
       width: 0,
-      bandwidth: biliNumber(stream.bandwidth),
+      bandwidth: safeNumber(stream.bandwidth),
       contentLength: audioSize,
       codecs: String(stream.codecs || ''),
       format: biliContainer(stream.mimeType),
@@ -243,70 +204,32 @@ function dispatchBilibiliVideo() {
   const formats = collectBilibiliFormats(playInfo)
   if (formats.length === 0) return
 
-  const detail = {
+  dispatchDetail({
     platform: 'bilibili',
     title: bilibiliTitle(),
     formats,
-  }
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
-  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
+  })
 }
 
 function dispatchBilibiliPayload(payload: unknown) {
   let data = payload
   if (typeof payload === 'string') {
-    try {
-      data = JSON.parse(payload)
-    } catch {
-      return
-    }
+    try { data = JSON.parse(payload) } catch { return }
   }
   const formats = collectBilibiliFormats(data)
   if (formats.length === 0) return
 
-  const detail = {
+  dispatchDetail({
     platform: 'bilibili',
     title: bilibiliTitle(),
     formats,
-  }
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
-  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
-}
-
-const bilibiliOriginalFetch = window.fetch
-window.fetch = async function (...args: Parameters<typeof fetch>) {
-  const input = args[0]
-  const url = input instanceof Request ? input.url : String(input)
-  const response = await bilibiliOriginalFetch.apply(this, args)
-
-  if (BILIBILI_API_PATTERNS.some(pattern => pattern.test(url))) {
-    response.clone().text().then((text) => {
-      if (text.length <= 5 * 1024 * 1024) dispatchBilibiliPayload(text)
-    }).catch(() => {})
-  }
-
-  return response
-}
-
-const bilibiliOriginalOpen = XMLHttpRequest.prototype.open
-const bilibiliOriginalSend = XMLHttpRequest.prototype.send
-
-XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
-  ;(this as any).__videoToolBilibiliUrl = String(url)
-  return (bilibiliOriginalOpen as any).apply(this, [method, url, ...rest])
-}
-
-XMLHttpRequest.prototype.send = function (...args: any[]) {
-  this.addEventListener('load', function () {
-    const url = (this as any).__videoToolBilibiliUrl || ''
-    if (!BILIBILI_API_PATTERNS.some(pattern => pattern.test(url))) return
-    const text = String((this as XMLHttpRequest).responseText || '')
-    if (text.length <= 5 * 1024 * 1024) dispatchBilibiliPayload(text)
   })
-  return (bilibiliOriginalSend as any).apply(this, args)
 }
 
-dispatchBilibiliVideo()
-window.setTimeout(dispatchBilibiliVideo, 300)
-window.setTimeout(dispatchBilibiliVideo, 1200)
-window.setTimeout(dispatchBilibiliVideo, 3000)
+interceptApiCalls(
+  BILIBILI_API_PATTERNS,
+  (text) => dispatchBilibiliPayload(text),
+  { maxSize: 5 * 1024 * 1024, urlKey: '__videoToolBilibiliUrl' },
+)
+
+scheduleAttempts(dispatchBilibiliVideo, { delays: [300, 1200, 3000] })

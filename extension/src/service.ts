@@ -3,7 +3,7 @@ import {
   Candidate, tabCandidates, tabAudioCandidates,
   requestHeadersById, globalInterceptDisabled,
   setGlobalInterceptDisabled, disabledHosts,
-  cachedFileTypes, interceptEnabled,
+  interceptEnabled,
 } from './types.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
@@ -11,7 +11,6 @@ import {
   setActionState, safeSendTabMessage, safeGetTab,
   syncFileTypes, handleDownloadIntercept,
   inferFilenameFromLink, showNotification,
-  extractFilename,
 } from './intercept.js'
 import {
   detectSource, mediaMimeType, responseHeaderValue, mediaFilename,
@@ -19,6 +18,7 @@ import {
   captureRequestHeaders, rememberRequestHeaders,
   youtubePageUrl,
   youtubeFormatSelectorForDetails,
+  youtubeQualityFromItag,
   isYoutubeVideoRequest, isYoutubeMediaRequest,
   isMediaRequest, isAudioRequest,
   isMediaContentType, isDefinitelyNotMediaContentType,
@@ -74,7 +74,6 @@ function postNativeMessage(message: unknown) {
 }
 
 function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string }) {
-  console.log('[VideoTool] postDownloadToDesktopApi outputFormat:', msg.outputFormat, 'filename:', msg.filename)
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -372,37 +371,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   tabAudioCandidates.delete(tabId)
 })
 
-// Capture googlevideo URLs on before-request for early candidate creation
-// This allows us to detect YouTube video playback from URL patterns alone,
-// without waiting for response headers
-const pendingYoutubeRequests = new Map<string, { itag: string; mime: string; capturedAt: number }>()
-
-chrome.webRequest.onBeforeRequest.addListener((details) => {
-  if (details.tabId < 0 || details.method !== 'GET') return
-  if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
-
-  // For YouTube googlevideo requests, extract itag/mime from URL early
-  if (isYoutubeMediaRequest(details.url)) {
-    try {
-      const parsed = new URL(details.url)
-      const itag = parsed.searchParams.get('itag') || ''
-      const mime = parsed.searchParams.get('mime') || parsed.searchParams.get('mime_type') || ''
-      if (itag || mime) {
-        pendingYoutubeRequests.set(details.requestId, {
-          itag,
-          mime,
-          capturedAt: Date.now(),
-        })
-        // Prune stale entries
-        if (pendingYoutubeRequests.size > 200) {
-          const oldest = pendingYoutubeRequests.keys().next().value
-          if (oldest) pendingYoutubeRequests.delete(oldest)
-        }
-      }
-    } catch {}
-  }
-}, { urls: ['<all_urls>'] })
-
 chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
   if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
@@ -412,12 +380,10 @@ chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
 
 chrome.webRequest.onCompleted.addListener((details) => {
   requestHeadersById.delete(details.requestId)
-  pendingYoutubeRequests.delete(details.requestId)
 }, { urls: ['<all_urls>'] })
 
 chrome.webRequest.onErrorOccurred.addListener((details) => {
   requestHeadersById.delete(details.requestId)
-  pendingYoutubeRequests.delete(details.requestId)
 }, { urls: ['<all_urls>'] })
 
 chrome.webRequest.onHeadersReceived.addListener((details) => {
@@ -441,12 +407,7 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
       const parsed = new URL(mediaUrl)
       const itag = parsed.searchParams.get('itag') || ''
       const mime = parsed.searchParams.get('mime') || parsed.searchParams.get('mime_type') || ''
-      const known: Record<string, string> = {
-        '137': '1080p', '399': '1080p', '136': '720p', '398': '720p',
-        '135': '480p', '397': '480p', '134': '360p', '396': '360p',
-        '133': '240p', '395': '240p', '160': '144p', '394': '144p',
-      }
-      const quality = known[itag] || ''
+      const quality = youtubeQualityFromItag(itag)
       const heightMatch = /^(\d+)p$/i.exec(quality)
       const height = heightMatch ? Number(heightMatch[1]) : undefined
 

@@ -3,6 +3,13 @@ import {
   tabCandidates, tabAudioCandidates,
   requestHeadersById, requestHeadersByUrl,
 } from './types.js'
+import {
+  isLikelyAudioUrl, isNonVideoMimeType, captureSourceRank,
+  isYoutubeMediaUrl, youtubeMediaContainer, trustedContentSize,
+  youtubeItagFromUrl, youtubeQualityFromItag,
+} from './shared-candidate-utils.js'
+
+export { youtubeQualityFromItag } from './shared-candidate-utils.js'
 
 // ===== URL detection =====
 
@@ -125,51 +132,9 @@ export function requestHeadersForUrl(url: string) {
 
 // ===== YouTube helpers =====
 
-export function youtubePageUrl(url?: string) {
-  if (!url) return undefined
-  try {
-    const parsed = new URL(url)
-    const host = parsed.hostname.replace(/^www\./, '')
-    if (host === 'youtu.be') {
-      const id = parsed.pathname.split('/').filter(Boolean)[0]
-      return id ? `https://youtu.be/${id}` : undefined
-    }
-    if (!host.endsWith('youtube.com')) return undefined
-    if (parsed.pathname === '/watch') {
-      const id = parsed.searchParams.get('v')
-      return id ? `https://www.youtube.com/watch?v=${id}` : undefined
-    }
-    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
-    if (match) return `https://www.youtube.com/${match[1]}/${match[2]}`
-  } catch {
-    // fall through
-  }
-  return undefined
-}
+export { youtubePageUrl } from './youtube-helpers.js'
 
-export function youtubeVideoId(url?: string) {
-  if (!url) return undefined
-  try {
-    const parsed = new URL(url)
-    const host = parsed.hostname.replace(/^www\./, '')
-    if (host === 'youtu.be') {
-      return parsed.pathname.split('/').filter(Boolean)[0] || undefined
-    }
-    if (!host.endsWith('youtube.com')) return undefined
-    if (parsed.pathname === '/watch') {
-      return parsed.searchParams.get('v') || undefined
-    }
-    const match = /^\/(shorts|live|embed)\/([\w-]{6,})/.exec(parsed.pathname)
-    return match?.[2] || undefined
-  } catch {
-    return undefined
-  }
-}
-
-export function youtubePageKey(url?: string) {
-  const videoId = youtubeVideoId(url)
-  return videoId ? `youtube:${videoId}` : undefined
-}
+import { youtubePageUrl, youtubePageKey } from './youtube-helpers.js'
 
 export function isYoutubeVideoRequest(url: string) {
   const lower = url.toLowerCase()
@@ -177,8 +142,7 @@ export function isYoutubeVideoRequest(url: string) {
 }
 
 export function isYoutubeMediaRequest(url: string) {
-  const lower = url.toLowerCase()
-  return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+  return isYoutubeMediaUrl(url)
 }
 
 // ===== Media detection =====
@@ -196,13 +160,7 @@ export function isMediaRequest(url: string) {
 }
 
 export function isAudioRequest(url: string) {
-  const lower = url.toLowerCase()
-  return /\.(m4a|mp3|aac|ogg)(\?|$)/i.test(lower)
-    || lower.includes('mime=audio')
-    || lower.includes('mime_type=audio')
-    || /\/audio[/?&._-]/i.test(url)
-    || /[?&]audio=/i.test(url)
-    || lower.includes('audioonly')
+  return isLikelyAudioUrl(url)
 }
 
 export function isXhsVideoRequest(url: string) {
@@ -222,18 +180,11 @@ export function isMediaContentType(contentType: string) {
 
 export function isDefinitelyNotMediaContentType(contentType: string) {
   if (!contentType) return false
-  return contentType.startsWith('text/')
-    || contentType.startsWith('image/')
-    || contentType.startsWith('font/')
-    || contentType.includes('javascript')
-    || contentType.includes('json')
-    || contentType.includes('css')
-    || contentType.includes('html')
-    || contentType.includes('xml')
+  return isNonVideoMimeType(contentType)
 }
 
 export function trustedMediaSize(value: number) {
-  return Number.isFinite(value) && value >= 100_000 && value <= 200 * 1024 * 1024 * 1024 ? value : 0
+  return trustedContentSize(value) || 0
 }
 
 export function mediaSizeFromHeaders(details: { responseHeaders?: chrome.webRequest.HttpHeader[]; statusCode?: number }) {
@@ -323,27 +274,14 @@ function preferYoutubePageCandidates(items: Candidate[]) {
 
 function chooseServiceCandidateUrl(existing: Candidate, incoming: Candidate) {
   if (incoming.captureSource === 'network') return incoming.url
-  if (serviceCaptureSourceRank(incoming.captureSource) >= serviceCaptureSourceRank(existing.captureSource)) {
+  if (captureSourceRank(incoming.captureSource) >= captureSourceRank(existing.captureSource)) {
     return incoming.url
   }
   return existing.url
 }
 
-function serviceCaptureSourceRank(value?: string) {
-  switch (value) {
-    case 'network':
-      return 4
-    case 'player':
-      return 3
-    case 'dom':
-      return 2
-    default:
-      return 1
-  }
-}
-
 function chooseServiceCaptureSource(current?: string, next?: string) {
-  return serviceCaptureSourceRank(next) > serviceCaptureSourceRank(current) ? next : current
+  return captureSourceRank(next) > captureSourceRank(current) ? next : current
 }
 
 function serviceYoutubeCandidatePageKey(candidate: Candidate) {
@@ -404,33 +342,6 @@ function serviceYoutubeMediaDetails(url: string) {
   }
 }
 
-function youtubeQualityFromItag(itag: string) {
-  const known: Record<string, string> = {
-    '137': '1080p',
-    '399': '1080p',
-    '136': '720p',
-    '398': '720p',
-    '135': '480p',
-    '397': '480p',
-    '134': '360p',
-    '396': '360p',
-    '133': '240p',
-    '395': '240p',
-    '160': '144p',
-    '394': '144p',
-  }
-  return known[itag] || ''
-}
-
-function youtubeQualityFromUrl(url: string) {
-  try {
-    const parsed = new URL(url)
-    return youtubeQualityFromItag(parsed.searchParams.get('itag') || '')
-  } catch {
-    return ''
-  }
-}
-
 function youtubeHeightFromQuality(quality: string) {
   const match = /^(\d+)p$/i.exec(quality)
   return match ? Number(match[1]) : undefined
@@ -452,12 +363,6 @@ function isGenericMediaFilename(filename?: string) {
   return !lower
     || /^(videoplayback|video|youtube|googlevideo)(_\d+)?(\.\w+)?$/.test(lower)
     || /^(youtube|video)_\d+\.\w+$/.test(lower)
-}
-
-function youtubeMediaContainer(url: string, mimeType?: string) {
-  const lower = `${url} ${mimeType || ''}`.toLowerCase()
-  if (lower.includes('webm')) return 'webm'
-  return 'mp4'
 }
 
 export function rememberTabAudioCandidate(tabId: number, candidate: Candidate) {
@@ -557,6 +462,5 @@ export function enrichDownloadMessage(msg: Candidate & { platform?: string }) {
     audioRequestHeaders,
     formatSelector: msg.formatSelector || current?.formatSelector,
   }
-  console.log('[VideoTool] enrichDownloadMessage outputFormat:', (msg as any).outputFormat, '→', (result as any).outputFormat)
   return result
 }

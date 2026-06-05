@@ -1,3 +1,8 @@
+import {
+  interceptApiCalls, dispatchRepeated,
+  safeNumber, trustedSize, scheduleAttempts,
+} from './shared.js'
+
 interface DouyinAddress {
   url_list?: string[]
   data_size?: number
@@ -127,16 +132,6 @@ function isGenericDouyinTitle(title?: string) {
   return !title || /^douyin_\d+$/i.test(title)
 }
 
-function douyinNumber(value: unknown) {
-  const parsed = Number(value || 0)
-  return Number.isFinite(parsed) ? parsed : 0
-}
-
-function douyinTrustedSize(value: unknown) {
-  const parsed = douyinNumber(value)
-  return parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : 0
-}
-
 function labelFromDouyinGear(gear?: string) {
   const text = String(gear || '').trim()
   const heightMatch = /(?:^|[_-])(\d{3,4})(?:[_-]|$)/.exec(text)
@@ -171,7 +166,7 @@ function labelFromDouyinKey(key: string) {
 }
 
 function qualityLabelFromBitrate(item: DouyinBitrate, address?: DouyinAddress) {
-  const height = douyinNumber(address?.height)
+  const height = safeNumber(address?.height)
   if (height > 0) return `${height}p`
   const gearLabel = labelFromDouyinGear(item.gear_name)
   if (gearLabel) return gearLabel
@@ -193,7 +188,7 @@ function pushAddressFormat(
 ) {
   const url = pickAddressUrl(address);
   if (!url || !isLikelyDouyinVideoUrl(url)) return;
-  const height = douyinNumber(address?.height || video.height);
+  const height = safeNumber(address?.height || video.height);
   // height + 编码
   const labelParts = [];
   if (height > 0) labelParts.push(`${height}p`);
@@ -204,10 +199,10 @@ function pushAddressFormat(
   pushUniqueFormat(formats, {
     url,
     qualityLabel:label,
-    width: douyinNumber(address?.width || video.width),
+    width: safeNumber(address?.width || video.width),
     height,
     bitrate,
-    contentLength: douyinTrustedSize(address?.data_size),
+    contentLength: trustedSize(address?.data_size),
     format: "mp4",
     mimeType: "video/mp4",
   });
@@ -232,7 +227,7 @@ function walkDouyinFormatAddresses(
       obj as DouyinAddress,
       owner || obj,
       labelFromDouyinKey(key),
-      douyinNumber(owner?.bit_rate || owner?.bitrate || obj.bit_rate || obj.bitrate),
+      safeNumber(owner?.bit_rate || owner?.bitrate || obj.bit_rate || obj.bitrate),
     )
   }
 
@@ -270,24 +265,24 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
     pushUniqueFormat(formats, {
       url,
       qualityLabel: qualityLabelFromBitrate(item, address),
-      width: douyinNumber(address?.width || video.width),
-      height: douyinNumber(address?.height || video.height),
-      bitrate: douyinNumber(item.bit_rate),
-      contentLength: douyinTrustedSize(address?.data_size),
+      width: safeNumber(address?.width || video.width),
+      height: safeNumber(address?.height || video.height),
+      bitrate: safeNumber(item.bit_rate),
+      contentLength: trustedSize(address?.data_size),
       format: 'mp4',
       mimeType: 'video/mp4',
     })
   }
 
   if (fallbackUrl) {
-    const height = douyinNumber(fallbackAddress?.height || video.height)
+    const height = safeNumber(fallbackAddress?.height || video.height)
     pushUniqueFormat(formats, {
       url: fallbackUrl,
       qualityLabel: height > 0 ? `${height}p` : 'default',
-      width: douyinNumber(fallbackAddress?.width || video.width),
+      width: safeNumber(fallbackAddress?.width || video.width),
       height,
-      bitrate: douyinNumber(video.bit_rate),
-      contentLength: douyinTrustedSize(fallbackAddress?.data_size),
+      bitrate: safeNumber(video.bit_rate),
+      contentLength: trustedSize(fallbackAddress?.data_size),
       format: 'mp4',
       mimeType: 'video/mp4',
     })
@@ -300,7 +295,7 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
     [video.play_addr_lowbr, 'low bitrate'],
   ]
   for (const [address, label] of extraAddresses) {
-    pushAddressFormat(formats, address, video, label, douyinNumber(video.bit_rate))
+    pushAddressFormat(formats, address, video, label, safeNumber(video.bit_rate))
   }
   walkDouyinFormatAddresses(video, 'video', video, formats)
 
@@ -423,18 +418,6 @@ function parseDouyinPayload(payload: unknown) {
   return best
 }
 
-function dispatchDouyinVideo(detail: any) {
-  if (!detail) return
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
-  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
-}
-
-function dispatchRepeated(detail: any) {
-  dispatchDouyinVideo(detail)
-  window.setTimeout(() => dispatchDouyinVideo(detail), 300)
-  window.setTimeout(() => dispatchDouyinVideo(detail), 1200)
-}
-
 function tryReadRenderData() {
   for (const state of [
     (window as any).__INITIAL_STATE__,
@@ -442,10 +425,7 @@ function tryReadRenderData() {
     (window as any).SIGI_STATE,
   ]) {
     const detail = parseDouyinPayload(state)
-    if (detail) {
-      dispatchRepeated(detail)
-      return
-    }
+    if (detail) { dispatchRepeated(detail); return }
   }
 
   const scripts = [
@@ -456,60 +436,18 @@ function tryReadRenderData() {
 
   for (const text of scripts) {
     const variants = [text]
-    try {
-      variants.push(decodeURIComponent(text))
-    } catch {
-      // keep raw variant only
-    }
-
+    try { variants.push(decodeURIComponent(text)) } catch {}
     for (const variant of variants) {
       const detail = parseDouyinPayload(variant)
-      if (detail) {
-        dispatchRepeated(detail)
-        return
-      }
+      if (detail) { dispatchRepeated(detail); return }
     }
   }
 }
 
-const douyinOriginalFetch = window.fetch
-window.fetch = async function (...args: Parameters<typeof fetch>) {
-  const input = args[0]
-  const url = input instanceof Request ? input.url : String(input)
-  const response = await douyinOriginalFetch.apply(this, args)
+interceptApiCalls(
+  DOUYIN_API_PATTERNS,
+  (text) => { dispatchRepeated(parseDouyinPayload(text)) },
+  { maxSize: 5 * 1024 * 1024, urlKey: '__videoToolDouyinUrl' },
+)
 
-  if (DOUYIN_API_PATTERNS.some(pattern => pattern.test(url))) {
-    response.clone().text().then((text) => {
-      if (text.length <= 5 * 1024 * 1024) {
-        dispatchRepeated(parseDouyinPayload(text))
-      }
-    }).catch(() => {})
-  }
-
-  return response
-}
-
-const douyinOriginalOpen = XMLHttpRequest.prototype.open
-const douyinOriginalSend = XMLHttpRequest.prototype.send
-
-XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: any[]) {
-  ;(this as any).__videoToolDouyinUrl = String(url)
-  return (douyinOriginalOpen as any).apply(this, [method, url, ...rest])
-}
-
-XMLHttpRequest.prototype.send = function (...args: any[]) {
-  this.addEventListener('load', function () {
-    const url = (this as any).__videoToolDouyinUrl || ''
-    if (!DOUYIN_API_PATTERNS.some(pattern => pattern.test(url))) return
-    const text = String((this as XMLHttpRequest).responseText || '')
-    if (text.length <= 5 * 1024 * 1024) {
-      dispatchRepeated(parseDouyinPayload(text))
-    }
-  })
-  return (douyinOriginalSend as any).apply(this, args)
-}
-
-tryReadRenderData()
-document.addEventListener('DOMContentLoaded', tryReadRenderData, { once: true })
-window.setTimeout(tryReadRenderData, 800)
-window.setTimeout(tryReadRenderData, 2200)
+scheduleAttempts(tryReadRenderData, { onDomReady: true, delays: [800, 2200] })
