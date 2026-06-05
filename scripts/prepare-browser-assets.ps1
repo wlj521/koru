@@ -7,6 +7,16 @@ $resourcesDir = Join-Path $root "src-tauri\resources"
 $resourceNmhDir = Join-Path $resourcesDir "nmh"
 $resourceExtDir = Join-Path $resourcesDir "extension"
 
+# --- Dependency checks ---
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    Write-Error "cargo not found. Install Rust: https://rustup.rs/"
+    exit 1
+}
+if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
+    Write-Error "pnpm not found. Install via: npm install -g pnpm"
+    exit 1
+}
+
 # Build NMH
 Push-Location $nmhDir
 cargo build --release

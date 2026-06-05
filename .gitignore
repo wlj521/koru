@@ -23,8 +23,9 @@ release/
 src-tauri/resources/extension/
 src-tauri/resources/nmh/
 
-# Generated NSIS build defines
+# Generated NSIS build files (from .tpl templates)
 src-tauri/nsis/defines.nsh
+src-tauri/nsis/browser-integration.nsh
 
 # IDE
 .idea/

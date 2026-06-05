@@ -2,14 +2,32 @@
 $ErrorActionPreference = "Stop"
 
 Set-Location $PSScriptRoot/..
+
+# --- Dependency checks ---
+$missing = @()
+if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { $missing += "pnpm (npm install -g pnpm)" }
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { $missing += "cargo/rustc (https://rustup.rs/)" }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { $missing += "node (https://nodejs.org/)" }
+if ($missing.Count -gt 0) {
+    Write-Error "Missing dependencies:`n  $($missing -join "`n  ")"
+    exit 1
+}
+
+# Ensure node_modules exist (fresh clone scenario)
+if (-not (Test-Path "node_modules")) {
+    Write-Host "node_modules not found, running pnpm install..."
+    pnpm install
+    if ($LASTEXITCODE -ne 0) { Write-Error "pnpm install failed"; exit 1 }
+}
+if (-not (Test-Path "extension\node_modules")) {
+    Write-Host "extension/node_modules not found, running pnpm install in extension/..."
+    Push-Location extension; pnpm install; Pop-Location
+    if ($LASTEXITCODE -ne 0) { Write-Error "extension pnpm install failed"; exit 1 }
+}
+
 # Clean old bundle output before build
 Remove-Item "src-tauri\target\release\bundle" -Recurse -Force -ErrorAction SilentlyContinue
 
-# Check tauri CLI is available
-if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-    Write-Error "pnpm not found. Install via: npm install -g pnpm"
-    exit 1
-}
 pnpm tauri --version 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Error "@tauri-apps/cli not installed. Run: pnpm install"

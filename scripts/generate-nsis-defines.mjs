@@ -1,4 +1,4 @@
-// Generate NSIS defines.nsh and inject !include into browser-integration.nsh
+// Generate NSIS defines.nsh and browser-integration.nsh from template
 // Called from tauri.conf.json beforeBuildCommand (runs before every `pnpm tauri build`)
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -9,6 +9,7 @@ const projectRoot = resolve(__dirname, '..');
 const resourceDir = resolve(projectRoot, 'src-tauri/resources');
 const nsisDir = resolve(projectRoot, 'src-tauri/nsis');
 const definesFile = resolve(nsisDir, 'defines.nsh');
+const hookTplFile = resolve(nsisDir, 'browser-integration.nsh.tpl');
 const hookFile = resolve(nsisDir, 'browser-integration.nsh');
 
 // 1. Create nsis/ if missing (fresh clone)
@@ -25,10 +26,13 @@ const content = [
 writeFileSync(definesFile, content, 'utf-8');
 console.log(`[nsis-defines] Wrote ${definesFile}`);
 
-// 3. Inject absolute-path !include into browser-integration.nsh
+// 3. Generate browser-integration.nsh from template
+//    Template has "{{DEFINES_INCLUDE}}" placeholder that gets replaced with absolute-path !include
 //    NSIS needs the full path because it resolves !include from the generated installer.nsi's directory
-let hookContent = readFileSync(hookFile, 'utf-8');
-hookContent = hookContent.replace(/^\s*!include\s+.*defines\.nsh.*$/m, '').trimStart();
-hookContent = `!include "${definesFile}"\n${hookContent}`;
+let hookContent = readFileSync(hookTplFile, 'utf-8');
+hookContent = hookContent.replace(
+  /^\s*;\s*\{\{DEFINES_INCLUDE\}\}.*$/m,
+  `!include "${definesFile}"`
+);
 writeFileSync(hookFile, hookContent, 'utf-8');
-console.log(`[nsis-defines] Patched ${hookFile} with !include "${definesFile}"`);
+console.log(`[nsis-defines] Generated ${hookFile} from template`);

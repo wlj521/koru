@@ -12,7 +12,7 @@
     "tauri": "tauri",
     "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1",
     "extension:build": "cd extension && pnpm build",
-    "extension:sync": "powershell -NoProfile -Command \"cd extension; pnpm build; $dest=\\\"$env:LOCALAPPDATA\\VideoTool\\Extension\\\"; Copy-Item -Path dist -Destination $dest -Recurse -Force; Copy-Item -Path dist\\manifest.json -Destination \\\"$dest\\manifest.json\\\" -Force\""
+    "extension:sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-extension.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",
