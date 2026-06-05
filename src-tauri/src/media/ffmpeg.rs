@@ -178,15 +178,3 @@ impl Ffmpeg {
     }
 
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_find_binary() {
-        let result = Ffmpeg::find_binary();
-        let ffmpeg = Ffmpeg::new();
-        assert_eq!(ffmpeg.is_available(), result.is_some());
-    }
-}

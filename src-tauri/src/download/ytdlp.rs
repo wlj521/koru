@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::utils::mutex::SafeLock;
+
 use crate::download::engine::resolve_output_file_size;
 use crate::download::types::*;
 use crate::task::store::TaskRow;
@@ -322,8 +324,8 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                         let line = String::from_utf8_lossy(&reader.buf).to_string();
                         let trimmed = line.trim();
                         if trimmed.contains("ERROR") || trimmed.contains("error") {
-                            stderr_log_clone.lock().unwrap().push_str(&line);
-                            stderr_log_clone.lock().unwrap().push('\n');
+                            stderr_log_clone.safe_lock().push_str(&line);
+                            stderr_log_clone.safe_lock().push('\n');
                         }
 
                         match parse_yt_dlp_line(&line) {
@@ -347,7 +349,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 // 更新内存进度（含分阶段信息）
                                 let total_all = video_total + audio_total;
                                 let downloaded_all = video_downloaded + audio_downloaded;
-                                state_for_thread.task_progress.lock().unwrap().insert(
+                                state_for_thread.task_progress.safe_lock().insert(
                                     task_id_for_thread,
                                     DownloadProgress {
                                         total_bytes: total_all,
@@ -379,7 +381,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 );
                             }
                             Some(YtDlpProgressLine::Merging) => {
-                                state_for_thread.task_progress.lock().unwrap().insert(
+                                state_for_thread.task_progress.safe_lock().insert(
                                     task_id_for_thread,
                                     DownloadProgress {
                                         total_bytes: video_total + audio_total,
@@ -416,7 +418,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                     let _ = handle.join();
                 }
                 if !status.success() {
-                    let err_msg = stderr_log.lock().unwrap().trim().to_string();
+                    let err_msg = stderr_log.safe_lock().trim().to_string();
                     return Err(format!(
                         "yt-dlp failed with exit code {:?}: {}",
                         status.code(),
@@ -450,7 +452,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     // 如果 yt-dlp 改变了文件扩展名（如 .mp4 → .mkv），更新数据库中的 filename
     if let Some(ref actual) = actual_path {
         if let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) {
-            let _ = state.store.lock().unwrap().update_filename(task.id, actual_name);
+            let _ = state.store.safe_lock().update_filename(task.id, actual_name);
         }
     }
     state

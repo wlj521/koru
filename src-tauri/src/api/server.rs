@@ -12,6 +12,7 @@ use std::convert::Infallible;
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 
+use crate::utils::mutex::SafeLock;
 use crate::{
     is_youtube_media_url, is_youtube_page_url, open_download_request_window,
     queue_pending_download, remove_pending_download, AppState, PendingDownload,
@@ -189,7 +190,7 @@ async fn list_tasks(
         .unwrap_or_default();
 
     // Merge with real-time progress from yt-dlp stderr parsing
-    let realtime = api.state.task_progress.lock().unwrap();
+    let realtime = api.state.task_progress.safe_lock();
 
     let progress: Vec<ProgressItem> = tasks
         .into_iter()

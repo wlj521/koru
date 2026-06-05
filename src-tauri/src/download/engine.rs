@@ -14,6 +14,7 @@ use crate::download::http::{
 };
 use crate::download::types::*;
 use crate::task::store::TaskRow;
+use crate::utils::mutex::SafeLock;
 use crate::utils::path::{
     part_file_path, segment_dir_path, segment_part_path, sidecar_path,
 };
@@ -22,7 +23,7 @@ use crate::AppState;
 
 pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String> {
     {
-        let running = state.running.lock().unwrap();
+        let running = state.running.safe_lock();
         if running.contains_key(&task_id) {
             return Ok(());
         }
@@ -48,11 +49,12 @@ pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String
 
     tauri::async_runtime::spawn(async move {
         let result = run_download_task(state.clone(), task, cancel).await;
-        state.running.lock().unwrap().remove(&task_id);
+        state.running.safe_lock().remove(&task_id);
 
         if let Err(error) = result {
-            let _ = state.store.lock().unwrap().mark_failed(task_id, &error);
+            let _ = state.store.safe_lock().mark_failed(task_id, &error);
         }
+        state.emit_tasks_changed();
     });
 
     Ok(())
@@ -63,7 +65,7 @@ pub(crate) async fn run_download_task(
     task: TaskRow,
     cancel: Arc<AtomicBool>,
 ) -> Result<(), String> {
-    state.store.lock().unwrap().mark_downloading(task.id)?;
+    state.store.safe_lock().mark_downloading(task.id)?;
 
     let destination = crate::utils::path::task_file_path(&task);
     let result = if is_youtube_stream_pair_task(&task) {
@@ -82,10 +84,9 @@ pub(crate) async fn run_download_task(
     match result {
         DownloadResult::Completed(downloaded_size) => state
             .store
-            .lock()
-            .unwrap()
+            .safe_lock()
             .mark_completed(task.id, downloaded_size)?,
-        DownloadResult::Paused => state.store.lock().unwrap().mark_paused(task.id)?,
+        DownloadResult::Paused => state.store.safe_lock().mark_paused(task.id)?,
     }
 
     Ok(())
@@ -120,7 +121,7 @@ pub(crate) async fn download_direct_file(
     });
     let known_total = if info.size > 0 { info.size } else { task.total_size };
     if known_total != task.total_size {
-        state.store.lock().unwrap().update_total_size(task.id, known_total)?;
+        state.store.safe_lock().update_total_size(task.id, known_total)?;
     }
 
     let part_path = part_file_path(destination);
@@ -138,7 +139,7 @@ pub(crate) async fn download_direct_file(
         info.accept_ranges
     };
     if segment_count != task.segments {
-        state.store.lock().unwrap().update_segments(task.id, segment_count)?;
+        state.store.safe_lock().update_segments(task.id, segment_count)?;
     }
     let has_single_part = tokio::fs::metadata(&part_path).await.is_ok();
     let has_segment_parts = tokio::fs::metadata(&segment_dir).await.is_ok();
@@ -182,7 +183,7 @@ pub(crate) async fn download_direct_file(
     let response_len = response.content_length().unwrap_or(0);
     let total_size = if known_total > 0 { known_total } else { resume_from + response_len };
     if total_size > 0 && total_size != task.total_size {
-        state.store.lock().unwrap().update_total_size(task.id, total_size)?;
+        state.store.safe_lock().update_total_size(task.id, total_size)?;
     }
 
     let mut file = if resume_from > 0 {
@@ -194,7 +195,7 @@ pub(crate) async fn download_direct_file(
     };
 
     let mut downloaded = resume_from;
-    state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+    state.store.safe_lock().update_progress(task.id, downloaded)?;
     let mut last_update = Instant::now();
     let mut stream = response.bytes_stream();
 
@@ -208,10 +209,10 @@ pub(crate) async fn download_direct_file(
         downloaded += chunk.len() as u64;
 
         if last_update.elapsed() >= Duration::from_millis(350) {
-            state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+            state.store.safe_lock().update_progress(task.id, downloaded)?;
             let total_size = if known_total > 0 { known_total } else { task.total_size };
             let percent = if total_size > 0 { (downloaded as f64 / total_size as f64 * 100.0).round() } else { 0.0 };
-            state.task_progress.lock().unwrap().insert(task.id, DownloadProgress {
+            state.task_progress.safe_lock().insert(task.id, DownloadProgress {
                 total_bytes: total_size, downloaded_bytes: downloaded, speed: String::new(), eta: String::new(),
                 percent, phase: "downloading".to_string(), message: format!("Downloaded {:.1}%", percent),
                 ..Default::default()
@@ -221,7 +222,7 @@ pub(crate) async fn download_direct_file(
     }
 
     file.flush().await.map_err(|e| format!("flush partial file: {e}"))?;
-    state.store.lock().unwrap().update_progress(task.id, downloaded)?;
+    state.store.safe_lock().update_progress(task.id, downloaded)?;
 
     if total_size > 0 && downloaded < total_size {
         return Err(format!("download ended early: {downloaded}/{total_size} bytes"));
@@ -253,7 +254,7 @@ pub(crate) async fn download_segmented_file(
         existing_total += current_segment_size(&part_path, end - start + 1).await?;
     }
 
-    state.store.lock().unwrap().update_progress(task.id, progress_offset + existing_total)?;
+    state.store.safe_lock().update_progress(task.id, progress_offset + existing_total)?;
 
     if existing_total >= total_size {
         merge_segment_parts(destination, &segment_dir, &ranges).await?;
@@ -307,7 +308,7 @@ pub(crate) async fn download_segmented_file(
     if let Some(error) = first_error { return Err(error); }
 
     let downloaded = aggregate.load(Ordering::SeqCst).min(total_size);
-    state.store.lock().unwrap().update_progress(task.id, progress_offset + downloaded)?;
+    state.store.safe_lock().update_progress(task.id, progress_offset + downloaded)?;
 
     if paused || cancel.load(Ordering::SeqCst) { return Ok(DownloadResult::Paused); }
 
@@ -384,7 +385,7 @@ async fn download_segment_part(
             let downloaded = aggregate.fetch_add(write_len as u64, Ordering::SeqCst) + write_len as u64;
 
             if last_update.elapsed() >= Duration::from_millis(350) {
-                state.store.lock().unwrap().update_progress(task_id, progress_offset + downloaded)?;
+                state.store.safe_lock().update_progress(task_id, progress_offset + downloaded)?;
                 last_update = Instant::now();
             }
             if existing_size + written_this_attempt >= expected_size { break; }
@@ -392,7 +393,7 @@ async fn download_segment_part(
 
         file.flush().await.map_err(|e| format!("flush segment {index}: {e}"))?;
         let actual = current_segment_size(&part_path, expected_size).await?;
-        state.store.lock().unwrap().update_progress(task_id, progress_offset + aggregate.load(Ordering::SeqCst))?;
+        state.store.safe_lock().update_progress(task_id, progress_offset + aggregate.load(Ordering::SeqCst))?;
 
         if let Some(error) = read_error {
             if attempt + 1 < MAX_SEGMENT_RETRIES {
@@ -462,12 +463,12 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
         .await.unwrap_or(FileInfo { size: 0, accept_ranges: false, mime_type: None });
     let known_total = info.size;
     if known_total > 0 && args.progress_offset + known_total > args.task.total_size {
-        args.state.store.lock().unwrap().update_total_size(args.task.id, args.progress_offset + known_total)?;
+        args.state.store.safe_lock().update_total_size(args.task.id, args.progress_offset + known_total)?;
     }
 
     let segment_count = choose_segment_count(known_total);
     if segment_count > args.task.segments {
-        args.state.store.lock().unwrap().update_segments(args.task.id, segment_count)?;
+        args.state.store.safe_lock().update_segments(args.task.id, segment_count)?;
     }
     let accepts_ranges = if known_total > 0 && segment_count > 1 {
         probe_range_support(&client, url, args.platform, args.referer, args.request_headers)
@@ -476,7 +477,7 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
 
     let existing_size = tokio::fs::metadata(args.destination).await.map(|meta| meta.len()).unwrap_or(0);
     if known_total > 0 && existing_size >= known_total {
-        args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + known_total)?;
+        args.state.store.safe_lock().update_progress(args.task.id, args.progress_offset + known_total)?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
@@ -490,7 +491,7 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
 
     let mut resume_from = if accepts_ranges && existing_size > 0 { existing_size } else { 0 };
     if known_total > 0 && resume_from >= known_total {
-        args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + known_total)?;
+        args.state.store.safe_lock().update_progress(args.task.id, args.progress_offset + known_total)?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
@@ -514,7 +515,7 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
     let response_len = response.content_length().unwrap_or(0);
     let total_size = if known_total > 0 { known_total } else { resume_from + response_len };
     if total_size > 0 && args.progress_offset + total_size > args.task.total_size {
-        args.state.store.lock().unwrap().update_total_size(args.task.id, args.progress_offset + total_size)?;
+        args.state.store.safe_lock().update_total_size(args.task.id, args.progress_offset + total_size)?;
     }
 
     let mut file = if resume_from > 0 {
@@ -524,7 +525,7 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
         tokio::fs::File::create(args.destination).await.map_err(|e| format!("create media temp file: {e}"))?
     };
     let mut downloaded = resume_from;
-    args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+    args.state.store.safe_lock().update_progress(args.task.id, args.progress_offset + downloaded)?;
     let mut last_update = Instant::now();
     let mut stream = response.bytes_stream();
 
@@ -537,13 +538,13 @@ pub(crate) async fn download_media_to_file(args: DownloadMediaArgs<'_>) -> Resul
         file.write_all(&chunk).await.map_err(|e| format!("write media temp file: {e}"))?;
         downloaded += chunk.len() as u64;
         if last_update.elapsed() >= Duration::from_millis(350) {
-            args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+            args.state.store.safe_lock().update_progress(args.task.id, args.progress_offset + downloaded)?;
             last_update = Instant::now();
         }
     }
 
     file.flush().await.map_err(|e| format!("flush media temp file: {e}"))?;
-    args.state.store.lock().unwrap().update_progress(args.task.id, args.progress_offset + downloaded)?;
+    args.state.store.safe_lock().update_progress(args.task.id, args.progress_offset + downloaded)?;
 
     if total_size > 0 && downloaded < total_size {
         return Err(format!("media download ended early: {downloaded}/{total_size} bytes"));

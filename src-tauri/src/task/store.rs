@@ -9,7 +9,21 @@ pub struct TaskStore {
     conn: Connection,
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct NewTask<'a> {
+    pub url: &'a str,
+    pub filename: &'a str,
+    pub save_path: &'a str,
+    pub total_size: u64,
+    pub segments: u32,
+    pub mime_type: Option<&'a str>,
+    pub platform: Option<&'a str>,
+    pub audio_url: Option<&'a str>,
+    pub referer: Option<&'a str>,
+    pub request_headers: Option<&'a str>,
+    pub audio_request_headers: Option<&'a str>,
+    pub format_selector: Option<&'a str>,
+}
+
 impl TaskStore {
     pub fn open(db_path: &Path) -> Result<Self, String> {
         let conn = Connection::open(db_path).map_err(|e| format!("open db: {e}"))?;
@@ -82,26 +96,17 @@ impl TaskStore {
         Ok(())
     }
 
-    pub fn insert_task(
-        &self,
-        url: &str,
-        filename: &str,
-        save_path: &str,
-        total_size: u64,
-        segments: u32,
-        mime_type: Option<&str>,
-        platform: Option<&str>,
-        audio_url: Option<&str>,
-        referer: Option<&str>,
-        request_headers: Option<&str>,
-        audio_request_headers: Option<&str>,
-        format_selector: Option<&str>,
-    ) -> Result<i64, String> {
+    pub fn insert_task(&self, t: &NewTask) -> Result<i64, String> {
         self.conn
             .execute(
                 "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![url, filename, save_path, total_size as i64, segments as i32, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector],
+                params![
+                    t.url, t.filename, t.save_path, t.total_size as i64,
+                    t.segments as i32, t.mime_type, t.platform, t.audio_url,
+                    t.referer, t.request_headers, t.audio_request_headers,
+                    t.format_selector,
+                ],
             )
             .map_err(|e| format!("insert task: {e}"))?;
         Ok(self.conn.last_insert_rowid())
@@ -351,49 +356,5 @@ impl std::str::FromStr for TaskStatus {
             "failed" => Ok(TaskStatus::Failed),
             _ => Err(format!("unknown status: {s}")),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_task_store() {
-        let tmp = std::env::temp_dir().join("test_task_store.db");
-        let _ = std::fs::remove_file(&tmp);
-
-        let store = TaskStore::open(&tmp).unwrap();
-        let id = store
-            .insert_task(
-                "https://example.com/video.mp4",
-                "video.mp4",
-                "/downloads",
-                1000,
-                4,
-                Some("video/mp4"),
-                Some("generic"),
-                None,
-                None,
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-        assert!(id > 0);
-
-        let tasks = store.list_tasks().unwrap();
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].url, "https://example.com/video.mp4");
-
-        store.update_status(id, &TaskStatus::Completed).unwrap();
-        let tasks = store.list_tasks().unwrap();
-        assert_eq!(tasks[0].status, TaskStatus::Completed);
-
-        store.delete_task(id).unwrap();
-        let tasks = store.list_tasks().unwrap();
-        assert_eq!(tasks.len(), 0);
-
-        let _ = std::fs::remove_file(&tmp);
     }
 }

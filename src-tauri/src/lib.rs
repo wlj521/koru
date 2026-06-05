@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::download::engine::{choose_segment_count, spawn_download};
@@ -26,6 +26,7 @@ use crate::download::http::{
 };
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
+use crate::utils::mutex::SafeLock;
 use crate::task::store::{TaskRow, TaskStore};
 use crate::utils::browser::{
     auto_update_extension, build_browser_integration_info, open_browser_extension_page,
@@ -48,6 +49,7 @@ pub(crate) struct AppState {
     extension_updated: Arc<AtomicBool>,
     pub(crate) task_progress: Arc<Mutex<HashMap<i64, DownloadProgress>>>,
     pub(crate) file_types_tx: tokio::sync::broadcast::Sender<()>,
+    app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
 }
 
 impl AppState {
@@ -60,6 +62,17 @@ impl AppState {
             extension_updated: Arc::new(AtomicBool::new(false)),
             task_progress: Arc::new(Mutex::new(HashMap::new())),
             file_types_tx,
+            app_handle: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn set_app_handle(&self, handle: tauri::AppHandle) {
+        *self.app_handle.safe_lock() = Some(handle);
+    }
+
+    pub(crate) fn emit_tasks_changed(&self) {
+        if let Some(handle) = self.app_handle.safe_lock().as_ref() {
+            let _ = handle.emit("tasks-changed", ());
         }
     }
 }
@@ -132,7 +145,7 @@ async fn choose_download_dir(app_handle: tauri::AppHandle, initial_dir: Option<S
 
 #[tauri::command]
 async fn list_tasks(state: tauri::State<'_, AppState>) -> Result<Vec<TaskRow>, String> {
-    state.store.lock().unwrap().list_tasks()
+    state.store.safe_lock().list_tasks()
 }
 
 #[tauri::command]
@@ -243,7 +256,8 @@ async fn confirm_pending_download(
         start_immediately,
     )
     .await?;
-    state.pending_downloads.lock().unwrap().remove(&request_id);
+    state.pending_downloads.safe_lock().remove(&request_id);
+    state.emit_tasks_changed();
 
     if start_immediately {
         open_download_progress_window(&app, id)?;
@@ -257,7 +271,7 @@ async fn cancel_pending_download(
     request_id: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    state.pending_downloads.lock().unwrap().remove(&request_id);
+    state.pending_downloads.safe_lock().remove(&request_id);
     Ok(())
 }
 
@@ -266,10 +280,10 @@ async fn get_task(
     task_id: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<TaskRow>, String> {
-    let mut task = state.store.lock().unwrap().get_task(task_id)?;
+    let mut task = state.store.safe_lock().get_task(task_id)?;
     // Overlay in-memory yt-dlp progress (more accurate than SQLite for yt-dlp downloads)
     if let Some(ref mut task_data) = task {
-        let progress = state.task_progress.lock().unwrap();
+        let progress = state.task_progress.safe_lock();
         if let Some(live) = progress.get(&task_id) {
             if live.total_bytes > 0 {
                 task_data.total_size = task_data.total_size.max(live.total_bytes);
@@ -297,23 +311,29 @@ async fn show_download_completed(task_id: i64, app: tauri::AppHandle) -> Result<
 
 #[tauri::command]
 async fn delete_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    if let Some(cancel) = state.running.lock().unwrap().remove(&task_id) {
+    if let Some(cancel) = state.running.safe_lock().remove(&task_id) {
         cancel.store(true, Ordering::SeqCst);
     }
-    state.store.lock().unwrap().delete_task(task_id)
+    state.store.safe_lock().delete_task(task_id)?;
+    state.emit_tasks_changed();
+    Ok(())
 }
 
 #[tauri::command]
 async fn pause_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    if let Some(cancel) = state.running.lock().unwrap().get(&task_id) {
+    if let Some(cancel) = state.running.safe_lock().get(&task_id) {
         cancel.store(true, Ordering::SeqCst);
     }
-    state.store.lock().unwrap().mark_paused(task_id)
+    state.store.safe_lock().mark_paused(task_id)?;
+    state.emit_tasks_changed();
+    Ok(())
 }
 
 #[tauri::command]
 async fn pause_all(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    pause_all_downloads(state.inner())
+    pause_all_downloads(state.inner())?;
+    state.emit_tasks_changed();
+    Ok(())
 }
 
 #[tauri::command]
@@ -324,8 +344,7 @@ async fn resume_task(
 ) -> Result<(), String> {
     let task = state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
     if task.status == TaskStatus::Completed {
@@ -333,6 +352,7 @@ async fn resume_task(
     }
 
     spawn_download(state.inner().clone(), task_id)?;
+    state.emit_tasks_changed();
     open_download_progress_window(&app, task_id)
 }
 
@@ -342,25 +362,25 @@ async fn restart_task(
     state: tauri::State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    if let Some(cancel) = state.running.lock().unwrap().get(&task_id) {
+    if let Some(cancel) = state.running.safe_lock().get(&task_id) {
         cancel.store(true, Ordering::SeqCst);
-        state.store.lock().unwrap().mark_paused(task_id)?;
+        state.store.safe_lock().mark_paused(task_id)?;
         return Err("任务正在暂停，请稍后再重新下载".to_string());
     }
 
     let task = state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
     let destination = task_file_path(&task);
     remove_download_artifacts(&destination);
     {
-        let store = state.store.lock().unwrap();
+        let store = state.store.safe_lock();
         store.reset_for_restart(task_id)?;
     }
     spawn_download(state.inner().clone(), task_id)?;
+    state.emit_tasks_changed();
     open_download_progress_window(&app, task_id)
 }
 
@@ -518,20 +538,20 @@ pub(crate) async fn create_download_task(
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
 
-    let id = state.store.lock().unwrap().insert_task(
-        &url,
-        &filename,
-        &destination_text,
+    let id = state.store.safe_lock().insert_task(&task::store::NewTask {
+        url: &url,
+        filename: &filename,
+        save_path: &destination_text,
         total_size,
-        choose_segment_count(total_size),
-        info.mime_type.as_deref(),
-        platform.as_deref(),
-        extras.audio_url.as_deref(),
-        extras.referer.as_deref(),
-        request_headers_json.as_deref(),
-        audio_request_headers_json.as_deref(),
-        extras.format_selector.as_deref(),
-    )?;
+        segments: choose_segment_count(total_size),
+        mime_type: info.mime_type.as_deref(),
+        platform: platform.as_deref(),
+        audio_url: extras.audio_url.as_deref(),
+        referer: extras.referer.as_deref(),
+        request_headers: request_headers_json.as_deref(),
+        audio_request_headers: audio_request_headers_json.as_deref(),
+        format_selector: extras.format_selector.as_deref(),
+    })?;
 
     if start_immediately {
         spawn_download(state, id)?;
@@ -542,13 +562,13 @@ pub(crate) async fn create_download_task(
 
 pub(crate) fn pause_all_downloads(state: &AppState) -> Result<(), String> {
     {
-        let running = state.running.lock().unwrap();
+        let running = state.running.safe_lock();
         for cancel in running.values() {
             cancel.store(true, Ordering::SeqCst);
         }
     }
 
-    let store = state.store.lock().unwrap();
+    let store = state.store.safe_lock();
     for task in store.list_tasks()? {
         if task.status == TaskStatus::Downloading {
             store.mark_paused(task.id)?;
@@ -614,6 +634,9 @@ pub fn run() {
             let port = 17320u16;
             let api_state = api_state.clone();
             let app_handle = app.handle().clone();
+
+            // Store AppHandle in AppState for event emission
+            api_state.set_app_handle(app_handle.clone());
 
             // Set window icon
             if let Some(window) = app.get_webview_window("main") {

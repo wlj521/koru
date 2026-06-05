@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use tauri::Manager;
 
+use crate::utils::mutex::SafeLock;
 use crate::AppState;
 use crate::PendingDownload;
 
@@ -20,7 +21,7 @@ pub(crate) fn queue_pending_download(state: &AppState, mut pending: PendingDownl
 }
 
 pub(crate) fn remove_pending_download(state: &AppState, request_id: &str) {
-    state.pending_downloads.lock().unwrap().remove(request_id);
+    state.pending_downloads.safe_lock().remove(request_id);
 }
 
 pub(crate) fn open_download_request_window(

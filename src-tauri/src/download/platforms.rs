@@ -6,6 +6,7 @@ use std::time::Duration;
 use crate::download::engine::download_media_to_file;
 use crate::download::types::*;
 use crate::task::store::TaskRow;
+use crate::utils::mutex::SafeLock;
 use crate::utils::path::sidecar_path;
 use crate::AppState;
 
@@ -44,7 +45,7 @@ pub(crate) async fn download_bilibili_stream_pair(
     let _ = tokio::fs::remove_file(&video_temp).await;
 
     let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.lock().unwrap().update_progress(task.id, final_size)?;
+    state.store.safe_lock().update_progress(task.id, final_size)?;
     Ok(DownloadResult::Completed(final_size))
 }
 
@@ -60,7 +61,7 @@ pub(crate) async fn download_youtube_stream_pair(
     let video_temp_clone = video_temp.clone();
     let audio_temp_clone = audio_temp.clone();
 
-    state.task_progress.lock().unwrap().insert(task.id, DownloadProgress {
+    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
         phase: "downloading".to_string(), merge_phase: "waiting".to_string(), ..Default::default()
     });
 
@@ -75,7 +76,7 @@ pub(crate) async fn download_youtube_stream_pair(
             let video_size = tokio::fs::metadata(&video_temp_for_progress).await.map(|m| m.len()).unwrap_or(0);
             let audio_size = tokio::fs::metadata(&audio_temp_for_progress).await.map(|m| m.len()).unwrap_or(0);
             let total = video_size + audio_size;
-            state_clone.task_progress.lock().unwrap().insert(task_id, DownloadProgress {
+            state_clone.task_progress.safe_lock().insert(task_id, DownloadProgress {
                 total_bytes: total, downloaded_bytes: total, speed: String::new(), eta: String::new(),
                 percent: 0.0, phase: "downloading".to_string(),
                 message: if audio_size > 0 { "视频 + 音频下载中".to_string() } else { "视频下载中".to_string() },
@@ -83,7 +84,7 @@ pub(crate) async fn download_youtube_stream_pair(
                 audio_total: audio_size, audio_downloaded: audio_size,
                 merge_phase: "waiting".to_string(),
             });
-            let _ = state_clone.store.lock().unwrap().update_progress(task_id, total);
+            let _ = state_clone.store.safe_lock().update_progress(task_id, total);
         }
     });
 
@@ -128,7 +129,7 @@ pub(crate) async fn download_youtube_stream_pair(
     let audio_size = match audio_result { DownloadResult::Completed(size) => size, _ => return Err("audio download failed".to_string()) };
 
     let premerge_size = video_size + audio_size;
-    state.task_progress.lock().unwrap().insert(task.id, DownloadProgress {
+    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
         total_bytes: premerge_size, downloaded_bytes: premerge_size, phase: "merging".to_string(),
         merge_phase: "merging".to_string(), message: "正在合并音视频...".to_string(), ..Default::default()
     });
@@ -142,9 +143,9 @@ pub(crate) async fn download_youtube_stream_pair(
     let _ = tokio::fs::remove_file(&video_temp).await;
 
     let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.lock().unwrap().update_progress(task.id, final_size)?;
+    state.store.safe_lock().update_progress(task.id, final_size)?;
 
-    state.task_progress.lock().unwrap().insert(task.id, DownloadProgress {
+    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
         total_bytes: final_size, downloaded_bytes: final_size, percent: 100.0,
         phase: "completed".to_string(), merge_phase: "done".to_string(), message: "下载完成".to_string(),
         video_downloaded: video_size, ..Default::default()
@@ -209,7 +210,7 @@ pub(crate) async fn download_bilibili_dash(
     let _ = tokio::fs::remove_file(&video_temp).await;
 
     let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.lock().unwrap().update_progress(task.id, final_size)?;
+    state.store.safe_lock().update_progress(task.id, final_size)?;
     Ok(DownloadResult::Completed(final_size))
 }
 

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 export interface TaskRow {
   id: number
@@ -94,6 +95,7 @@ export const useDownloadStore = defineStore('download', () => {
   const selectedTaskId = ref<number | null>(null)
   const isPreviewMode = ref(!hasTauriRuntime())
   let refreshTimer: number | null = null
+  let unlisten: (() => void) | null = null
 
   const filteredTasks = computed(() => {
     return tasks.value.filter(task => matchesFilter(task, filter.value))
@@ -222,17 +224,29 @@ export const useDownloadStore = defineStore('download', () => {
     await resumeTask(selectedTaskId.value)
   }
 
-  function startAutoRefresh() {
+  async function startAutoRefresh() {
     if (refreshTimer !== null || !hasTauriRuntime()) return
+    // Fallback: poll every 5s for any missed events
     refreshTimer = window.setInterval(() => {
       void loadTasks()
-    }, 1000)
+    }, 5000)
+    // Primary: listen for backend events
+    if (!unlisten) {
+      unlisten = await listen('tasks-changed', () => {
+        void loadTasks()
+      })
+    }
   }
 
   function stopAutoRefresh() {
-    if (refreshTimer === null) return
-    window.clearInterval(refreshTimer)
-    refreshTimer = null
+    if (refreshTimer !== null) {
+      window.clearInterval(refreshTimer)
+      refreshTimer = null
+    }
+    if (unlisten) {
+      unlisten()
+      unlisten = null
+    }
   }
 
   function setFilter(nextFilter: string) {

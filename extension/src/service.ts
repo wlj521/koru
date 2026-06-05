@@ -116,12 +116,18 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
 
 // ===== SSE =====
 
-function connectSse() {
+function connectSse(delay = 1000) {
   try {
     const es = new EventSource(`${DESKTOP_API}/api/events`)
     es.addEventListener('file_types_changed', () => { syncFileTypes() })
-    es.onerror = () => { es.close() }
-  } catch {}
+    es.onopen = () => { delay = 1000 }
+    es.onerror = () => {
+      es.close()
+      setTimeout(() => connectSse(Math.min(delay * 2, 30000)), delay)
+    }
+  } catch {
+    setTimeout(() => connectSse(Math.min(delay * 2, 30000)), delay)
+  }
 }
 
 // ===== Chrome event listeners =====
