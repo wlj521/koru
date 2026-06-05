@@ -34,6 +34,8 @@ const tabAudioCandidates = new Map<number, Candidate[]>()
 const requestHeadersById = new Map<string, Record<string, string>>()
 const requestHeadersByUrl = new Map<string, Record<string, string>>()
 let disabledHosts = new Set<string>()
+let globalInterceptDisabled = false
+const GLOBAL_INTERCEPT_KEY = 'globalInterceptDisabled'
 
 // ===== Download intercept: file types + bypass =====
 const DEFAULT_FILE_TYPES = [
@@ -199,11 +201,18 @@ chrome.storage.local.get([DISABLED_HOSTS_KEY], (result) => {
   disabledHosts = new Set(Array.isArray(result[DISABLED_HOSTS_KEY]) ? result[DISABLED_HOSTS_KEY] as string[] : [])
 })
 
+chrome.storage.local.get([GLOBAL_INTERCEPT_KEY], (result) => {
+  globalInterceptDisabled = result[GLOBAL_INTERCEPT_KEY] === true
+})
+
 // Keep in-memory disabledHosts in sync when storage changes (e.g. after SW restart)
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && DISABLED_HOSTS_KEY in changes) {
     const val = changes[DISABLED_HOSTS_KEY].newValue
     disabledHosts = new Set(Array.isArray(val) ? val as string[] : [])
+  }
+  if (area === 'local' && GLOBAL_INTERCEPT_KEY in changes) {
+    globalInterceptDisabled = changes[GLOBAL_INTERCEPT_KEY].newValue === true
   }
 })
 
@@ -227,12 +236,14 @@ function persistDisabledHosts() {
 
 function setActionState(tabId: number | undefined, url: string | undefined) {
   if (tabId === undefined) return
-  const disabled = isHostDisabled(url)
+  const disabled = globalInterceptDisabled || isHostDisabled(url)
   chrome.action.setBadgeText({ tabId, text: disabled ? 'OFF' : '' })
   chrome.action.setBadgeBackgroundColor({ tabId, color: disabled ? '#6b7280' : '#16a34a' })
   chrome.action.setTitle({
     tabId,
-    title: disabled ? 'Video Tool 已在此网站禁用，点击启用' : 'Video Tool 已启用，点击在此网站禁用',
+    title: disabled
+      ? (globalInterceptDisabled ? 'Video Tool 全局已禁用，点击启用' : 'Video Tool 已在此网站禁用，点击启用')
+      : 'Video Tool 已启用，点击全局禁用',
   })
 }
 
@@ -877,7 +888,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'GET_TAB_CANDIDATES') {
-    if (isHostDisabled(sender.tab?.url)) {
+    if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) {
       sendResponse({ candidates: [] })
       return true
     }
@@ -957,7 +968,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'DOWNLOAD_NOW') {
-    if (isHostDisabled(sender.tab?.url)) return true
+    if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) return true
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
       const isMediaUrl = isYoutubeMediaRequest(download.url)
@@ -1034,6 +1045,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const linkUrl = info.linkUrl
   if (!linkUrl) return
 
+  // Respect global OFF state
+  const globalResult = await chrome.storage.local.get([GLOBAL_INTERCEPT_KEY])
+  if (globalResult[GLOBAL_INTERCEPT_KEY] === true) return
+
   // Respect OFF state: check storage directly
   const host = hostFromUrl(linkUrl)
   if (host) {
@@ -1063,21 +1078,24 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 })
 
 chrome.action.onClicked.addListener((tab) => {
-  const host = hostFromUrl(tab.url)
-  if (!host || tab.id === undefined) return
+  if (tab.id === undefined) return
 
-  if (disabledHosts.has(host)) {
-    disabledHosts.delete(host)
+  globalInterceptDisabled = !globalInterceptDisabled
+  chrome.storage.local.set({ [GLOBAL_INTERCEPT_KEY]: globalInterceptDisabled })
+
+  if (globalInterceptDisabled) {
+    tabCandidates.clear()
+    tabAudioCandidates.clear()
   } else {
-    disabledHosts.add(host)
-    tabCandidates.delete(tab.id)
-    tabAudioCandidates.delete(tab.id)
+    // Re-enabling: clear stale per-host disabled entries so badge reflects clean state
+    disabledHosts.clear()
+    persistDisabledHosts()
   }
-  persistDisabledHosts()
+
   setActionState(tab.id, tab.url)
   safeSendTabMessage(tab.id, {
     type: 'SET_HOST_ENABLED',
-    enabled: !disabledHosts.has(host),
+    enabled: !globalInterceptDisabled,
   })
 })
 
@@ -1219,12 +1237,18 @@ function isYoutubeMediaRequest(url: string) {
 
 // ===== Download intercept listener =====
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  if (isBypassed(item.finalUrl || item.url)) return
-  if (isHostDisabled(item.finalUrl || item.url)) return
-  if (!interceptEnabled) return
+  // Read storage directly to avoid race with async SW startup
+  chrome.storage.local.get([GLOBAL_INTERCEPT_KEY]).then((stored) => {
+    if (stored[GLOBAL_INTERCEPT_KEY] === true) { suggest(); return }
 
-  const ext = extractExtension(item.filename || item.url)
-  if (!isFileTypeMatch(ext, cachedFileTypes)) return
+    if (isBypassed(item.finalUrl || item.url)) { suggest(); return }
+    if (isHostDisabled(item.finalUrl || item.url)) { suggest(); return }
+    if (!interceptEnabled) { suggest(); return }
 
-  handleDownloadIntercept(item)
+    const ext = extractExtension(item.filename || item.url)
+    if (!isFileTypeMatch(ext, cachedFileTypes)) { suggest(); return }
+
+    handleDownloadIntercept(item)
+  })
+  return true  // tell Chrome: suggest will be called asynchronously
 })
