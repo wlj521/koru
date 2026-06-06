@@ -16,6 +16,7 @@ const VT_STYLES = `
   position: fixed;
   z-index: 2147483647;
   display: none;
+  align-items: center;
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--vt-stone-600);
@@ -29,13 +30,20 @@ const VT_STYLES = `
   white-space: nowrap;
   transition: all 0.2s cubic-bezier(0.4,0,0.2,1);
 }
-.vt-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 50%);
-  pointer-events: none;
+.vt-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 5px;
+  flex-shrink: 0;
+}
+.vt-btn__icon svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .vt-btn:hover {
   border-color: var(--vt-stone-400);
@@ -49,6 +57,9 @@ const VT_STYLES = `
 .vt-btn--loading {
   pointer-events: none;
   opacity: 0.85;
+}
+.vt-btn--loading .vt-btn__icon {
+  display: none;
 }
 .vt-btn--loading::after {
   content: '';
@@ -218,9 +229,9 @@ const VT_STYLES = `
   border: 1px solid rgba(99,102,241,0.12);
 }
 .vt-menu__quality--480 {
-  background: #f5f5f5;
-  color: #888;
-  border: 1px solid #e0e0e0;
+  background: rgba(20,184,166,0.06);
+  color: #0d9488;
+  border: 1px solid rgba(20,184,166,0.12);
 }
 .vt-menu__quality--audio {
   background: rgba(245,158,11,0.06);
@@ -228,9 +239,9 @@ const VT_STYLES = `
   border: 1px solid rgba(245,158,11,0.12);
 }
 .vt-menu__quality--default {
-  background: #f5f5f5;
-  color: #666;
-  border: 1px solid #e0e0e0;
+  background: rgba(107,114,128,0.06);
+  color: #4b5563;
+  border: 1px solid rgba(107,114,128,0.12);
 }
 .vt-menu__info {
   min-width: 0;
@@ -255,9 +266,9 @@ const VT_STYLES = `
 .vt-menu__meta--4k { color: #d94526; }
 .vt-menu__meta--1080 { color: #16a34a; }
 .vt-menu__meta--720 { color: #6366f1; }
-.vt-menu__meta--480 { color: #888; }
+.vt-menu__meta--480 { color: #0d9488; }
 .vt-menu__meta--audio { color: #d97706; }
-.vt-menu__meta--default { color: #888; }
+.vt-menu__meta--default { color: #4b5563; }
 .vt-menu__sep {
   height: 1px;
   background: #eee;

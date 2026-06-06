@@ -226,19 +226,27 @@ function visibleVideos() {
 
 // ===== UI: Button creation & positioning =====
 
+const VT_DOWNLOAD_ICON = '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+
 function createButton(video: HTMLVideoElement) {
   const button = document.createElement('button')
   button.className = BUTTON_CLASS + ' vt-btn'
   button.type = 'button'
   const isYoutube = detectPlatform() === 'youtube'
+  const icon = document.createElement('span')
+  icon.className = 'vt-btn__icon'
+  icon.innerHTML = VT_DOWNLOAD_ICON
+  const label = document.createElement('span')
+  label.className = 'vt-btn__label'
   if (isYoutube) {
-    button.textContent = '\u4e0b\u8f7d...'
+    label.textContent = '\u4e0b\u8f7d...'
     button.title = '\u6b63\u5728\u83b7\u53d6\u89c6\u9891\u4fe1\u606f...'
     button.dataset.vtWaitingSince = String(Date.now())
   } else {
-    button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
+    label.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
     button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
   }
+  button.append(icon, label)
   button.addEventListener('click', event => {
     event.preventDefault()
     event.stopPropagation()
@@ -258,7 +266,7 @@ function positionButton(video: HTMLVideoElement, button: HTMLButtonElement) {
     return
   }
   const buttonWidth = button.offsetWidth || 92
-  button.style.display = 'block'
+  button.style.display = 'inline-flex'
   button.style.left = `${Math.max(8, rect.right - buttonWidth - 12)}px`
   button.style.top = `${Math.max(8, rect.top + 12)}px`
 }
@@ -283,7 +291,8 @@ function syncVideoButtons() {
     if (existingButton?.isConnected) {
       const age = Date.now() - (Number(existingButton.dataset.vtWaitingSince) || 0)
       if (age < 5000) {
-        existingButton.textContent = '\u4e0b\u8f7d...'
+        const lbl = existingButton.querySelector('.vt-btn__label')
+        if (lbl) lbl.textContent = '\u4e0b\u8f7d...'
         existingButton.title = '\u6b63\u5728\u83b7\u53d6\u89c6\u9891\u4fe1\u606f...'
         positionButton(targetVideo, existingButton)
         return
@@ -308,7 +317,8 @@ function syncVideoButtons() {
     }
     button.dataset.videoToolPageKey = pageKey
     if (isYoutube && button.dataset.vtWaitingSince) {
-      button.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
+      const lbl = button.querySelector('.vt-btn__label')
+      if (lbl) lbl.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
       button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
       delete button.dataset.vtWaitingSince
     }
@@ -325,11 +335,17 @@ function syncVideoButtons() {
 
 function qualityTier(label: string): string {
   const q = label.toLowerCase()
-  if (q.includes('4k') || q.includes('2160')) return '4k'
-  if (q.includes('1080')) return '1080'
-  if (q.includes('720')) return '720'
-  if (q.includes('480') || q.includes('360') || q.includes('240')) return '480'
+  if (q.includes('4k')) return '4k'
   if (q.includes('音') || q.includes('audio')) return 'audio'
+  if (q.includes('推荐')) return '1080'
+  const numMatch = /(\d{3,4})/.exec(q)
+  if (numMatch) {
+    const h = Number(numMatch[1])
+    if (h >= 2160) return '4k'
+    if (h >= 1080) return '1080'
+    if (h >= 720) return '720'
+    return '480'
+  }
   return 'default'
 }
 
