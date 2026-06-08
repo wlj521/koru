@@ -221,7 +221,6 @@ async function loadPending() {
     }
     subtitleTracks.value = tracks
     if (tracks.length > 0) {
-      subtitleEnabled.value = true
       selectedSubtitleLangs.value = tracks.map(t => t.lang)
     }
   } catch (e) {
@@ -259,7 +258,6 @@ async function loadPending() {
       console.log('[subtitle] list_subtitles returned:', tracks.length, 'tracks')
       subtitleTracks.value = tracks
       if (tracks.length > 0) {
-        subtitleEnabled.value = true
         selectedSubtitleLangs.value = tracks.map(t => t.lang)
       }
     } catch (e) {
