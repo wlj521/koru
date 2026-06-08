@@ -94,6 +94,9 @@ pub(crate) struct PendingDownload {
     pub(crate) format_selector: Option<String>,
     pub(crate) output_format: Option<String>,
     pub(crate) content_length: Option<u64>,
+    pub(crate) subtitle_urls: Option<String>,
+    pub(crate) subtitle_mode: Option<String>,
+    pub(crate) subtitle_langs: Option<String>,
 }
 
 #[derive(Default)]
@@ -105,6 +108,9 @@ pub(crate) struct DownloadExtras {
     format_selector: Option<String>,
     output_format: Option<String>,
     content_length: Option<u64>,
+    subtitle_urls: Option<String>,
+    subtitle_mode: Option<String>,
+    subtitle_langs: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -225,6 +231,8 @@ async fn confirm_pending_download(
     save_path: String,
     platform: Option<String>,
     start_immediately: Option<bool>,
+    subtitle_mode: Option<String>,
+    subtitle_langs: Option<String>,
     state: tauri::State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<i64, String> {
@@ -252,6 +260,9 @@ async fn confirm_pending_download(
             format_selector: pending.format_selector,
             output_format: pending.output_format,
             content_length: pending.content_length,
+            subtitle_urls: pending.subtitle_urls,
+            subtitle_mode: subtitle_mode.or(pending.subtitle_mode),
+            subtitle_langs: subtitle_langs.or(pending.subtitle_langs),
         },
         start_immediately,
     )
@@ -477,6 +488,47 @@ fn save_file_types(config: crate::file_types::FileTypesConfig, state: tauri::Sta
     Ok(())
 }
 
+#[tauri::command]
+async fn list_subtitles(
+    url: String,
+    platform: Option<String>,
+    page_url: Option<String>,
+    _state: tauri::State<'_, AppState>,
+) -> Result<Vec<crate::download::types::SubtitleTrack>, String> {
+    let platform = platform.or_else(|| infer_platform_from_url(&url));
+
+    match platform.as_deref() {
+        Some("youtube") => {
+            let page = page_url.as_deref().unwrap_or(&url);
+            if !is_youtube_page_url(page) {
+                return Ok(Vec::new());
+            }
+            download::ytdlp::list_youtube_subtitles(page, None).await
+        }
+        Some("bilibili") => {
+            let page = page_url.as_deref().unwrap_or(&url);
+            if !page.contains("bilibili.com/video/") && !page.contains("bilibili.com/bangumi/") {
+                return Ok(Vec::new());
+            }
+            let client = media_http_client()?;
+            let response = client
+                .get(page)
+                .header("User-Agent", download::types::BROWSER_USER_AGENT)
+                .header("Referer", "https://www.bilibili.com")
+                .send()
+                .await
+                .map_err(|e| format!("fetch bilibili page: {e}"))?;
+            let html = response.text().await.map_err(|e| format!("read page: {e}"))?;
+            let playinfo = match download::platforms::extract_bilibili_playinfo(&html) {
+                Some(p) => p,
+                None => return Ok(Vec::new()),
+            };
+            Ok(download::platforms::extract_bilibili_subtitles(&playinfo))
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Core business logic (IPC-facing)
 // ---------------------------------------------------------------------------
@@ -500,6 +552,9 @@ pub(crate) async fn create_download_task(
         format_selector: extras.format_selector,
         output_format: extras.output_format,
         content_length: extras.content_length,
+        subtitle_urls: extras.subtitle_urls,
+        subtitle_mode: extras.subtitle_mode,
+        subtitle_langs: extras.subtitle_langs,
     };
     let request_headers_json = serialize_request_headers(extras.request_headers.as_ref())?;
     let audio_request_headers_json =
@@ -551,6 +606,9 @@ pub(crate) async fn create_download_task(
         request_headers: request_headers_json.as_deref(),
         audio_request_headers: audio_request_headers_json.as_deref(),
         format_selector: extras.format_selector.as_deref(),
+        subtitle_urls: extras.subtitle_urls.as_deref(),
+        subtitle_mode: extras.subtitle_mode.as_deref(),
+        subtitle_langs: extras.subtitle_langs.as_deref(),
     })?;
 
     if start_immediately {
@@ -629,6 +687,7 @@ pub fn run() {
             open_user_guide,
             get_file_types,
             save_file_types,
+            list_subtitles,
         ])
         .setup(move |app| {
             let port = 17320u16;

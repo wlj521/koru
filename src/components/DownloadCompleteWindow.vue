@@ -48,6 +48,7 @@ async function loadTask() {
 async function openFile() {
   try {
     await invoke('open_task_file', { taskId })
+    void currentWindow.close()
   } catch (e) {
     error.value = String(e)
   }
@@ -56,6 +57,7 @@ async function openFile() {
 async function revealFile() {
   try {
     await invoke('reveal_task_file', { taskId })
+    void currentWindow.close()
   } catch (e) {
     error.value = String(e)
   }
@@ -64,6 +66,8 @@ async function revealFile() {
 function closeWindow() {
   void currentWindow.close()
 }
+
+const INITIAL_HEIGHT = 320
 
 async function resizeToFitContent() {
   await nextTick()
@@ -78,11 +82,15 @@ async function resizeToFitContent() {
   clone.style.width = `${panel.clientWidth}px`
   clone.style.overflow = 'visible'
   document.body.appendChild(clone)
-  const height = Math.ceil(clone.scrollHeight) + 16
+  const measured = Math.ceil(clone.scrollHeight) + 16
   document.body.removeChild(clone)
+  const height = Math.max(INITIAL_HEIGHT, measured)
+  const scaleFactor = await currentWindow.scaleFactor()
   const current = await currentWindow.innerSize()
-  if (Math.abs(current.height - height) > 4) {
-    await currentWindow.setSize(new LogicalSize(current.width, height))
+  const logicalHeight = Math.round(current.height / scaleFactor)
+  if (Math.abs(logicalHeight - height) > 4) {
+    const logicalWidth = Math.round(current.width / scaleFactor)
+    await currentWindow.setSize(new LogicalSize(logicalWidth, height))
     await currentWindow.center()
   }
 }

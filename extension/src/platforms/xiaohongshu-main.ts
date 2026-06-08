@@ -213,6 +213,19 @@ function detailFromXhsNode(node: unknown) {
   for (const stream of streamSources) {
     const formats = collectXhsFormats(stream)
     if (formats.length === 0) continue
+
+    const captionData = obj?.subtitle || obj?.caption || obj?.video?.subtitle || obj?.video?.caption
+    const subtitles = Array.isArray(captionData)
+      ? captionData
+          .filter((c: any) => c.url || c.subtitle_url)
+          .map((c: any) => ({
+            lang: c.lan || c.language || 'und',
+            label: c.lan_doc || c.label || c.name || '字幕',
+            url: c.url || c.subtitle_url || '',
+            format: 'srt',
+          }))
+      : []
+
     return {
       platform: 'xiaohongshu',
       title: cleanXhsTitle(obj.title)
@@ -223,6 +236,7 @@ function detailFromXhsNode(node: unknown) {
         || xhsTitleFallback()
         || `xiaohongshu_${Date.now()}`,
       formats,
+      subtitles,
     }
   }
 

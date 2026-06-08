@@ -39,6 +39,7 @@ const BILIBILI_API_PATTERNS = [
   /\/x\/player\/(?:wbi\/)?playurl/i,
   /\/pgc\/player\/web\/(?:v2\/)?playurl/i,
   /\/x\/player\/playurl/i,
+  /\/x\/player\/wbi\/v2/i,
 ]
 
 function readBilibiliPlayInfo(): any {
@@ -197,6 +198,20 @@ function bilibiliTitle() {
     || document.title.replace(/\s*[-_]\s*(\u54d4\u54e9\u54d4\u54e9|bilibili).*$/i, '')
 }
 
+function collectBilibiliSubtitles(playInfo: any): Array<{ lang: string; label: string; url: string; format: string }> {
+  const subs = playInfo?.data?.subtitle?.subtitles
+    || playInfo?.result?.subtitle?.subtitles
+  if (!Array.isArray(subs)) return []
+  return subs
+    .filter((s: any) => s.subtitle_url)
+    .map((s: any) => ({
+      lang: s.lan || 'und',
+      label: s.lan_doc || s.lan || 'Unknown',
+      url: s.subtitle_url.startsWith('//') ? 'https:' + s.subtitle_url : s.subtitle_url,
+      format: 'bilibili-json',
+    }))
+}
+
 function dispatchBilibiliVideo() {
   if (!/bilibili\.com$/i.test(location.hostname) && !/\.bilibili\.com$/i.test(location.hostname)) return
 
@@ -208,6 +223,7 @@ function dispatchBilibiliVideo() {
     platform: 'bilibili',
     title: bilibiliTitle(),
     formats,
+    subtitles: collectBilibiliSubtitles(playInfo),
   })
 }
 
@@ -217,12 +233,14 @@ function dispatchBilibiliPayload(payload: unknown) {
     try { data = JSON.parse(payload) } catch { return }
   }
   const formats = collectBilibiliFormats(data)
-  if (formats.length === 0) return
+  const subtitles = collectBilibiliSubtitles(data)
+  if (formats.length === 0 && subtitles.length === 0) return
 
   dispatchDetail({
     platform: 'bilibili',
     title: bilibiliTitle(),
     formats,
+    subtitles,
   })
 }
 
@@ -232,4 +250,46 @@ interceptApiCalls(
   { maxSize: 5 * 1024 * 1024, urlKey: '__videoToolBilibiliUrl' },
 )
 
+let bilibiliSubtitlesFetched = false
+
+async function fetchBilibiliSubtitles() {
+  if (bilibiliSubtitlesFetched) return
+  if (!/bilibili\.com$/i.test(location.hostname) && !/\.bilibili\.com$/i.test(location.hostname)) return
+
+  const state = readBilibiliInitialState()
+  let aid = state?.aid || state?.videoData?.aid
+  let cid = state?.videoData?.cid || state?.videoData?.pages?.[0]?.cid || state?.playerInfo?.cid
+
+  // Fallback: only scan HTML if state doesn't have aid/cid
+  if (!aid || !cid) {
+    const html = document.documentElement.innerHTML
+    if (!aid) aid = /aid["']?\s*[:=]\s*["']?(\d+)/i.exec(html)?.[1]
+    if (!cid) cid = /cid["']?\s*[:=]\s*["']?(\d+)/i.exec(html)?.[1]
+  }
+  if (!aid || !cid) return
+
+  bilibiliSubtitlesFetched = true
+  try {
+    const resp = await fetch(`https://api.bilibili.com/x/player/wbi/v2?aid=${aid}&cid=${cid}`, {
+      credentials: 'include',
+    })
+    if (!resp.ok) return
+    const json = await resp.json()
+    const subtitles = collectBilibiliSubtitles(json)
+    if (subtitles.length > 0) {
+      dispatchDetail({
+        platform: 'bilibili',
+        title: bilibiliTitle(),
+        formats: [],
+        subtitles,
+      })
+    }
+  } catch {
+    // ignore fetch errors
+  }
+}
+
 scheduleAttempts(dispatchBilibiliVideo, { delays: [300, 1200, 3000] })
+// Delayed subtitle fetch — wait for page to fully load
+setTimeout(() => { void fetchBilibiliSubtitles() }, 1500)
+setTimeout(() => { void fetchBilibiliSubtitles() }, 4000)

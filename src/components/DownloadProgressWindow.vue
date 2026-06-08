@@ -14,6 +14,7 @@ const detailsVisible = ref(false)
 const speedBytes = ref(0)
 const completionShown = ref(false)
 const lastSample = ref<{ at: number; bytes: number } | null>(null)
+const maxProgress = ref(0)
 let timer: number | null = null
 
 const statusKey = computed(() => task.value?.status.toLowerCase() || '')
@@ -21,6 +22,7 @@ const statusKey = computed(() => task.value?.status.toLowerCase() || '')
 const statusText = computed(() => {
   if (statusKey.value === 'downloading') {
     if (task.value?.merge_phase === 'merging') return '正在合并音视频'
+    if (task.value?.merge_phase === 'processing') return '正在处理音频'
     return '正在接收数据'
   }
   if (statusKey.value === 'paused') return '已暂停'
@@ -29,17 +31,44 @@ const statusText = computed(() => {
   return '等待下载'
 })
 
-const progress = computed(() => {
+const rawProgress = computed(() => {
   if (!task.value) return 0
   if (statusKey.value === 'completed') return 100
-  // YouTube 分阶段进度：用 video+audio 实际下载量计算
+  // YouTube 分阶段进度
   if (task.value.video_total || task.value.audio_total) {
-    const total = (task.value.video_total || 0) + (task.value.audio_total || 0)
-    const downloaded = (task.value.video_downloaded || 0) + (task.value.audio_downloaded || 0)
-    if (total > 0) return Math.max(0, Math.min(100, (downloaded / total) * 100))
+    const vTotal = task.value.video_total || 0
+    const aTotal = task.value.audio_total || 0
+    const vDl = task.value.video_downloaded || 0
+    const aDl = task.value.audio_downloaded || 0
+    const hasVideo = vTotal > 0
+    const hasAudio = aTotal > 0
+    let pct = 0
+    if (hasVideo && hasAudio) {
+      // 视频 + 音频：视频占 0-50%，音频占 50-100%
+      const vPct = Math.min(100, (vDl / vTotal) * 100)
+      const aPct = Math.min(100, (aDl / aTotal) * 100)
+      pct = (vPct + aPct) / 2
+    } else if (hasVideo) {
+      // 仅视频：映射到 0-50%，为后续音频预留空间
+      pct = ((vDl / vTotal) * 100) / 2
+    } else if (hasAudio) {
+      // 仅音频：直接 0-100%
+      pct = (aDl / aTotal) * 100
+    }
+    if (task.value.merge_phase === 'merging' || task.value.merge_phase === 'processing') {
+      pct = 100
+    }
+    return Math.max(0, Math.min(100, pct))
   }
   if (task.value.total_size <= 0) return 0
   return Math.max(0, Math.min(100, (task.value.downloaded_size / task.value.total_size) * 100))
+})
+
+// 进度只增不减，防止视频完成→音频开始时进度条回缩
+const progress = computed(() => {
+  const raw = rawProgress.value
+  if (raw > maxProgress.value) maxProgress.value = raw
+  return maxProgress.value
 })
 
 // YouTube 分阶段进度
@@ -61,6 +90,7 @@ const mergeStatus = computed(() => {
   const phase = task.value?.merge_phase
   if (!phase || phase === 'waiting') return '等待中'
   if (phase === 'merging') return '合并中...'
+  if (phase === 'processing') return '处理中...'
   return '已完成'
 })
 
@@ -165,6 +195,8 @@ async function cancel() {
   await currentWindow.close()
 }
 
+const INITIAL_HEIGHT = 400
+
 async function resizeToFitContent() {
   await nextTick()
   const panel = document.querySelector('.progress-panel') as HTMLElement | null
@@ -178,11 +210,15 @@ async function resizeToFitContent() {
   clone.style.width = `${panel.clientWidth}px`
   clone.style.overflow = 'visible'
   document.body.appendChild(clone)
-  const height = Math.ceil(clone.scrollHeight) + 16
+  const measured = Math.ceil(clone.scrollHeight) + 16
   document.body.removeChild(clone)
+  const height = Math.max(INITIAL_HEIGHT, measured)
+  const scaleFactor = await currentWindow.scaleFactor()
   const current = await currentWindow.innerSize()
-  if (Math.abs(current.height - height) > 4) {
-    await currentWindow.setSize(new LogicalSize(current.width, height))
+  const logicalHeight = Math.round(current.height / scaleFactor)
+  if (Math.abs(logicalHeight - height) > 4) {
+    const logicalWidth = Math.round(current.width / scaleFactor)
+    await currentWindow.setSize(new LogicalSize(logicalWidth, height))
     await currentWindow.center()
   }
 }

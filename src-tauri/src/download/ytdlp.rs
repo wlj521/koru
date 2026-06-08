@@ -25,6 +25,8 @@ enum YtDlpProgressLine {
     DownloadProgress { total: u64, downloaded: u64 },
     /// `[Merger] Merging formats ...` — 开始合并
     Merging,
+    /// `[ExtractAudio]` 或其他后处理步骤
+    PostProcessing,
 }
 
 /// 解析 yt-dlp stderr 输出行
@@ -34,6 +36,11 @@ fn parse_yt_dlp_line(line: &str) -> Option<YtDlpProgressLine> {
     // [Merger] Merging formats into "output.mp4"
     if line.starts_with("[Merger]") || line.starts_with("[ffmpeg]") {
         return Some(YtDlpProgressLine::Merging);
+    }
+
+    // [ExtractAudio] Destination: file.mp3 或其他后处理
+    if line.starts_with("[ExtractAudio]") || line.starts_with("[MoveFiles]") {
+        return Some(YtDlpProgressLine::PostProcessing);
     }
 
     // [download] Destination: video.f137.mp4
@@ -254,8 +261,6 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .arg("10")
         .arg("--fragment-retries")
         .arg("10")
-        .arg("--throttled-rate")
-        .arg("100K")
         .arg("--ffmpeg-location")
         .arg(state.ffmpeg.binary())
         .arg("-f")
@@ -276,6 +281,26 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         cmd.arg("--referer").arg(referer);
     }
     append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
+
+    let subtitle_mode = task.subtitle_mode.as_deref().unwrap_or("none");
+    if subtitle_mode != "none" {
+        cmd.arg("--write-subs")
+            .arg("--write-auto-subs")
+            .arg("--sub-format")
+            .arg("srt/best")
+            .arg("--convert-subs")
+            .arg("srt");
+        if let Some(langs_json) = &task.subtitle_langs {
+            if let Ok(langs) = serde_json::from_str::<Vec<String>>(langs_json) {
+                if !langs.is_empty() {
+                    cmd.arg("--sub-langs").arg(langs.join(","));
+                }
+            }
+        }
+        if subtitle_mode == "embed" || subtitle_mode == "both" {
+            cmd.arg("--embed-subs");
+        }
+    }
 
     let mut child = cmd
         .stdout(std::process::Stdio::piped())
@@ -309,8 +334,9 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     let mut stdout_thread  = stdout.map(|stdout| {
         std::thread::spawn(move || {
             let mut reader = CarriageReturnReader::new(stdout);
-            // 0 = 尚未确定, 1 = 视频轨道, 2 = 音频轨道
+            // 0 = 尚未确定, 1 = 第一轨道, 2 = 第二轨道
             let mut track_index: u8 = 0;
+            let mut is_audio_only = false;
             let mut video_total: u64 = 0;
             let mut video_downloaded: u64 = 0;
             let mut audio_total: u64 = 0;
@@ -329,15 +355,32 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                         }
 
                         match parse_yt_dlp_line(&line) {
-                            Some(YtDlpProgressLine::Destination(_filename)) => {
-                                track_index += 1;
+                            Some(YtDlpProgressLine::Destination(filename)) => {
+                                if track_index < 2 {
+                                    track_index += 1;
+                                }
+                                // 检测纯音频下载：第一个文件是音频格式且只有一个轨道
+                                if track_index == 1 {
+                                    let lower = filename.to_lowercase();
+                                    if lower.ends_with(".m4a") || lower.ends_with(".opus")
+                                        || lower.ends_with(".mp3") || lower.ends_with(".wav")
+                                        || lower.ends_with(".flac") || lower.ends_with(".aac")
+                                        || lower.ends_with(".ogg")
+                                    {
+                                        is_audio_only = true;
+                                    }
+                                }
                             }
                             Some(YtDlpProgressLine::DownloadProgress { total, downloaded, .. }) => {
-                                if track_index == 1 {
-                                    video_total = total;
+                                if is_audio_only {
+                                    // 纯音频：数据存入 audio 字段
+                                    if audio_total == 0 { audio_total = total; }
+                                    audio_downloaded = downloaded;
+                                } else if track_index == 1 {
+                                    if video_total == 0 { video_total = total; }
                                     video_downloaded = downloaded;
                                 } else if track_index >= 2 {
-                                    audio_total = total;
+                                    if audio_total == 0 { audio_total = total; }
                                     audio_downloaded = downloaded;
                                 }
                                 // 更新 SQLite（总进度 = 视频 + 音频已下载）
@@ -362,11 +405,13 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                             0.0
                                         },
                                         phase: "downloading".to_string(),
-                                        message: if audio_total > 0 {
+                                        message: if audio_total > 0 && video_total > 0 {
                                             format!("视频 {:.0}% · 音频 {:.0}%",
-                                                if video_total > 0 { video_downloaded as f64 / video_total as f64 * 100.0 } else { 0.0 },
+                                                video_downloaded as f64 / video_total as f64 * 100.0,
                                                 audio_downloaded as f64 / audio_total as f64 * 100.0,
                                             )
+                                        } else if audio_total > 0 {
+                                            format!("音频 {:.0}%", audio_downloaded as f64 / audio_total as f64 * 100.0)
                                         } else if video_total > 0 {
                                             format!("视频 {:.0}%", video_downloaded as f64 / video_total as f64 * 100.0)
                                         } else {
@@ -396,6 +441,25 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                         audio_total,
                                         audio_downloaded,
                                         merge_phase: "merging".to_string(),
+                                    },
+                                );
+                            }
+                            Some(YtDlpProgressLine::PostProcessing) => {
+                                state_for_thread.task_progress.safe_lock().insert(
+                                    task_id_for_thread,
+                                    DownloadProgress {
+                                        total_bytes: video_total + audio_total,
+                                        downloaded_bytes: video_total + audio_total,
+                                        speed: String::new(),
+                                        eta: String::new(),
+                                        percent: 100.0,
+                                        phase: "merging".to_string(),
+                                        message: "正在处理音频...".to_string(),
+                                        video_total,
+                                        video_downloaded,
+                                        audio_total,
+                                        audio_downloaded,
+                                        merge_phase: "processing".to_string(),
                                     },
                                 );
                             }
@@ -462,4 +526,74 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .update_progress(task.id, final_size)?;
 
     Ok(DownloadResult::Completed(final_size))
+}
+
+pub(crate) async fn list_youtube_subtitles(
+    page_url: &str,
+    request_headers: Option<&str>,
+) -> Result<Vec<crate::download::types::SubtitleTrack>, String> {
+    use crate::download::types::SubtitleTrack;
+
+    let yt_dlp = find_yt_dlp_binary()
+        .ok_or_else(|| "yt-dlp not found".to_string())?;
+
+    let mut cmd = Command::new(&yt_dlp);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000);
+    cmd.arg("--list-subs")
+        .arg("--skip-download")
+        .arg("--no-warnings")
+        .arg(page_url);
+
+    append_yt_dlp_std_headers_std(&mut cmd, request_headers);
+
+    let output = cmd
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .map_err(|e| format!("yt-dlp list-subs exec: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let text = if stdout.is_empty() { &stderr } else { &stdout };
+
+    let mut tracks = Vec::new();
+    let mut in_table = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+
+        if trimmed.contains("Available subtitles") || trimmed.contains("Available automatic") {
+            in_table = true;
+            continue;
+        }
+
+        if !in_table || trimmed.is_empty() {
+            continue;
+        }
+
+        if trimmed.starts_with("Language") && trimmed.contains("formats") {
+            continue;
+        }
+
+        if trimmed.starts_with('-') && trimmed.chars().all(|c| c == '-' || c == ' ') {
+            continue;
+        }
+
+        let parts: Vec<&str> = trimmed.splitn(2, |c: char| c.is_whitespace()).collect();
+        if parts.len() >= 2 {
+            let lang = parts[0].trim().to_string();
+            if !lang.is_empty() && lang != "Language" {
+                let label = parts[1].trim().to_string();
+                tracks.push(SubtitleTrack {
+                    lang: lang.clone(),
+                    label,
+                    url: String::new(),
+                    format: "vtt".to_string(),
+                });
+            }
+        }
+    }
+
+    Ok(tracks)
 }

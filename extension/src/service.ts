@@ -73,7 +73,7 @@ function postNativeMessage(message: unknown) {
   }
 }
 
-function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string }) {
+function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string; subtitles?: any[] }) {
   fetch(`${DESKTOP_API}/download`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -89,6 +89,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       formatSelector: msg.formatSelector,
       contentLength: msg.contentLength,
       outputFormat: msg.outputFormat,
+      subtitleUrls: msg.subtitles ? JSON.stringify(msg.subtitles) : undefined,
     }),
   }).then((response) => {
     if (!response.ok) {
@@ -109,6 +110,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       formatSelector: msg.formatSelector,
       contentLength: msg.contentLength,
       outputFormat: msg.outputFormat,
+      subtitleUrls: msg.subtitles ? JSON.stringify(msg.subtitles) : undefined,
     })
   })
 }

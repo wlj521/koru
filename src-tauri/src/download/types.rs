@@ -42,6 +42,14 @@ pub struct DownloadProgress {
     pub merge_phase: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubtitleTrack {
+    pub lang: String,
+    pub label: String,
+    pub url: String,
+    pub format: String,
+}
+
 pub(crate) enum DownloadResult {
     Completed(u64),
     Paused,

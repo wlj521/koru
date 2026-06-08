@@ -11,13 +11,24 @@ interface PendingDownload {
   filename: string | null
   save_path: string | null
   platform: string | null
+  page_url: string | null
   content_length: number | null
+  subtitle_urls: string | null
+  subtitle_mode: string | null
+  subtitle_langs: string | null
 }
 
 interface FileInfo {
   size: number
   accept_ranges: boolean
   mime_type: string | null
+}
+
+interface SubtitleTrack {
+  lang: string
+  label: string
+  url: string
+  format: string
 }
 
 const currentWindow = getCurrentWindow()
@@ -45,6 +56,15 @@ const fileSize = ref(0)
 const mimeType = ref<string | null>(null)
 const acceptRanges = ref(false)
 const pendingHadSavePath = ref(false)
+const pageUrl = ref<string | null>(null)
+
+const subtitleTracks = ref<SubtitleTrack[]>([])
+const subtitleEnabled = ref(false)
+const selectedSubtitleLangs = ref<string[]>([])
+
+const supportsSubtitles = computed(() => {
+  return platform.value && ['youtube', 'bilibili'].includes(platform.value)
+})
 
 const canSubmit = computed(() => {
   return url.value.trim().length > 0 && saveAs.value.trim().length > 0 && !loading.value && !submitting.value
@@ -154,6 +174,15 @@ async function chooseFolder() {
   }
 }
 
+function toggleSubtitleLang(lang: string) {
+  const idx = selectedSubtitleLangs.value.indexOf(lang)
+  if (idx >= 0) {
+    selectedSubtitleLangs.value.splice(idx, 1)
+  } else {
+    selectedSubtitleLangs.value.push(lang)
+  }
+}
+
 async function loadPending() {
   loading.value = true
   error.value = ''
@@ -167,6 +196,7 @@ async function loadPending() {
 
     url.value = pending.url
     platform.value = pending.platform
+    pageUrl.value = pending.page_url
     fileSize.value = pending.content_length || 0
     mimeType.value = null
 
@@ -182,6 +212,18 @@ async function loadPending() {
     }
     category.value = inferCategory(name)
     if (!pendingHadSavePath.value) applyCategoryPath()
+
+    // Load subtitles from pending data
+    let tracks: SubtitleTrack[] = []
+    if (pending.subtitle_urls) {
+      try { tracks = JSON.parse(pending.subtitle_urls) } catch { /* ignore */ }
+      console.log('[subtitle] from pending.subtitle_urls:', tracks.length, 'tracks')
+    }
+    subtitleTracks.value = tracks
+    if (tracks.length > 0) {
+      subtitleEnabled.value = true
+      selectedSubtitleLangs.value = tracks.map(t => t.lang)
+    }
   } catch (e) {
     error.value = String(e)
   } finally {
@@ -204,6 +246,28 @@ async function loadPending() {
     fetchingInfo.value = false
     void resizeToFitContent()
   }
+
+  // Fallback: try list_subtitles IPC if no subtitles from pending
+  if (subtitleTracks.value.length === 0 && platform.value && ['youtube', 'bilibili'].includes(platform.value)) {
+    console.log('[subtitle] calling list_subtitles for', platform.value, pageUrl.value || url.value)
+    try {
+      const tracks = await invoke<SubtitleTrack[]>('list_subtitles', {
+        url: url.value,
+        platform: platform.value,
+        pageUrl: pageUrl.value || undefined,
+      })
+      console.log('[subtitle] list_subtitles returned:', tracks.length, 'tracks')
+      subtitleTracks.value = tracks
+      if (tracks.length > 0) {
+        subtitleEnabled.value = true
+        selectedSubtitleLangs.value = tracks.map(t => t.lang)
+      }
+    } catch (e) {
+      console.warn('[subtitle] list_subtitles failed:', e)
+    }
+  } else if (subtitleTracks.value.length === 0) {
+    console.log('[subtitle] skipping list_subtitles, platform:', platform.value)
+  }
 }
 
 async function confirmDownload(startImmediately: boolean) {
@@ -219,6 +283,12 @@ async function confirmDownload(startImmediately: boolean) {
       savePath: saveAs.value.trim(),
       platform: platform.value || undefined,
       startImmediately,
+      subtitleMode: subtitleEnabled.value && subtitleTracks.value.length > 0
+        ? 'standalone'
+        : undefined,
+      subtitleLangs: subtitleEnabled.value && selectedSubtitleLangs.value.length > 0
+        ? JSON.stringify(selectedSubtitleLangs.value)
+        : undefined,
     })
     await currentWindow.close()
   } catch (e) {
@@ -236,6 +306,8 @@ async function cancel() {
   }
 }
 
+const INITIAL_HEIGHT = 420
+
 async function resizeToFitContent() {
   await nextTick()
   const panel = document.querySelector('.request-panel') as HTMLElement | null
@@ -249,11 +321,15 @@ async function resizeToFitContent() {
   clone.style.width = `${panel.clientWidth}px`
   clone.style.overflow = 'visible'
   document.body.appendChild(clone)
-  const height = Math.ceil(clone.scrollHeight) + 16
+  const measured = Math.ceil(clone.scrollHeight) + 16
   document.body.removeChild(clone)
+  const height = Math.max(INITIAL_HEIGHT, measured)
+  const scaleFactor = await currentWindow.scaleFactor()
   const current = await currentWindow.innerSize()
-  if (Math.abs(current.height - height) > 4) {
-    await currentWindow.setSize(new LogicalSize(current.width, height))
+  const logicalHeight = Math.round(current.height / scaleFactor)
+  if (Math.abs(logicalHeight - height) > 4) {
+    const logicalWidth = Math.round(current.width / scaleFactor)
+    await currentWindow.setSize(new LogicalSize(logicalWidth, height))
     await currentWindow.center()
   }
 }
@@ -309,6 +385,27 @@ onMounted(() => {
             @input="syncSaveAsFromCategoryPath"
           />
         </label>
+
+        <div v-if="supportsSubtitles" class="subtitle-section">
+          <label class="check-row subtitle-toggle">
+            <input v-model="subtitleEnabled" type="checkbox" :disabled="subtitleTracks.length === 0" />
+            <span>下载字幕{{ subtitleTracks.length > 0 ? ` (${subtitleTracks.length} 个可用)` : '' }}</span>
+          </label>
+          <template v-if="subtitleEnabled && subtitleTracks.length > 0">
+            <div class="subtitle-langs">
+              <label v-for="track in subtitleTracks" :key="track.lang" class="lang-check">
+                <input
+                  type="checkbox"
+                  :value="track.lang"
+                  :checked="selectedSubtitleLangs.includes(track.lang)"
+                  @change="toggleSubtitleLang(track.lang)"
+                />
+                <span>{{ track.label }} ({{ track.lang }})</span>
+              </label>
+            </div>
+          </template>
+          <div v-if="subtitleTracks.length === 0 && !loading && !fetchingInfo" class="subtitle-hint">未检测到可用字幕</div>
+        </div>
 
         <div v-if="infoHint" class="hint-box">{{ infoHint }}</div>
         <div v-if="error" class="error-box">{{ error }}</div>
@@ -675,5 +772,47 @@ onMounted(() => {
   .download-request .error-box {
     margin-left: 72px;
   }
+}
+
+.download-request .subtitle-section {
+  margin-left: 82px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-panel);
+}
+
+.download-request .subtitle-toggle {
+  margin-left: 0;
+}
+
+.download-request .subtitle-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0 24px;
+  max-height: 100px;
+  overflow-y: auto;
+}
+
+.download-request .lang-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.download-request .lang-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--color-primary);
+}
+
+.download-request .subtitle-hint {
+  margin: 4px 0 0 24px;
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 </style>

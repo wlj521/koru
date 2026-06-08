@@ -236,6 +236,7 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
         captureSource: 'player',
         pageKey: detailPageKey,
         capturedAt,
+        subtitles: detail.subtitles,
       }))
     return sortCandidateOptions(
       mergeCandidateList([pageCandidate, ...formatCandidates].filter(Boolean) as Candidate[]),
@@ -266,6 +267,7 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
         pageKey,
         titleKey,
         capturedAt,
+        subtitles: detail.subtitles,
       }))
   }
 
@@ -283,9 +285,12 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
       pageKey,
       titleKey,
       capturedAt,
+      subtitles: detail.subtitles,
     }]
   }
 
+  // Subtitle-only dispatch: no formats but subtitles available.
+  // Return empty here; handlePlatformDetail will merge subtitles into existing candidates.
   return []
 }
 

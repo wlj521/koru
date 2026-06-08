@@ -3,6 +3,13 @@ export const DESKTOP_API = 'http://127.0.0.1:17320'
 export const DISABLED_HOSTS_KEY = 'disabledHosts'
 export const GLOBAL_INTERCEPT_KEY = 'globalInterceptDisabled'
 
+export interface SubtitleInfo {
+  lang: string
+  label: string
+  url: string
+  format: string
+}
+
 export interface Candidate {
   url: string
   filename: string
@@ -26,6 +33,7 @@ export interface Candidate {
   pageKey?: string
   titleKey?: string
   capturedAt?: number
+  subtitles?: SubtitleInfo[]
 }
 
 export const tabCandidates = new Map<number, Candidate[]>()

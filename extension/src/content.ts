@@ -115,7 +115,18 @@ function handlePlatformDetail(detail?: PlatformVideoDetail) {
     if (currentPageKey && detailPageKey !== currentPageKey) return
   }
   const nextCandidates = candidatesFromPlatformDetail(detail)
-  if (nextCandidates.length === 0) return
+  if (nextCandidates.length === 0) {
+    // Subtitle-only: merge subtitles from detail into existing candidates
+    if (detail.subtitles && detail.subtitles.length > 0 && platformCandidates.length > 0) {
+      platformCandidates = platformCandidates.map(c =>
+        c.subtitles && c.subtitles.length > 0
+          ? c
+          : { ...c, subtitles: detail.subtitles }
+      )
+      scheduleRefresh()
+    }
+    return
+  }
 
   platformCandidates = mergeCandidateList([...platformCandidates, ...nextCandidates])
   if (platform === 'douyin' && platformCandidates.length > 80) {
@@ -474,6 +485,7 @@ function sendDownloadCandidate(candidate: Candidate) {
     formatSelector: candidate.formatSelector || youtubeCandidateFormatSelector(candidate),
     contentLength: candidate.contentLength,
     outputFormat,
+    subtitles: candidate.subtitles,
   })
 }
 

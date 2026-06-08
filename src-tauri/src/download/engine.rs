@@ -68,6 +68,7 @@ pub(crate) async fn run_download_task(
     state.store.safe_lock().mark_downloading(task.id)?;
 
     let destination = crate::utils::path::task_file_path(&task);
+    let cancel_for_subs = Arc::clone(&cancel);
     let result = if is_youtube_stream_pair_task(&task) {
         crate::download::platforms::download_youtube_stream_pair(&state, &task, &destination, cancel).await?
     } else if matches!(task.platform.as_deref(), Some("youtube")) && is_youtube_media_url(&task.url) {
@@ -81,6 +82,39 @@ pub(crate) async fn run_download_task(
     } else {
         download_direct_file(&state, &task, &destination, cancel).await?
     };
+
+    // YouTube 字幕已由 yt-dlp 处理（--write-subs --convert-subs srt），跳过自定义下载
+    let yt_dlp_handled_subs = matches!(task.platform.as_deref(), Some("youtube"));
+
+    if let DownloadResult::Completed(_) = &result {
+        if !yt_dlp_handled_subs {
+            if let Some(plan) = crate::download::subtitles::parse_subtitle_plan(
+                task.subtitle_urls.as_deref(),
+                task.subtitle_mode.as_deref(),
+                task.subtitle_langs.as_deref(),
+            ) {
+                let subtitle_files = crate::download::subtitles::download_subtitles(
+                    &plan, &destination, cancel_for_subs,
+                ).await.unwrap_or_default();
+
+                if plan.mode.needs_embed() && !subtitle_files.is_empty() && destination.exists() {
+                    let temp_output = crate::utils::path::sidecar_path(&destination, "subembed.tmp.mp4");
+                    if state.ffmpeg.embed_subtitles(&destination, &subtitle_files, &temp_output).await.is_ok() {
+                        let _ = tokio::fs::rename(&temp_output, &destination).await;
+                    } else {
+                        let _ = tokio::fs::remove_file(&temp_output).await;
+                    }
+                }
+
+                if !plan.mode.needs_file() {
+                    for f in &subtitle_files {
+                        let _ = tokio::fs::remove_file(f).await;
+                    }
+                }
+            }
+        }
+    }
+
     match result {
         DownloadResult::Completed(downloaded_size) => state
             .store

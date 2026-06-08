@@ -24,6 +24,7 @@ export interface PlatformVideoDetail {
   url?: string
   audioUrl?: string
   formats?: PlatformFormat[]
+  subtitles?: Array<{ lang: string; label: string; url: string; format: string }>
 }
 
 export const BUTTON_CLASS = 'video-tool-download-button'

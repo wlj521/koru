@@ -226,7 +226,7 @@ struct DashStream {
     bandwidth: u64,
 }
 
-fn extract_bilibili_playinfo(html: &str) -> Option<String> {
+pub(crate) fn extract_bilibili_playinfo(html: &str) -> Option<String> {
     let re = regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
     let captures = re.captures(html)?;
     Some(captures.get(1)?.as_str().trim().trim_end_matches(';').to_string())
@@ -270,4 +270,30 @@ fn select_best_bilibili_video(videos: &[DashStream]) -> Option<&DashStream> {
 
 fn select_best_bilibili_audio(audios: &[DashStream]) -> Option<&DashStream> {
     audios.iter().max_by_key(|a| a.bandwidth)
+}
+
+pub(crate) fn extract_bilibili_subtitles(playinfo_json: &str) -> Vec<crate::download::types::SubtitleTrack> {
+    use crate::download::types::SubtitleTrack;
+    let json: serde_json::Value = serde_json::from_str(playinfo_json).unwrap_or(serde_json::Value::Null);
+    let subtitles = match json["data"]["subtitle"]["subtitles"].as_array() {
+        Some(arr) => arr,
+        None => return Vec::new(),
+    };
+    subtitles
+        .iter()
+        .filter_map(|s| {
+            let lang = s["lan"].as_str()?.to_string();
+            let label = s["lan_doc"].as_str().unwrap_or(&lang).to_string();
+            let mut url = s["subtitle_url"].as_str()?.to_string();
+            if url.starts_with("//") {
+                url = format!("https:{url}");
+            }
+            Some(SubtitleTrack {
+                lang,
+                label,
+                url,
+                format: "bilibili-json".to_string(),
+            })
+        })
+        .collect()
 }

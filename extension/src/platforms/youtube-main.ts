@@ -234,11 +234,24 @@ function collectYoutubeDetail(player: any) {
 
   if (videoFormats.length === 0) return null
 
+  const captionTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks
+  const subtitles = Array.isArray(captionTracks)
+    ? captionTracks
+        .filter((t: any) => t.baseUrl)
+        .map((t: any) => ({
+          lang: t.languageCode || 'und',
+          label: t.name?.simpleText || t.name?.runs?.[0]?.text || t.languageCode || 'Unknown',
+          url: t.baseUrl,
+          format: 'vtt',
+        }))
+    : []
+
   return {
     platform: 'youtube',
     title: cleanYoutubeTitle(player.videoDetails?.title),
     pageUrl: youtubePageUrlFromVideoId(videoId),
     formats: videoFormats,
+    subtitles,
   }
 }
 

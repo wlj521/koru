@@ -330,11 +330,24 @@ function detailFromAweme(aweme: any) {
   )
   if (!hasMetadata && !fallbackTitle) return null
 
+  const captionInfos = aweme?.video?.caption_infos || aweme?.caption_infos || []
+  const subtitles = Array.isArray(captionInfos)
+    ? captionInfos
+        .filter((c: any) => c.url)
+        .map((c: any) => ({
+          lang: c.lan || 'und',
+          label: c.lan_doc || c.caption_text || '字幕',
+          url: c.url,
+          format: 'srt',
+        }))
+    : []
+
   return {
     platform: 'douyin',
     awemeId,
     title: metadataTitle || fallbackTitle || `douyin_${Date.now()}`,
     formats,
+    subtitles,
   }
 }
 
