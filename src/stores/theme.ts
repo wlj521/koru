@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-export type ThemeName = 'yanhui' | 'wubai'
+export type ThemeName = 'yanhui' | 'wubai' | 'lumina'
 
 export interface ThemeMeta {
   name: ThemeName
@@ -28,6 +28,14 @@ export const THEMES: ThemeMeta[] = [
     bgPreview: '#F7F8FA',
     accentPreview: '#2563EB',
     textPreview: '#1A1D21',
+  },
+  {
+    name: 'lumina',
+    label: 'Lumina',
+    description: 'Cyber Dark',
+    bgPreview: '#0c0d12',
+    accentPreview: '#00d4ff',
+    textPreview: '#ffffff',
   },
 ]
 
