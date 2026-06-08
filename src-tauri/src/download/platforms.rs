@@ -71,6 +71,7 @@ pub(crate) async fn download_youtube_stream_pair(
     let audio_temp_for_progress = audio_temp.clone();
     let progress_handle = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(400));
+        let mut last_sqlite_total: u64 = 0;
         loop {
             interval.tick().await;
             let video_size = tokio::fs::metadata(&video_temp_for_progress).await.map(|m| m.len()).unwrap_or(0);
@@ -85,6 +86,11 @@ pub(crate) async fn download_youtube_stream_pair(
                 merge_phase: "waiting".to_string(),
             });
             let _ = state_clone.store.safe_lock().update_progress(task_id, total);
+            // 同步更新 SQLite total_size，防止音频完成后进度回退
+            if total > last_sqlite_total {
+                last_sqlite_total = total;
+                let _ = state_clone.store.safe_lock().update_total_size(task_id, total);
+            }
         }
     });
 
@@ -133,6 +139,8 @@ pub(crate) async fn download_youtube_stream_pair(
         total_bytes: premerge_size, downloaded_bytes: premerge_size, phase: "merging".to_string(),
         merge_phase: "merging".to_string(), message: "正在合并音视频...".to_string(), ..Default::default()
     });
+    // 合并前同步 total_size，防止进度回退
+    let _ = state.store.safe_lock().update_total_size(task.id, premerge_size);
 
     if tokio::fs::metadata(destination).await.is_ok() {
         tokio::fs::remove_file(destination).await.map_err(|e| format!("replace existing output: {e}"))?;

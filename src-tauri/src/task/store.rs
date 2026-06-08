@@ -197,7 +197,7 @@ impl TaskStore {
     pub fn mark_completed(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE tasks SET status = 'completed', downloaded_size = ?1, completed_at = datetime('now'), error_message = NULL WHERE id = ?2",
+                "UPDATE tasks SET status = 'completed', downloaded_size = ?1, completed_at = datetime('now'), error_message = NULL, total_size = MAX(total_size, ?1) WHERE id = ?2",
                 params![downloaded_size as i64, task_id],
             )
             .map_err(|e| format!("mark completed: {e}"))?;

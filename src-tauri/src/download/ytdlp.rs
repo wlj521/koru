@@ -372,26 +372,34 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 }
                             }
                             Some(YtDlpProgressLine::DownloadProgress { total, downloaded, .. }) => {
+                                // --concurrent-fragments 8 导致多线程进度行交错，
+                                // 晚到的行可能携带更小的百分比，所以只允许递增
                                 if is_audio_only {
                                     // 纯音频：数据存入 audio 字段
                                     if audio_total == 0 { audio_total = total; }
-                                    audio_downloaded = downloaded;
+                                    audio_downloaded = audio_downloaded.max(downloaded);
                                 } else if track_index == 1 {
                                     if video_total == 0 { video_total = total; }
-                                    video_downloaded = downloaded;
+                                    video_downloaded = video_downloaded.max(downloaded);
                                 } else if track_index >= 2 {
                                     if audio_total == 0 { audio_total = total; }
-                                    audio_downloaded = downloaded;
+                                    audio_downloaded = audio_downloaded.max(downloaded);
                                 }
                                 // 更新 SQLite（总进度 = 视频 + 音频已下载）
+                                let downloaded_all = video_downloaded + audio_downloaded;
+                                let total_all = video_total + audio_total;
                                 let _ = state_for_thread
                                     .store
                                     .lock()
                                     .unwrap()
-                                    .update_progress(task_id_for_thread, video_downloaded + audio_downloaded);
-                                // 更新内存进度（含分阶段信息）
-                                let total_all = video_total + audio_total;
-                                let downloaded_all = video_downloaded + audio_downloaded;
+                                    .update_progress(task_id_for_thread, downloaded_all);
+                                // 同步更新 SQLite total_size，防止音频完成后进度回退
+                                if total_all > 0 {
+                                    let _ = state_for_thread
+                                        .store
+                                        .safe_lock()
+                                        .update_total_size(task_id_for_thread, total_all);
+                                }
                                 state_for_thread.task_progress.safe_lock().insert(
                                     task_id_for_thread,
                                     DownloadProgress {
