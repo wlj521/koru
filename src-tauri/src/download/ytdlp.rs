@@ -254,6 +254,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .unwrap_or("mp4");
     cmd
         .arg("--no-playlist")
+        .arg("--no-warnings")
         .arg("--newline")
         .arg("--concurrent-fragments")
         .arg("8")
