@@ -23,7 +23,6 @@ pub struct NewTask<'a> {
     pub audio_request_headers: Option<&'a str>,
     pub format_selector: Option<&'a str>,
     pub subtitle_urls: Option<&'a str>,
-    pub subtitle_mode: Option<&'a str>,
     pub subtitle_langs: Option<&'a str>,
 }
 
@@ -105,13 +104,13 @@ impl TaskStore {
     pub fn insert_task(&self, t: &NewTask) -> Result<i64, String> {
         self.conn
             .execute(
-                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_mode, subtitle_langs)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                "INSERT INTO tasks (url, filename, save_path, total_size, segments, mime_type, platform, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     t.url, t.filename, t.save_path, t.total_size as i64,
                     t.segments as i32, t.mime_type, t.platform, t.audio_url,
                     t.referer, t.request_headers, t.audio_request_headers,
-                    t.format_selector, t.subtitle_urls, t.subtitle_mode,
+                    t.format_selector, t.subtitle_urls,
                     t.subtitle_langs,
                 ],
             )
@@ -122,7 +121,7 @@ impl TaskStore {
     pub fn list_tasks(&self) -> Result<Vec<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_mode, subtitle_langs FROM tasks ORDER BY created_at DESC")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs FROM tasks ORDER BY created_at DESC")
             .map_err(|e| format!("prepare: {e}"))?;
 
         let rows = stmt
@@ -139,7 +138,7 @@ impl TaskStore {
     pub fn get_task(&self, task_id: i64) -> Result<Option<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_mode, subtitle_langs FROM tasks WHERE id = ?1")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs FROM tasks WHERE id = ?1")
             .map_err(|e| format!("prepare get task: {e}"))?;
 
         let mut rows = stmt
@@ -305,7 +304,6 @@ pub struct TaskRow {
     #[serde(skip_serializing)]
     pub format_selector: Option<String>,
     pub subtitle_urls: Option<String>,
-    pub subtitle_mode: Option<String>,
     pub subtitle_langs: Option<String>,
     /// YouTube: 视频流总字节（实时更新，不持久化）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -348,8 +346,7 @@ fn row_to_task(row: &Row) -> rusqlite::Result<TaskRow> {
         audio_request_headers: row.get(16)?,
         format_selector: row.get(17)?,
         subtitle_urls: row.get(18)?,
-        subtitle_mode: row.get(19)?,
-        subtitle_langs: row.get(20)?,
+        subtitle_langs: row.get(19)?,
         video_total: None,
         video_downloaded: None,
         audio_total: None,

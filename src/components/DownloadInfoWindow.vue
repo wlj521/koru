@@ -14,7 +14,6 @@ interface PendingDownload {
   page_url: string | null
   content_length: number | null
   subtitle_urls: string | null
-  subtitle_mode: string | null
   subtitle_langs: string | null
 }
 
@@ -281,9 +280,6 @@ async function confirmDownload(startImmediately: boolean) {
       savePath: saveAs.value.trim(),
       platform: platform.value || undefined,
       startImmediately,
-      subtitleMode: subtitleEnabled.value && subtitleTracks.value.length > 0
-        ? 'standalone'
-        : undefined,
       subtitleLangs: subtitleEnabled.value && selectedSubtitleLangs.value.length > 0
         ? JSON.stringify(selectedSubtitleLangs.value)
         : undefined,

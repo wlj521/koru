@@ -90,27 +90,11 @@ pub(crate) async fn run_download_task(
         if !yt_dlp_handled_subs {
             if let Some(plan) = crate::download::subtitles::parse_subtitle_plan(
                 task.subtitle_urls.as_deref(),
-                task.subtitle_mode.as_deref(),
                 task.subtitle_langs.as_deref(),
             ) {
-                let subtitle_files = crate::download::subtitles::download_subtitles(
+                let _ = crate::download::subtitles::download_subtitles(
                     &plan, &destination, cancel_for_subs,
-                ).await.unwrap_or_default();
-
-                if plan.mode.needs_embed() && !subtitle_files.is_empty() && destination.exists() {
-                    let temp_output = crate::utils::path::sidecar_path(&destination, "subembed.tmp.mp4");
-                    if state.ffmpeg.embed_subtitles(&destination, &subtitle_files, &temp_output).await.is_ok() {
-                        let _ = tokio::fs::rename(&temp_output, &destination).await;
-                    } else {
-                        let _ = tokio::fs::remove_file(&temp_output).await;
-                    }
-                }
-
-                if !plan.mode.needs_file() {
-                    for f in &subtitle_files {
-                        let _ = tokio::fs::remove_file(f).await;
-                    }
-                }
+                ).await;
             }
         }
     }

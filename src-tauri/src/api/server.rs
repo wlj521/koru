@@ -48,8 +48,6 @@ struct DownloadRequest {
     referer: Option<String>,
     #[serde(rename = "subtitleUrls")]
     subtitle_urls: Option<String>,
-    #[serde(rename = "subtitleMode")]
-    subtitle_mode: Option<String>,
     #[serde(rename = "subtitleLangs")]
     subtitle_langs: Option<String>,
 }
@@ -149,7 +147,6 @@ async fn create_download(
         output_format: payload.output_format,
         content_length: payload.content_length,
         subtitle_urls: payload.subtitle_urls,
-        subtitle_mode: payload.subtitle_mode,
         subtitle_langs: payload.subtitle_langs,
     };
     queue_pending_download(&api.state, pending);

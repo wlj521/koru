@@ -28,7 +28,6 @@ export interface TaskRow {
   /** YouTube: 合并阶段 ("waiting" / "merging" / "done") */
   merge_phase?: string
   subtitle_urls?: string | null
-  subtitle_mode?: string | null
   subtitle_langs?: string | null
 }
 

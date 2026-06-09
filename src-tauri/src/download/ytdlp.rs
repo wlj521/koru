@@ -283,8 +283,8 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     }
     append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
 
-    let subtitle_mode = task.subtitle_mode.as_deref().unwrap_or("none");
-    if subtitle_mode != "none" {
+    let has_subtitles = task.subtitle_urls.as_ref().is_some_and(|s| !s.trim().is_empty());
+    if has_subtitles {
         cmd.arg("--write-subs")
             .arg("--write-auto-subs")
             .arg("--sub-format")
@@ -297,9 +297,6 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                     cmd.arg("--sub-langs").arg(langs.join(","));
                 }
             }
-        }
-        if subtitle_mode == "embed" || subtitle_mode == "both" {
-            cmd.arg("--embed-subs");
         }
     }
 

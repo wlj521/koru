@@ -103,7 +103,6 @@ pub(crate) struct PendingDownload {
     pub(crate) output_format: Option<String>,
     pub(crate) content_length: Option<u64>,
     pub(crate) subtitle_urls: Option<String>,
-    pub(crate) subtitle_mode: Option<String>,
     pub(crate) subtitle_langs: Option<String>,
 }
 
@@ -117,7 +116,6 @@ pub(crate) struct DownloadExtras {
     output_format: Option<String>,
     content_length: Option<u64>,
     subtitle_urls: Option<String>,
-    subtitle_mode: Option<String>,
     subtitle_langs: Option<String>,
 }
 
@@ -239,7 +237,6 @@ async fn confirm_pending_download(
     save_path: String,
     platform: Option<String>,
     start_immediately: Option<bool>,
-    subtitle_mode: Option<String>,
     subtitle_langs: Option<String>,
     state: tauri::State<'_, AppState>,
     app: tauri::AppHandle,
@@ -269,7 +266,6 @@ async fn confirm_pending_download(
             output_format: pending.output_format,
             content_length: pending.content_length,
             subtitle_urls: pending.subtitle_urls,
-            subtitle_mode: subtitle_mode.or(pending.subtitle_mode),
             subtitle_langs: subtitle_langs.or(pending.subtitle_langs),
         },
         start_immediately,
@@ -561,7 +557,6 @@ pub(crate) async fn create_download_task(
         output_format: extras.output_format,
         content_length: extras.content_length,
         subtitle_urls: extras.subtitle_urls,
-        subtitle_mode: extras.subtitle_mode,
         subtitle_langs: extras.subtitle_langs,
     };
     let request_headers_json = serialize_request_headers(extras.request_headers.as_ref())?;
@@ -615,7 +610,6 @@ pub(crate) async fn create_download_task(
         audio_request_headers: audio_request_headers_json.as_deref(),
         format_selector: extras.format_selector.as_deref(),
         subtitle_urls: extras.subtitle_urls.as_deref(),
-        subtitle_mode: extras.subtitle_mode.as_deref(),
         subtitle_langs: extras.subtitle_langs.as_deref(),
     })?;
 
