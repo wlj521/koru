@@ -6,6 +6,7 @@ mod task;
 mod file_types;
 mod utils;
 mod window;
+mod native_titlebar;
 
 // Re-exports for modules that previously accessed these via crate root
 pub(crate) use utils::url::{is_youtube_media_url, is_youtube_page_url};
@@ -14,7 +15,7 @@ pub(crate) use window::{open_download_request_window, queue_pending_download, re
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use serde::Serialize;
 use tauri::{Emitter, Manager};
@@ -50,6 +51,7 @@ pub(crate) struct AppState {
     pub(crate) task_progress: Arc<Mutex<HashMap<i64, DownloadProgress>>>,
     pub(crate) file_types_tx: tokio::sync::broadcast::Sender<()>,
     app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
+    theme_colors: Arc<RwLock<native_titlebar::ThemeColors>>,
 }
 
 impl AppState {
@@ -63,6 +65,12 @@ impl AppState {
             task_progress: Arc::new(Mutex::new(HashMap::new())),
             file_types_tx,
             app_handle: Arc::new(Mutex::new(None)),
+            // Default yanhui dark theme colors
+            theme_colors: Arc::new(RwLock::new(native_titlebar::ThemeColors {
+                background: [12, 13, 17],
+                text: [240, 241, 244],
+                primary: [96, 165, 250],
+            })),
         }
     }
 
@@ -688,6 +696,7 @@ pub fn run() {
             get_file_types,
             save_file_types,
             list_subtitles,
+            native_titlebar::apply_native_titlebar_theme,
         ])
         .setup(move |app| {
             let port = 17320u16;
@@ -705,6 +714,13 @@ pub fn run() {
                         let _ = window.set_icon(icon);
                     }
                 }
+                // Apply default (yanhui) titlebar colors so the native chrome matches the theme on first paint
+                let default_colors = native_titlebar::ThemeColors {
+                    background: [12, 13, 17],
+                    text: [240, 241, 244],
+                    primary: [96, 165, 250],
+                };
+                native_titlebar::apply_to_all(app.handle(), &default_colors);
             }
 
             // Auto-update extension on startup
@@ -723,14 +739,23 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(move |window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let label = window.label();
-                if label == "main" {
-                    let _ = window.hide();
-                    api.prevent_close();
-                } else if let Some(request_id) = label.strip_prefix("download-request-") {
-                    remove_pending_download(&window_event_state, request_id);
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    let label = window.label();
+                    if label == "main" {
+                        let _ = window.hide();
+                        api.prevent_close();
+                    } else if let Some(request_id) = label.strip_prefix("download-request-") {
+                        remove_pending_download(&window_event_state, request_id);
+                    }
                 }
+                tauri::WindowEvent::Focused(true) => {
+                    // Windows may reset titlebar colors on focus changes — reapply cached theme
+                    if let Ok(colors) = window_event_state.theme_colors.read() {
+                        native_titlebar::apply(window, &colors);
+                    }
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

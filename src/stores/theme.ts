@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 
 export type ThemeName = 'yanhui' | 'wubai' | 'lumina'
 
@@ -10,6 +11,12 @@ export interface ThemeMeta {
   bgPreview: string
   accentPreview: string
   textPreview: string
+}
+
+const THEME_COLORS: Record<ThemeName, { background: [number, number, number]; text: [number, number, number]; primary: [number, number, number] }> = {
+  yanhui: { background: [12, 13, 17], text: [240, 241, 244], primary: [96, 165, 250] },
+  wubai:  { background: [247, 248, 250], text: [26, 29, 33], primary: [37, 99, 235] },
+  lumina: { background: [12, 13, 18], text: [255, 255, 255], primary: [0, 212, 255] },
 }
 
 export const THEMES: ThemeMeta[] = [
@@ -48,6 +55,13 @@ function applyTheme(name: ThemeName) {
   } else {
     root.setAttribute('data-theme', name)
   }
+  syncNativeTitlebar(name)
+}
+
+function syncNativeTitlebar(name: ThemeName) {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+  const colors = THEME_COLORS[name]
+  invoke('apply_native_titlebar_theme', { theme: colors }).catch(() => {})
 }
 
 export const useThemeStore = defineStore('theme', () => {

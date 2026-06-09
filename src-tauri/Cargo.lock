@@ -4536,6 +4536,7 @@ dependencies = [
  "axum",
  "dirs-next",
  "futures-util",
+ "raw-window-handle",
  "regex",
  "reqwest",
  "rusqlite",
