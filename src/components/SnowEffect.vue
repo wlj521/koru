@@ -39,7 +39,7 @@ function createFlake(startTop = false): Flake {
 }
 
 function getColor() {
-  return theme.theme === 'wubai' ? '180, 190, 210' : '255, 255, 255'
+  return theme.theme === 'wubai' ? '200, 220, 248' : '255, 255, 255'
 }
 
 function drawSnowflake(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, rotation: number) {
