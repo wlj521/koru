@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 3. **外科手术式改动** — 只改必须改的，不顺手"改进"旁边代码。匹配现有风格，每行改动都应直接追溯到用户需求。
 4. **目标驱动执行** — 定义可验证的成功标准（写测试 → 通过），循环验证直到确认。
 5. **禁止未经允许提交和推送** — 未经用户明确允许，不可以 `git commit` 或 `git push`。修改代码后等用户确认再提交。
+6. **新增的项目文件需要添加到git** — 新增项目相关的文件需要添加到git，防止提交时漏掉
 
 ## Project Overview
 
