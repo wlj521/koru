@@ -3,7 +3,7 @@ import {
   Candidate, tabCandidates, tabAudioCandidates,
   requestHeadersById, globalInterceptDisabled,
   setGlobalInterceptDisabled, disabledHosts,
-  interceptEnabled,
+  interceptEnabled, desktopAvailable, setDesktopAvailable,
 } from './types.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
@@ -121,12 +121,14 @@ function connectSse(delay = 1000) {
   try {
     const es = new EventSource(`${DESKTOP_API}/api/events`)
     es.addEventListener('file_types_changed', () => { syncFileTypes() })
-    es.onopen = () => { delay = 1000 }
+    es.onopen = () => { delay = 1000; setDesktopAvailable(true) }
     es.onerror = () => {
       es.close()
+      setDesktopAvailable(false)
       setTimeout(() => connectSse(Math.min(delay * 2, 30000)), delay)
     }
   } catch {
+    setDesktopAvailable(false)
     setTimeout(() => connectSse(Math.min(delay * 2, 30000)), delay)
   }
 }
@@ -467,6 +469,10 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     if (isBypassed(item.finalUrl || item.url)) { suggest(); return }
     if (isHostDisabled(item.finalUrl || item.url)) { suggest(); return }
     if (!interceptEnabled) { suggest(); return }
+
+    // Fast-path: if desktop is known to be offline, skip interception immediately
+    // to avoid blocking the browser download with an async health check.
+    if (!desktopAvailable) { suggest(); return }
 
     // File type check is handled inside handleDownloadIntercept (with re-sync)
     handleDownloadIntercept(item, suggest)

@@ -3,6 +3,7 @@ import {
   DEFAULT_FILE_TYPES, BYPASS_TTL,
   cachedFileTypes, interceptEnabled, bypassUrls, disabledHosts, globalInterceptDisabled,
   setCachedFileTypes, setInterceptEnabled, setDisabledHosts, setGlobalInterceptDisabled,
+  setDesktopAvailable,
   Candidate,
 } from './types.js'
 
@@ -65,11 +66,14 @@ export function inferFilenameFromLink(linkUrl: string, selectionText?: string): 
 export async function checkTauriHealth(): Promise<boolean> {
   try {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 1500)
+    const timeout = setTimeout(() => controller.abort(), 600)
     const resp = await fetch(`${DESKTOP_API}/health`, { signal: controller.signal })
     clearTimeout(timeout)
-    return resp.ok
+    if (resp.ok) { setDesktopAvailable(true); return true }
+    setDesktopAvailable(false)
+    return false
   } catch {
+    setDesktopAvailable(false)
     return false
   }
 }
@@ -116,7 +120,9 @@ export async function handleDownloadIntercept(item: chrome.downloads.DownloadIte
     if (!isFileTypeMatch(ext, cachedFileTypes)) { suggest?.(); return }
   }
 
-  chrome.downloads.cancel(item.id)
+  // Cancel the browser download; consume runtime.lastError to avoid
+  // "Unchecked runtime.lastError: Download must be in progress" warnings.
+  chrome.downloads.cancel(item.id, () => { void chrome.runtime.lastError })
 
   const referer = item.referrer || ''
   const body: Record<string, unknown> = {

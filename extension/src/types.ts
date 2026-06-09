@@ -60,5 +60,11 @@ export let interceptEnabled = true
 export const bypassUrls = new Map<string, number>()
 export const BYPASS_TTL = 30_000
 
+// Cached desktop availability — updated by SSE connection and health checks.
+// Used as an instant gate in onDeterminingFilename to avoid blocking browser
+// downloads while waiting for a health-check timeout when desktop is offline.
+export let desktopAvailable = false
+
 export function setCachedFileTypes(value: string[]) { cachedFileTypes = value }
 export function setInterceptEnabled(value: boolean) { interceptEnabled = value }
+export function setDesktopAvailable(value: boolean) { desktopAvailable = value }
