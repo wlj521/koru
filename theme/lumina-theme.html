@@ -550,7 +550,7 @@
             font-size: var(--font-size-sm);
         }
 
-        /* Download Row — rotating border + light sweep */
+        /* Download Row */
         .table-row {
             position: relative;
             min-height: 42px;
@@ -560,8 +560,6 @@
             align-items: center;
             margin-bottom: 4px;
             padding: 0 14px;
-            overflow: hidden;
-            border: 1px solid transparent;
             border-radius: var(--radius-md);
             color: var(--text-secondary);
             background: var(--bg-primary);
@@ -572,97 +570,8 @@
             transition: background 0.15s ease;
         }
 
-        /* ── Rotating border light — one beam running clockwise ── */
-        .table-row::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -50%;
-            bottom: -50%;
-            right: -50%;
-            background: conic-gradient(
-                from 0deg at 50% 50%,
-                #00d4ff 0%,
-                rgba(255, 255, 255, 0.9) 3%,
-                #00d4ff 8%,
-                rgba(0, 212, 255, 0.4) 15%,
-                rgba(0, 180, 255, 0.1) 25%,
-                transparent 35%,
-                transparent 100%
-            );
-            animation: spin-border 2.2s linear infinite;
-            opacity: 0;
-            transition: opacity 0.3s ease;
-            pointer-events: none;
-            z-index: 0;
-        }
-
-        /* Inner mask — covers center, leaves 2px border visible */
-        .table-row-border-mask {
-            position: absolute;
-            inset: 2px;
-            border-radius: calc(var(--radius-md) - 2px);
-            background: var(--bg-primary);
-            z-index: 0;
-            pointer-events: none;
-            transition: background 0.15s ease;
-        }
-
-        .table-row:hover .table-row-border-mask {
-            background: var(--bg-hover);
-        }
-
-        .table-row.selected .table-row-border-mask {
-            background: var(--accent-glow);
-        }
-
-        .table-row:hover::before,
-        .table-row.selected::before {
-            opacity: 1;
-        }
-
-        /* Selected: bright beam + cyan glow halo */
-        .table-row.selected::before {
-            filter: brightness(1.8) drop-shadow(0 0 8px rgba(0, 212, 255, 0.5));
-        }
-
-        .table-row > *:not(.table-row-border-mask) {
-            position: relative;
-            z-index: 1;
-        }
-
-        @keyframes spin-border {
-            to { transform: rotate(360deg); }
-        }
-
-        /* ── Diagonal light beam sweep ── */
-        .table-row::after {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -60%;
-            width: 18%;
-            height: 200%;
-            background: linear-gradient(
-                90deg,
-                transparent 0%,
-                rgba(0, 212, 255, 0.04) 25%,
-                rgba(255, 255, 255, 0.10) 50%,
-                rgba(0, 212, 255, 0.04) 75%,
-                transparent 100%
-            );
-            transform: skewX(-20deg);
-            animation: light-sweep-diag 6s ease-in-out infinite;
-            pointer-events: none;
-            z-index: 2;
-        }
-
-        @keyframes light-sweep-diag {
-            0%   { left: -20%; }
-            100% { left: 120%; }
-        }
-
         .table-row:hover {
+            background: var(--accent-glow);
         }
 
         .table-row:focus-visible {
@@ -670,10 +579,8 @@
         }
 
         .table-row.selected {
-        }
-
-        .table-row.selected:hover .table-row-border-mask {
-            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid var(--border-accent);
+            background: var(--accent-glow);
         }
 
         .file-cell {
@@ -1571,14 +1478,5 @@
             </aside>
         </section>
     </div>
-
-    <script>
-        // Inject border-mask into every table-row
-        document.querySelectorAll('.table-row').forEach(row => {
-            const mask = document.createElement('span');
-            mask.className = 'table-row-border-mask';
-            row.insertBefore(mask, row.firstChild);
-        });
-    </script>
 </body>
 </html>
