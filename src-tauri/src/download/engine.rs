@@ -88,14 +88,12 @@ pub(crate) async fn run_download_task(
 
     if let DownloadResult::Completed(_) = &result {
         if !yt_dlp_handled_subs {
-            if let Some(plan) = crate::download::subtitles::parse_subtitle_plan(
+            download_task_subtitles(
                 task.subtitle_urls.as_deref(),
                 task.subtitle_langs.as_deref(),
-            ) {
-                let _ = crate::download::subtitles::download_subtitles(
-                    &plan, &destination, cancel_for_subs,
-                ).await;
-            }
+                &destination,
+                &cancel_for_subs,
+            ).await;
         }
     }
 
@@ -658,4 +656,77 @@ pub(crate) async fn resolve_output_file_size(destination: &Path) -> Result<(u64,
     tokio::fs::metadata(destination).await
         .map(|meta| (meta.len(), None))
         .map_err(|e| format!("找不到输出文件: {e}"))
+}
+
+/// 下载字幕文件到视频同目录（非 YouTube 平台使用，YouTube 由 yt-dlp 处理）
+async fn download_task_subtitles(
+    subtitle_urls: Option<&str>,
+    subtitle_langs: Option<&str>,
+    destination: &Path,
+    cancel: &Arc<AtomicBool>,
+) {
+    use crate::download::types::SubtitleTrack;
+
+    let urls_json = match subtitle_urls.filter(|s| !s.trim().is_empty()) {
+        Some(json) => json,
+        None => return,
+    };
+    let all_tracks: Vec<SubtitleTrack> = match serde_json::from_str::<Vec<SubtitleTrack>>(urls_json) {
+        Ok(tracks) if !tracks.is_empty() => tracks,
+        _ => return,
+    };
+
+    let langs: Vec<String> = subtitle_langs
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+
+    let tracks: Vec<&SubtitleTrack> = if langs.is_empty() {
+        all_tracks.iter().collect()
+    } else {
+        all_tracks.iter().filter(|t| langs.iter().any(|l| l == &t.lang)).collect()
+    };
+
+    if tracks.is_empty() {
+        return;
+    }
+
+    let client = match crate::download::http::media_http_client() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+
+    let stem = destination
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("subtitle");
+    let parent = destination.parent().unwrap_or(Path::new("."));
+
+    for track in &tracks {
+        if cancel.load(Ordering::SeqCst) {
+            break;
+        }
+
+        let ext = match track.format.as_str() {
+            "vtt" => "vtt",
+            "srt" => "srt",
+            "ass" | "ssa" => "ass",
+            _ => "srt",
+        };
+        let filename = format!("{stem}.{lang}.{ext}", lang = track.lang);
+        let output_path = parent.join(&filename);
+
+        let result = async {
+            let resp = client.get(&track.url).send().await.map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("HTTP {}", resp.status()));
+            }
+            let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+            tokio::fs::write(&output_path, &bytes).await.map_err(|e| e.to_string())
+        }
+        .await;
+
+        if let Err(err) = result {
+            eprintln!("subtitle download failed for {}: {err}", track.lang);
+        }
+    }
 }
