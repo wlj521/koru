@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 
-export type ThemeName = 'yanhui' | 'wubai' | 'lumina'
+export type ThemeName = 'yanhui' | 'wubai'
 
 export interface ThemeMeta {
   name: ThemeName
@@ -16,7 +16,6 @@ export interface ThemeMeta {
 const THEME_COLORS: Record<ThemeName, { background: [number, number, number]; text: [number, number, number]; primary: [number, number, number] }> = {
   yanhui: { background: [12, 13, 17], text: [240, 241, 244], primary: [96, 165, 250] },
   wubai:  { background: [247, 248, 250], text: [26, 29, 33], primary: [37, 99, 235] },
-  lumina: { background: [12, 13, 18], text: [255, 255, 255], primary: [0, 212, 255] },
 }
 
 export const THEMES: ThemeMeta[] = [
@@ -35,14 +34,6 @@ export const THEMES: ThemeMeta[] = [
     bgPreview: '#F7F8FA',
     accentPreview: '#2563EB',
     textPreview: '#1A1D21',
-  },
-  {
-    name: 'lumina',
-    label: 'Lumina',
-    description: 'Cyber Dark',
-    bgPreview: '#0c0d12',
-    accentPreview: '#00d4ff',
-    textPreview: '#ffffff',
   },
 ]
 
@@ -65,7 +56,7 @@ function syncNativeTitlebar(name: ThemeName) {
 }
 
 export const useThemeStore = defineStore('theme', () => {
-  const theme = ref<ThemeName>('yanhui')
+  const theme = ref<ThemeName>('wubai')
 
   function setTheme(name: ThemeName) {
     theme.value = name

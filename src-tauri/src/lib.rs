@@ -65,11 +65,11 @@ impl AppState {
             task_progress: Arc::new(Mutex::new(HashMap::new())),
             file_types_tx,
             app_handle: Arc::new(Mutex::new(None)),
-            // Default yanhui dark theme colors
+            // Default wubai light theme colors
             theme_colors: Arc::new(RwLock::new(native_titlebar::ThemeColors {
-                background: [12, 13, 17],
-                text: [240, 241, 244],
-                primary: [96, 165, 250],
+                background: [247, 248, 250],
+                text: [26, 29, 33],
+                primary: [37, 99, 235],
             })),
         }
     }
@@ -714,11 +714,11 @@ pub fn run() {
                         let _ = window.set_icon(icon);
                     }
                 }
-                // Apply default (yanhui) titlebar colors so the native chrome matches the theme on first paint
+                // Apply default (wubai light) titlebar colors so the native chrome matches the theme on first paint
                 let default_colors = native_titlebar::ThemeColors {
-                    background: [12, 13, 17],
-                    text: [240, 241, 244],
-                    primary: [96, 165, 250],
+                    background: [247, 248, 250],
+                    text: [26, 29, 33],
+                    primary: [37, 99, 235],
                 };
                 native_titlebar::apply_to_all(app.handle(), &default_colors);
             }
