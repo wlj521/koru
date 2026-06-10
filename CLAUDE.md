@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书。技术栈：**Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3**。
+技术栈：**Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3**。
 
 - 包管理器：**pnpm**（不要使用 npm）
 - ffmpeg 已捆绑在 `ffmpeg/ffmpeg.exe` + `ffmpeg/ffprobe.exe`
@@ -37,6 +37,7 @@ IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书
 src-tauri/          # Rust 后端 (Tauri lib + main)
   src/
     download/       # 下载引擎 (engine/segment/merge/manager/types)
+    extractor/      # 平台提取器 (youtube/bilibili/douyin/xiaohongshu/generic)
     task/           # SQLite 持久化 (store.rs)
     media/          # ffmpeg 封装 (HLS→MP4, 音视频合并, 分片拼接)
     api/            # 本地 HTTP API (axum)
@@ -104,6 +105,7 @@ Chrome 扩展修改后，需要同步到本地安装目录：
 - **reqwest 0.13**: TLS feature is `"rustls"` (not `"rustls-tls"`)
 - **ureq 3**: Use `.header()` not `.set()` for request headers
 - **axum 0.8**: `Router::new().route()` API unchanged, but `into_make_service()` signature differs
+- Public API modules (extractors, download engine, ffmpeg) use `#![allow(dead_code)]` — they're wired up later
 
 ## Frontend Gotchas
 
