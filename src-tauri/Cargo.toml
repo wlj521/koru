@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2021"
 
 [lib]
-name = "video_tool_lib"
+name = "koru_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
