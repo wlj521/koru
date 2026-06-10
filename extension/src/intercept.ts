@@ -211,7 +211,7 @@ export function safeSendTabMessage(tabId: number | undefined, message: unknown) 
   chrome.tabs.sendMessage(tabId, message).catch((error) => {
     const text = String(error?.message || error)
     if (!text.includes('No tab with id')) {
-      console.debug('Video Tool tab message skipped:', text)
+      console.debug('Koru tab message skipped:', text)
     }
   })
 }
@@ -231,7 +231,9 @@ export function setActionState(tabId: number | undefined, url: string | undefine
   chrome.action.setTitle({
     tabId,
     title: disabled
-      ? (globalInterceptDisabled ? 'Video Tool 全局已禁用，点击启用' : 'Video Tool 已在此网站禁用，点击启用')
-      : 'Video Tool 已启用，点击全局禁用',
-  })
+      ? globalInterceptDisabled
+        ? "Koru 全局已禁用，点击启用"
+        : "Koru已在此网站禁用，点击启用"
+      : "Koru已启用，点击全局禁用",
+  });
 }

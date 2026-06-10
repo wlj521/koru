@@ -46,7 +46,7 @@ $manifestDir = Join-Path $resourceDir "nmh"
 $manifestContent = @"
 {
   "name": "$nativeHostName",
-  "description": "Video Tool Native Messaging Host",
+  "description": "Koru Native Messaging Host",
   "path": "",
   "type": "stdio",
   "allowed_origins": ["chrome-extension://$browserExtensionId/"]

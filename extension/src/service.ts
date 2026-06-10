@@ -45,7 +45,7 @@ function connectNative() {
       const lastError = chrome.runtime.lastError
       if (lastError?.message) {
         nativeHostUnavailable = true
-        console.info(`Video Tool native host unavailable: ${lastError.message}. Using desktop HTTP API fallback.`)
+        console.info(`Koru native host unavailable: ${lastError.message}. Using desktop HTTP API fallback.`)
       }
       if (nativePort === port) {
         nativePort = null
@@ -54,7 +54,7 @@ function connectNative() {
     return port
   } catch (error) {
     nativeHostUnavailable = true
-    console.info('Video Tool native host unavailable. Using desktop HTTP API fallback.', error)
+    console.info('Koru native host unavailable. Using desktop HTTP API fallback.', error)
     return null
   }
 }
@@ -68,7 +68,7 @@ function postNativeMessage(message: unknown) {
     return true
   } catch (error) {
     nativePort = null
-    console.warn('Video Tool native messaging failed:', error)
+    console.warn('Koru native messaging failed:', error)
     return false
   }
 }
@@ -96,7 +96,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       throw new Error(`desktop API returned ${response.status}`)
     }
   }).catch((error) => {
-    console.warn('Video Tool desktop API unavailable, trying native host fallback:', error)
+    console.warn('Koru desktop API unavailable, trying native host fallback:', error)
     postNativeMessage({
       type: 'download',
       url: msg.url,

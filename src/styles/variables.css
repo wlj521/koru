@@ -1,9 +1,8 @@
 /* ═══════════════════════════════════════════════════════
-   VIDEO TOOL — Premium Design System
-   Aesthetic: macOS Native × AI Tool × Refined Minimalism
+   KORU — Premium Design System
    ═══════════════════════════════════════════════════════ */
 
-/* ─── Default theme (岩灰 — refined dark) ─── */
+/* ─── Default theme  ─── */
 :root {
   --color-primary: #60A5FA;
   --color-primary-hover: #93C5FD;
@@ -134,7 +133,7 @@
 }
 
 /* ═══════════════════════════════════════
-   雾白 — Soft Light (macOS light feel)
+   Light
    ═══════════════════════════════════════ */
 [data-theme="wubai"] {
   --color-primary: #2563EB;

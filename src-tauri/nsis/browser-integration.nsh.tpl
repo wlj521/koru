@@ -28,7 +28,7 @@ _ext_done:
   FileOpen $0 "$LOCALAPPDATA\Koru\NativeMessagingHosts\${NATIVE_HOST_NAME}.json" w
   FileWrite $0 '{$\r$\n'
   FileWrite $0 '  "name": "${NATIVE_HOST_NAME}",$\r$\n'
-  FileWrite $0 '  "description": "Video Tool Native Messaging Host",$\r$\n'
+  FileWrite $0 '  "description": "Koru Native Messaging Host",$\r$\n'
   FileWrite $0 '  "path": "$LOCALAPPDATA\\Koru\\NativeMessagingHosts\\${NATIVE_HOST_EXE}",$\r$\n'
   FileWrite $0 '  "type": "stdio",$\r$\n'
   FileWrite $0 '  "allowed_origins": ["chrome-extension://${BROWSER_EXTENSION_ID}/"]$\r$\n'

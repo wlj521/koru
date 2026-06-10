@@ -34,7 +34,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
     )?;
 
     let mut tray = TrayIconBuilder::with_id("koru-tray")
-        .tooltip("Video Tool")
+        .tooltip("Koru")
         .menu(&menu);
 
     if let Some(icon) = load_tray_icon(app) {

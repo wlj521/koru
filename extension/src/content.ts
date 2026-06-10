@@ -255,7 +255,7 @@ function createButton(video: HTMLVideoElement) {
     button.dataset.vtWaitingSince = String(Date.now())
   } else {
     label.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
-    button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
+    button.title = '\u53d1\u9001\u5230 Koru \u4e0b\u8f7d'
   }
   button.append(icon, label)
   button.addEventListener('click', event => {
@@ -330,7 +330,7 @@ function syncVideoButtons() {
     if (isYoutube && button.dataset.vtWaitingSince) {
       const lbl = button.querySelector('.vt-btn__label')
       if (lbl) lbl.textContent = '\u4e0b\u8f7d\u6b64\u89c6\u9891'
-      button.title = '\u53d1\u9001\u5230 Video Tool \u4e0b\u8f7d'
+      button.title = '\u53d1\u9001\u5230 Koru \u4e0b\u8f7d'
       delete button.dataset.vtWaitingSince
     }
     positionButton(video, button)
