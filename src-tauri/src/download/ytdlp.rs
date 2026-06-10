@@ -148,7 +148,7 @@ fn find_yt_dlp_binary() -> Option<String> {
 
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         let local_app_data = PathBuf::from(local_app_data);
-        let vt = local_app_data.join("VideoTool");
+        let vt = local_app_data.join("Koru");
         candidates.push(vt.join("yt-dlp.exe"));
         candidates.push(vt.join("ffmpeg").join("yt-dlp.exe"));
         candidates.push(vt.join("_up_").join("ffmpeg").join("yt-dlp.exe"));

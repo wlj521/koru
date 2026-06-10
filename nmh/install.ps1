@@ -3,10 +3,10 @@ param(
   [string]$ExtensionId = "neiphjlhlemoegdnabobibnbkghhdpnl"
 )
 
-$hostName = "com.videotool.native"
-$hostSource = Join-Path $PSScriptRoot "target\release\video-tool-nmh.exe"
-$hostDir = Join-Path $env:LOCALAPPDATA "VideoTool\NativeMessagingHosts"
-$hostExe = Join-Path $hostDir "video-tool-nmh.exe"
+$hostName = "com.koru.native"
+$hostSource = Join-Path $PSScriptRoot "target\release\koru-nmh.exe"
+$hostDir = Join-Path $env:LOCALAPPDATA "Koru\NativeMessagingHosts"
+$hostExe = Join-Path $hostDir "koru-nmh.exe"
 $manifestPath = Join-Path $hostDir "$hostName.json"
 $registryKeys = @(
   "HKCU\Software\Google\Chrome\NativeMessagingHosts\$hostName",

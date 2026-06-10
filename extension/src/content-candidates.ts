@@ -182,7 +182,7 @@ function youtubeSyntheticFormatUrl(format: PlatformFormat) {
     format.itag || '', format.height || '', format.qualityLabel || '',
     format.format || '', format.mimeType || '',
   ].join('-')
-  return `video-tool://youtube-format/${encodeURIComponent(key || 'unknown')}`
+  return `koru://youtube-format/${encodeURIComponent(key || 'unknown')}`
 }
 
 function youtubeFormatSelector(format: PlatformFormat) {
@@ -419,7 +419,7 @@ function isDouyinMediaUrl(url: string) {
 }
 
 function isSyntheticYoutubeFormatUrl(url: string) {
-  return url.startsWith('video-tool://youtube-format/')
+  return url.startsWith('koru://youtube-format/')
 }
 
 function contentCandidateKey(candidate: Candidate) {

@@ -18,8 +18,8 @@ mkdirSync(nsisDir, { recursive: true });
 // 2. Generate defines.nsh with absolute paths for NSIS compile time
 const content = [
   `!define RESOURCE_DIR "${resourceDir}"`,
-  `!define NATIVE_HOST_EXE "video-tool-nmh.exe"`,
-  `!define NATIVE_HOST_NAME "com.videotool.native"`,
+  `!define NATIVE_HOST_EXE "koru-nmh.exe"`,
+  `!define NATIVE_HOST_NAME "com.koru.native"`,
   `!define BROWSER_EXTENSION_ID "neiphjlhlemoegdnabobibnbkghhdpnl"`,
   '',
 ].join('\n');

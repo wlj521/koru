@@ -172,13 +172,13 @@ function sendCandidates() {
 
 // ===== Event listeners =====
 
-window.addEventListener('__video_tool_platform_video', (event) => {
+window.addEventListener('__koru_platform_video', (event) => {
   handlePlatformDetail((event as CustomEvent<PlatformVideoDetail>).detail)
 })
 
 window.addEventListener('message', (event) => {
   if (event.source !== window) return
-  if (event.data?.source !== 'video-tool-platform-video') return
+  if (event.data?.source !== 'koru-platform-video') return
   handlePlatformDetail(event.data.detail)
 })
 
@@ -440,7 +440,7 @@ function markActiveMenuInteraction(event: Event) {
 // ===== Download =====
 
 function isSyntheticYoutubeFormatUrl(url: string) {
-  return url.startsWith('video-tool://youtube-format/')
+  return url.startsWith('koru://youtube-format/')
 }
 
 function effectiveDownloadUrl(candidate: Candidate) {

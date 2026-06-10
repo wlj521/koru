@@ -37,8 +37,8 @@ if ($LASTEXITCODE -ne 0) {
 # Read version and constants for NSIS defines
 $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
 $resourceDir = (Resolve-Path "src-tauri/resources").Path
-$nativeHostExe = "video-tool-nmh.exe"
-$nativeHostName = "com.videotool.native"
+$nativeHostExe = "koru-nmh.exe"
+$nativeHostName = "com.koru.native"
 $browserExtensionId = "neiphjlhlemoegdnabobibnbkghhdpnl"
 
 # Generate manifest.json for NSIS (needed at build time)
@@ -63,7 +63,7 @@ $dest = Join-Path $PSScriptRoot "..\release"
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Path $dest | Out-Null
 
-$buildDir = Join-Path $dest "VideoTool-$version"
+$buildDir = Join-Path $dest "Koru-$version"
 New-Item -ItemType Directory -Path $buildDir | Out-Null
 
 # Auto-detect bundle output directory
@@ -73,7 +73,7 @@ if (-not (Test-Path $bundleBase)) {
     exit 1
 }
 
-# Copy installers into VideoTool-{version}/
+# Copy installers into Koru-{version}/
 $nsisFiles = Get-ChildItem "$bundleBase\nsis\*.exe" -ErrorAction SilentlyContinue
 
 if ($nsisFiles) { Copy-Item $nsisFiles.FullName -Destination $buildDir -Force }
@@ -82,11 +82,11 @@ if (-not $nsisFiles) {
     Write-Warning "No NSIS installer found under $bundleBase"
 }
 
-# Copy extension into VideoTool-{version}/Extension/
+# Copy extension into Koru-{version}/Extension/
 Copy-Item "src-tauri\resources\extension" -Destination (Join-Path $buildDir "Extension") -Recurse
 
 # Zip: Full package (installers + extension)
-Compress-Archive -Path $buildDir -DestinationPath (Join-Path $dest "VideoTool-$version.zip")
+Compress-Archive -Path $buildDir -DestinationPath (Join-Path $dest "Koru-$version.zip")
 
 Write-Host "Build output: release/"
 Get-ChildItem $dest -Depth 1 | Format-Table Name, @{N='Size';E={if($_.PSIsContainer){''}else{[math]::Round($_.Length/1MB,1).ToString()+'MB'}}} -AutoSize

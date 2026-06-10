@@ -44,7 +44,7 @@ impl Ffmpeg {
         }
 
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
-            let base = PathBuf::from(local).join("VideoTool");
+            let base = PathBuf::from(local).join("Koru");
             candidates.push(base.join("ffmpeg.exe"));
             candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
             candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));

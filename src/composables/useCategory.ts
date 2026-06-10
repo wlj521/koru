@@ -4,7 +4,7 @@ const DEFAULT_CATEGORIES = ['常规', '视频', '音乐', '文档', '压缩文�
 
 export function loadCategories(): string[] {
   try {
-    const raw = window.localStorage.getItem('video-tool.categories')
+    const raw = window.localStorage.getItem('koru.categories')
     const saved = raw ? JSON.parse(raw) : []
     if (Array.isArray(saved)) {
       return [...new Set([...DEFAULT_CATEGORIES, ...saved.filter((item: unknown) => typeof item === 'string' && (item as string).trim())])]
@@ -14,12 +14,12 @@ export function loadCategories(): string[] {
 }
 
 export function saveCategories(categories: string[]) {
-  window.localStorage.setItem('video-tool.categories', JSON.stringify(categories))
+  window.localStorage.setItem('koru.categories', JSON.stringify(categories))
 }
 
 export function loadCategoryPaths(): Record<string, string> {
   try {
-    const raw = window.localStorage.getItem('video-tool.categoryPaths')
+    const raw = window.localStorage.getItem('koru.categoryPaths')
     const saved = raw ? JSON.parse(raw) : {}
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       return saved as Record<string, string>
@@ -29,7 +29,7 @@ export function loadCategoryPaths(): Record<string, string> {
 }
 
 export function saveCategoryPaths(paths: Record<string, string>) {
-  window.localStorage.setItem('video-tool.categoryPaths', JSON.stringify(paths))
+  window.localStorage.setItem('koru.categoryPaths', JSON.stringify(paths))
 }
 
 export function withTrailingSeparator(path: string): string {

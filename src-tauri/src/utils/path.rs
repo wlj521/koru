@@ -96,19 +96,19 @@ fn remove_single_download_artifact(path: &Path) {
     let _ = std::fs::remove_dir_all(segment_dir_path(path));
 }
 
-pub(crate) fn video_tool_data_dir() -> PathBuf {
+pub(crate) fn koru_data_dir() -> PathBuf {
     dirs_next::data_local_dir()
         .or_else(dirs_next::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("VideoTool")
+        .join("Koru")
 }
 
 pub(crate) fn installed_extension_dir() -> PathBuf {
-    video_tool_data_dir().join("Extension")
+    koru_data_dir().join("Extension")
 }
 
 fn native_host_install_dir() -> PathBuf {
-    video_tool_data_dir().join("NativeMessagingHosts")
+    koru_data_dir().join("NativeMessagingHosts")
 }
 
 pub(crate) fn native_host_install_path() -> PathBuf {

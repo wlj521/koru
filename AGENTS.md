@@ -68,27 +68,27 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 ### Runtime Paths
 
-- SQLite DB: `%APPDATA%\VideoTool\tasks.db`
-- 浏览器扩展: `%LOCALAPPDATA%\VideoTool\Extension\`
-- Native Messaging Host: `%LOCALAPPDATA%\VideoTool\NativeMessagingHosts\`
-- HTTP API port: `%TEMP%\video-tool-port.txt` (written at startup)
+- SQLite DB: `%APPDATA%\Koru\tasks.db`
+- 浏览器扩展: `%LOCALAPPDATA%\Koru\Extension\`
+- Native Messaging Host: `%LOCALAPPDATA%\Koru\NativeMessagingHosts\`
+- HTTP API port: `%TEMP%\koru-port.txt` (written at startup)
 - Tauri dev server: `http://localhost:1420`
 - Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
 
 ## Extension Sync
 
 Chrome 扩展修改后，需要同步到本地安装目录：
-`C:\Users\51237\AppData\Local\VideoTool\Extension`
+`C:\Users\51237\AppData\Local\Koru\Extension`
 
 ## Extension Auto-Update
 
-启动时自动检测 `resources/extension/manifest.json` 的版本号与 `%LOCALAPPDATA%\VideoTool\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示。
+启动时自动检测 `resources/extension/manifest.json` 的版本号与 `%LOCALAPPDATA%\Koru\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示。
 
 ## Build & Release
 
 - `pnpm build:release` 会先清空 `release/` 目录，再构建并复制安装包和扩展
 - 安装包支持中文：NSIS（`SimpChinese` + `English`）、MSI（`zh-CN`）
-- 产品名 `VideoTool`（无空格），安装目录为 `%LOCALAPPDATA%\VideoTool`
+- 产品名 `Koru`（无空格），安装目录为 `%LOCALAPPDATA%\Koru`
 
 ## Rust Gotchas
 

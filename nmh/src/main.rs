@@ -61,7 +61,7 @@ fn write_message(msg: &NmhResponse) -> Result<(), String> {
 }
 
 fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
-    let port_path = std::env::temp_dir().join("video-tool-port.txt");
+    let port_path = std::env::temp_dir().join("koru-port.txt");
     let port_str =
         std::fs::read_to_string(&port_path).map_err(|_| "Tauri not running".to_string())?;
     let port: u16 = port_str

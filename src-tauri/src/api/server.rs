@@ -77,7 +77,7 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
         .await
         .expect("failed to bind address");
 
-    let port_path = std::env::temp_dir().join("video-tool-port.txt");
+    let port_path = std::env::temp_dir().join("koru-port.txt");
     let _ = std::fs::write(&port_path, port.to_string());
 
     tokio::spawn(async move {

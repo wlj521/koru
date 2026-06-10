@@ -37,7 +37,7 @@ export const THEMES: ThemeMeta[] = [
   },
 ]
 
-const STORAGE_KEY = 'video-tool.theme'
+const STORAGE_KEY = 'koru.theme'
 
 function applyTheme(name: ThemeName) {
   const root = document.documentElement

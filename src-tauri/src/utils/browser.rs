@@ -10,8 +10,8 @@ use tauri::Manager;
 use crate::utils::path::{installed_extension_dir, native_host_install_path, native_manifest_path};
 
 pub(crate) const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
-pub(crate) const NATIVE_HOST_NAME: &str = "com.videotool.native";
-pub(crate) const NATIVE_HOST_EXE: &str = "video-tool-nmh.exe";
+pub(crate) const NATIVE_HOST_NAME: &str = "com.koru.native";
+pub(crate) const NATIVE_HOST_EXE: &str = "koru-nmh.exe";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,11 +38,11 @@ pub(crate) fn build_browser_integration_info(_app: &tauri::AppHandle) -> Browser
         native_host_path: native_host_path.to_string_lossy().to_string(),
         native_manifest_path: native_manifest_path.to_string_lossy().to_string(),
         chrome_registered: native_host_registry_matches(
-            r"Software\Google\Chrome\NativeMessagingHosts\com.videotool.native",
+            r"Software\Google\Chrome\NativeMessagingHosts\com.koru.native",
             &native_manifest_path,
         ),
         edge_registered: native_host_registry_matches(
-            r"Software\Microsoft\Edge\NativeMessagingHosts\com.videotool.native",
+            r"Software\Microsoft\Edge\NativeMessagingHosts\com.koru.native",
             &native_manifest_path,
         ),
     }

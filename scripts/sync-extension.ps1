@@ -11,7 +11,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "extension build failed"; Pop-Location; e
 Pop-Location
 
 # Sync to install directory
-$dest = Join-Path $env:LOCALAPPDATA "VideoTool\Extension"
+$dest = Join-Path $env:LOCALAPPDATA "Koru\Extension"
 if (-not (Test-Path $dest)) {
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
 }

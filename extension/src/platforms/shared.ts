@@ -61,8 +61,8 @@ export function interceptApiCalls(
 
 export function dispatchDetail(detail: any) {
   if (!detail) return
-  window.dispatchEvent(new CustomEvent('__video_tool_platform_video', { detail }))
-  window.postMessage({ source: 'video-tool-platform-video', detail }, '*')
+  window.dispatchEvent(new CustomEvent('__koru_platform_video', { detail }))
+  window.postMessage({ source: 'koru-platform-video', detail }, '*')
 }
 
 export function dispatchRepeated(detail: any, delays = [300, 1200]) {

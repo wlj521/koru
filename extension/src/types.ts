@@ -1,4 +1,4 @@
-export const NATIVE_HOST = 'com.videotool.native'
+export const NATIVE_HOST = 'com.koru.native'
 export const DESKTOP_API = 'http://127.0.0.1:17320'
 export const DISABLED_HOSTS_KEY = 'disabledHosts'
 export const GLOBAL_INTERCEPT_KEY = 'globalInterceptDisabled'

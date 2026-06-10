@@ -1,4 +1,4 @@
-# VideoTool
+# Koru
 
 IDM 风格视频下载管理器，支持 YouTube / Bilibili / 抖音 / 小红书。
 

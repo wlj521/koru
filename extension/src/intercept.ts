@@ -160,8 +160,8 @@ function recoverBrowserDownload(item: chrome.downloads.DownloadItem) {
     filename: extractFilename(item),
   })
   showNotification(
-    'VideoTool 下载接管失败',
-    'Tauri 可能未正常运行，已恢复浏览器下载。请确保 VideoTool 正在运行。'
+    'Koru 下载接管失败',
+    'Tauri 可能未正常运行，已恢复浏览器下载。请确保 Koru 正在运行。'
   )
 }
 

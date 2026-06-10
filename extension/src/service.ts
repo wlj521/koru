@@ -284,7 +284,7 @@ chrome.runtime.onInstalled.addListener(() => {
   nativeHostUnavailable = false
   chrome.contextMenus.create({
     id: 'vt-download',
-    title: 'VideoTool 下载',
+    title: 'Koru 下载',
     contexts: ['link'],
   })
   syncFileTypes()
@@ -328,8 +328,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       body: JSON.stringify(body),
     })
   } catch (e) {
-    console.warn('[VideoTool] Failed to send download to Tauri:', e)
-    showNotification('VideoTool 下载失败', '无法连接到 VideoTool，请确保应用正在运行。')
+    console.warn('[Koru] Failed to send download to Tauri:', e)
+    showNotification('Koru 下载失败', '无法连接到 Koru，请确保应用正在运行。')
   }
 })
 

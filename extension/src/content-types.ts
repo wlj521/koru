@@ -27,8 +27,8 @@ export interface PlatformVideoDetail {
   subtitles?: Array<{ lang: string; label: string; url: string; format: string }>
 }
 
-export const BUTTON_CLASS = 'video-tool-download-button'
-export const MENU_CLASS = 'video-tool-candidate-menu'
+export const BUTTON_CLASS = 'koru-download-button'
+export const MENU_CLASS = 'koru-candidate-menu'
 export const MIN_VIDEO_WIDTH = 180
 export const MIN_VIDEO_HEIGHT = 120
 export const MENU_OPTION_LIMIT = 10

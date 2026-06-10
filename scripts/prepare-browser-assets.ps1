@@ -28,7 +28,7 @@ if (Test-Path $resourceNmhDir) {
 
 New-Item -ItemType Directory -Force -Path $resourceNmhDir | Out-Null
 
-Copy-Item -LiteralPath (Join-Path $nmhDir "target\release\video-tool-nmh.exe") -Destination $resourceNmhDir
+Copy-Item -LiteralPath (Join-Path $nmhDir "target\release\koru-nmh.exe") -Destination $resourceNmhDir
 
 # Build extension TypeScript
 Write-Host "Building extension..."
