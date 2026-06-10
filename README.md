@@ -43,7 +43,7 @@ pnpm extension:build
 pnpm extension:sync
 ```
 
-扩展安装路径：`%LOCALAPPDATA%\VideoTool\Extension\`
+扩展安装路径：`%LOCALAPPDATA%\Koru\Extension\`
 
 ## 项目结构
 
@@ -77,5 +77,5 @@ extension/          # Chrome 扩展 MV3
 - 包管理器：pnpm
 - ffmpeg 捆绑在 `ffmpeg/` 目录
 - 扩展修改后需 `pnpm extension:sync` 同步到安装目录
-- SQLite 数据库位于 `%APPDATA%\VideoTool\tasks.db`
-- HTTP API 端口写入 `%TEMP%\video-tool-port.txt`
+- SQLite 数据库位于 `%APPDATA%\Koru\tasks.db`
+- HTTP API 端口写入 `%TEMP%\koru-port.txt`
