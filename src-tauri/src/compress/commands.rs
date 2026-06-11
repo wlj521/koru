@@ -221,3 +221,14 @@ pub(crate) async fn cleanup_compress_tasks(
     let _ = app.emit("compress-tasks-changed", ());
     Ok(count)
 }
+
+#[tauri::command]
+pub(crate) async fn delete_compress_task(
+    task_id: i64,
+    state: tauri::State<'_, CompressState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    state.store.safe_lock().delete_task(task_id)?;
+    let _ = app.emit("compress-tasks-changed", ());
+    Ok(())
+}

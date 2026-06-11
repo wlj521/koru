@@ -1,13 +1,16 @@
 {
   "identifier": "default",
   "description": "Default capabilities",
-  "windows": ["main", "download-*"],
+  "windows": ["main", "download-*", "compress"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
     "core:window:allow-set-size",
     "core:window:allow-center",
     "core:window:allow-inner-size",
-    "shell:allow-open"
+    "core:window:allow-set-focus",
+    "core:window:allow-show",
+    "shell:allow-open",
+    "dialog:default"
   ]
 }
