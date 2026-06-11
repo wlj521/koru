@@ -55,6 +55,14 @@ async function openGuide() {
   await invoke('open_user_guide')
 }
 
+async function openCompress() {
+  try {
+    await invoke('open_compress_window')
+  } catch (e) {
+    console.error('Failed to open compress window:', e)
+  }
+}
+
 </script>
 
 <template>
@@ -139,6 +147,18 @@ async function openGuide() {
           <path d="M21 12a9 9 0 1 1-6.22-8.56"/>
         </svg>
         <span>全部删除</span>
+      </button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toolbar-group">
+      <button class="tb-btn" type="button" title="视频压缩" @click="openCompress">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2" width="20" height="20" rx="2" ry="2"/>
+          <path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 7h5M17 17h5"/>
+        </svg>
+        <span>压缩</span>
       </button>
     </div>
 
