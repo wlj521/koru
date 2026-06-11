@@ -22,7 +22,6 @@ pub(crate) struct CompressParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[allow(dead_code)]
 pub(crate) struct CompressTaskRow {
     pub id: i64,
     pub input_path: String,
@@ -204,11 +203,13 @@ impl CompressStore {
     }
 }
 
-#[allow(dead_code)]
 fn row_to_compress_task(row: &Row) -> rusqlite::Result<CompressTaskRow> {
     let params_json: Option<String> = row.get(5)?;
-    let params: Option<CompressParams> = params_json
-        .and_then(|json| serde_json::from_str(&json).ok());
+    let params: Option<CompressParams> = params_json.and_then(|json| {
+        serde_json::from_str(&json).map_err(|e| {
+            eprintln!("[compress] corrupted params json: {e}");
+        }).ok()
+    });
 
     Ok(CompressTaskRow {
         id: row.get(0)?,

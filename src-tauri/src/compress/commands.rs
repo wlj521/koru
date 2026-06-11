@@ -1,16 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 use crate::compress::engine::CompressEngine;
-use crate::compress::store::{CompressParams, CompressStore};
+use crate::compress::store::{CompressParams, CompressStore, CompressTaskRow};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::utils::mutex::SafeLock;
 
 #[derive(Clone)]
-#[allow(dead_code)]
 pub(crate) struct CompressState {
     pub store: Arc<Mutex<CompressStore>>,
     pub engine: CompressEngine,
@@ -18,7 +16,6 @@ pub(crate) struct CompressState {
 }
 
 impl CompressState {
-    #[allow(dead_code)]
     pub fn new(store: CompressStore, ffmpeg: &Ffmpeg) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
@@ -28,22 +25,6 @@ impl CompressState {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct CompressTaskInfo {
-    pub id: i64,
-    pub input_path: String,
-    pub output_path: String,
-    pub filename: String,
-    pub preset: Option<String>,
-    pub params: Option<CompressParams>,
-    pub status: String,
-    pub file_size: u64,
-    pub progress: f64,
-    pub error_message: Option<String>,
-    pub created_at: String,
-}
-
-#[allow(dead_code)]
 fn start_compress_task(
     state: &CompressState,
     task_id: i64,
@@ -99,7 +80,6 @@ fn start_compress_task(
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), String> {
     let label = "compress";
     if let Some(window) = app.get_webview_window(label) {
@@ -126,13 +106,11 @@ pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), St
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn add_compress_tasks(
     files: Vec<String>,
     params: CompressParams,
     state: tauri::State<'_, CompressState>,
 ) -> Result<Vec<i64>, String> {
-    let store = state.store.safe_lock();
     let mut ids = Vec::new();
 
     for input_path in &files {
@@ -147,12 +125,19 @@ pub(crate) async fn add_compress_tasks(
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| ".".into());
 
-        let output_filename = format!("compressed_{filename}");
-        let output_path = std::path::Path::new(&output_dir)
-            .join(&output_filename)
-            .to_string_lossy()
-            .into_owned();
+        let mut stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = input.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
 
+        // Build unique output filename
+        let output_path = loop {
+            let candidate = std::path::Path::new(&output_dir).join(format!("compressed_{stem}.{ext}"));
+            if !candidate.exists() {
+                break candidate.to_string_lossy().into_owned();
+            }
+            stem.push('_');
+        };
+
+        let store = state.store.safe_lock();
         let id = store.insert_task(
             input_path,
             &output_path,
@@ -167,7 +152,6 @@ pub(crate) async fn add_compress_tasks(
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn start_compress(
     task_ids: Vec<i64>,
     state: tauri::State<'_, CompressState>,
@@ -208,7 +192,6 @@ pub(crate) async fn start_compress(
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn cancel_compress(
     task_id: i64,
     state: tauri::State<'_, CompressState>,
@@ -223,31 +206,13 @@ pub(crate) async fn cancel_compress(
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn list_compress_tasks(
     state: tauri::State<'_, CompressState>,
-) -> Result<Vec<CompressTaskInfo>, String> {
-    let tasks = state.store.safe_lock().list_tasks()?;
-    Ok(tasks
-        .into_iter()
-        .map(|t| CompressTaskInfo {
-            id: t.id,
-            input_path: t.input_path,
-            output_path: t.output_path,
-            filename: t.filename,
-            preset: t.preset,
-            params: t.params,
-            status: t.status,
-            file_size: t.file_size,
-            progress: t.progress,
-            error_message: t.error_message,
-            created_at: t.created_at,
-        })
-        .collect())
+) -> Result<Vec<CompressTaskRow>, String> {
+    state.store.safe_lock().list_tasks()
 }
 
 #[tauri::command]
-#[allow(dead_code)]
 pub(crate) async fn cleanup_compress_tasks(
     state: tauri::State<'_, CompressState>,
     app: tauri::AppHandle,
