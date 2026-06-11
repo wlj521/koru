@@ -19,6 +19,12 @@ pub(crate) struct CompressParams {
     pub audio_codec: Option<String>,
     pub audio_bitrate: Option<String>,
     pub audio_sample_rate: Option<u32>,
+    pub video_bitrate: Option<String>,
+    pub maxrate: Option<String>,
+    /// Target output size as a fraction of source (e.g. 0.35 = 35% of original).
+    /// When set, the engine calculates an exact target video bitrate.
+    #[serde(default)]
+    pub target_ratio: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -73,19 +79,21 @@ impl CompressStore {
         filename: &str,
         preset: Option<&str>,
         params: Option<&CompressParams>,
+        file_size: u64,
     ) -> Result<i64, String> {
         let params_json = params
             .map(|p| serde_json::to_string(p).unwrap_or_default());
         self.conn
             .execute(
-                "INSERT INTO compress_tasks (input_path, output_path, filename, preset, params)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO compress_tasks (input_path, output_path, filename, preset, params, file_size)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     input_path,
                     output_path,
                     filename,
                     preset,
                     params_json.as_deref(),
+                    file_size as i64,
                 ],
             )
             .map_err(|e| format!("insert compress task: {e}"))?;
@@ -188,6 +196,18 @@ impl CompressStore {
                 params![task_id],
             )
             .map_err(|e| format!("delete: {e}"))?;
+        Ok(())
+    }
+
+    pub fn update_params(&self, task_ids: &[i64], params: &CompressParams) -> Result<(), String> {
+        let json = serde_json::to_string(params).map_err(|e| format!("serialize params: {e}"))?;
+        let mut stmt = self.conn
+            .prepare("UPDATE compress_tasks SET params = ?1, preset = ?2 WHERE id = ?3 AND status = 'pending'")
+            .map_err(|e| format!("prepare update params: {e}"))?;
+        for &id in task_ids {
+            stmt.execute(params![json, params.mode, id])
+                .map_err(|e| format!("update params: {e}"))?;
+        }
         Ok(())
     }
 

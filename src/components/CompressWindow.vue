@@ -14,6 +14,9 @@ interface CompressParams {
   audio_codec: string | null
   audio_bitrate: string | null
   audio_sample_rate: number | null
+  video_bitrate: string | null
+  maxrate: string | null
+  target_ratio: number | null
 }
 
 interface CompressTask {
@@ -30,39 +33,54 @@ interface CompressTask {
   created_at: string
 }
 
-const PRESETS = {
-  fast: { label: '快速压缩', encoder: 'libx264', crf: 28, preset: 'ultrafast', mode: 'compress' },
-  balanced: { label: '均衡压缩', encoder: 'libx264', crf: 23, preset: 'medium', mode: 'compress' },
-  quality: { label: '高质量', encoder: 'libx265', crf: 20, preset: 'slow', mode: 'compress' },
-  small: { label: '最小体积', encoder: 'libx265', crf: 28, preset: 'medium', mode: 'compress' },
-  convert: { label: '格式转换', encoder: null, crf: null, preset: null, mode: 'convert' },
-  audio: { label: '提取音频', encoder: 'libmp3lame', crf: null, preset: null, mode: 'extract_audio' },
-} as const
+interface VideoProbeInfo {
+  bitrate: number | null
+  video_codec: string | null
+  audio_codec: string | null
+  audio_bitrate: number | null
+  width: number | null
+  height: number | null
+  duration: number | null
+}
 
-type PresetKey = keyof typeof PRESETS
-
-const ENCODERS = ['libx264', 'libx265', 'libx264_nvenc', 'libx265_nvenc']
-const RESOLUTIONS = ['original', '1080p', '720p', '480p']
-const CRF_OPTIONS = Array.from({ length: 52 }, (_, i) => i)
-const FPS_OPTIONS = [24, 25, 30, 50, 60, 120]
-const AUDIO_BITRATES = ['128k', '192k', '256k', '320k']
+const MODES = [
+  { key: 'compress', label: '视频压缩' },
+  { key: 'convert', label: '格式转换' },
+  { key: 'extract_audio', label: '提取音频' },
+] as const
 
 const tasks = ref<CompressTask[]>([])
-const selectedPreset = ref<PresetKey>('balanced')
-const customEncoder = ref('libx264')
-const customCrf = ref(23)
-const customPreset = ref('medium')
-const customResolution = ref('original')
-const customFps = ref<number | null>(null)
-const customAudioCodec = ref('aac')
-const customAudioBitrate = ref('192k')
-const customAudioSampleRate = ref<number | null>(null)
-const showAdvanced = ref(false)
+const currentMode = ref<string>('compress')
+const compressionRatio = ref(80) // percentage: output = ratio% of original
+const probeInfo = ref<VideoProbeInfo | null>(null)
+const probeWarning = ref('')
+
 const busy = ref(false)
 
-const currentMode = computed(() => PRESETS[selectedPreset.value].mode)
 const isCompressMode = computed(() => currentMode.value === 'compress')
 const isAudioMode = computed(() => currentMode.value === 'extract_audio')
+const isConvertMode = computed(() => currentMode.value === 'convert')
+
+const modeVerb = computed(() => {
+  switch (currentMode.value) {
+    case 'compress': return '压缩'
+    case 'convert': return '转换'
+    case 'extract_audio': return '提取'
+    default: return '处理'
+  }
+})
+
+// Quality description based on ratio
+const ratioDescription = computed(() => {
+  const r = compressionRatio.value
+  if (r <= 35) return '画质一般，适合存档'
+  if (r <= 50) return '画质良好，推荐'
+  if (r <= 70) return '画质优秀'
+  return '画质接近原始'
+})
+
+// Estimated output size
+const estimatedSize = computed(() => null)
 
 const hasPendingTasks = computed(() => tasks.value.some(t => t.status === 'pending'))
 const hasActiveTasks = computed(() => tasks.value.some(t => t.status === 'compressing'))
@@ -73,8 +91,9 @@ const compressingCount = computed(() => tasks.value.filter(t => t.status === 'co
 const statusSummary = computed(() => {
   const c = compressingCount.value
   const p = pendingCount.value
+  const verb = modeVerb.value
   const parts: string[] = []
-  if (c > 0) parts.push(`压缩中 ${c}/${tasks.value.length}`)
+  if (c > 0) parts.push(`${verb}中 ${c}/${tasks.value.length}`)
   if (p > 0) parts.push(`等待 ${p}`)
   if (parts.length === 0 && tasks.value.length > 0) {
     const done = tasks.value.filter(t => t.status === 'completed').length
@@ -86,58 +105,40 @@ const statusSummary = computed(() => {
 })
 
 function buildParams(): CompressParams {
-  const key = selectedPreset.value
-  const p = PRESETS[key]
-  if (p.mode === 'convert') {
+  if (isConvertMode.value) {
     return {
-      mode: 'convert',
-      encoder: null,
-      crf: null,
-      preset: null,
-      resolution: customResolution.value === 'original' ? null : customResolution.value,
-      fps: customFps.value,
-      audio_codec: null,
-      audio_bitrate: null,
-      audio_sample_rate: null,
+      mode: 'convert', encoder: null, crf: null, preset: null,
+      resolution: null, fps: null,
+      audio_codec: null, audio_bitrate: null, audio_sample_rate: null,
+      video_bitrate: null, maxrate: null, target_ratio: null,
     }
   }
-  if (p.mode === 'extract_audio') {
+  if (isAudioMode.value) {
     return {
       mode: 'extract_audio',
-      encoder: customAudioCodec.value || 'libmp3lame',
-      crf: null,
-      preset: null,
-      resolution: null,
-      fps: null,
-      audio_codec: customAudioCodec.value || 'libmp3lame',
-      audio_bitrate: customAudioBitrate.value,
-      audio_sample_rate: customAudioSampleRate.value,
+      encoder: 'libmp3lame',
+      crf: null, preset: null, resolution: null, fps: null,
+      audio_codec: 'libmp3lame',
+      audio_bitrate: '192k',
+      audio_sample_rate: null,
+      video_bitrate: null, maxrate: null, target_ratio: null,
     }
   }
+  // Compress mode
+  const ratio = compressionRatio.value / 100
   return {
     mode: 'compress',
-    encoder: customEncoder.value,
-    crf: customCrf.value,
-    preset: customPreset.value,
-    resolution: customResolution.value === 'original' ? null : customResolution.value,
-    fps: customFps.value,
-    audio_codec: customAudioCodec.value || 'aac',
-    audio_bitrate: customAudioBitrate.value,
-    audio_sample_rate: customAudioSampleRate.value,
+    encoder: 'libx264', crf: null, preset: 'medium',
+    resolution: null, fps: null,
+    audio_codec: 'aac', audio_bitrate: null, audio_sample_rate: null,
+    video_bitrate: null, maxrate: null,
+    target_ratio: ratio,
   }
 }
 
-function applyPreset() {
-  const key = selectedPreset.value
-  const p = PRESETS[key]
-  if (p.mode === 'compress') {
-    customEncoder.value = p.encoder!
-    customCrf.value = p.crf!
-    customPreset.value = p.preset!
-  } else if (p.mode === 'extract_audio') {
-    customAudioCodec.value = 'libmp3lame'
-    customAudioBitrate.value = '192k'
-  }
+function onModeChange() {
+  probeInfo.value = null
+  probeWarning.value = ''
 }
 
 async function selectFiles() {
@@ -167,13 +168,31 @@ async function addFiles(files: string[]) {
   if (files.length === 0) return
   busy.value = true
   try {
-    await invoke<number[]>('add_compress_tasks', {
-      files,
-      params: buildParams(),
-    })
+    if (files.length === 1 && isCompressMode.value) {
+      await probeFile(files[0])
+    }
+    await invoke<number[]>('add_compress_tasks', { files, params: buildParams() })
     await loadTasks()
   } finally {
     busy.value = false
+  }
+}
+
+async function probeFile(path: string) {
+  try {
+    const info = await invoke<VideoProbeInfo>('probe_video', { path })
+    probeInfo.value = info
+    probeWarning.value = ''
+    if (info.bitrate && isCompressMode.value) {
+      if (info.video_codec === 'hevc' || info.video_codec === 'vp9' || info.video_codec === 'av1') {
+        probeWarning.value = `源视频使用 ${info.video_codec} 编码，转为 H.264 后体积可能增大`
+      } else if (info.video_codec === 'h264' && compressionRatio.value >= 80) {
+        probeWarning.value = `源视频已是 H.264 编码，当前压缩比例较小，效果可能不明显`
+      }
+    }
+  } catch {
+    probeInfo.value = null
+    probeWarning.value = ''
   }
 }
 
@@ -188,9 +207,15 @@ async function loadTasks() {
 async function startAll() {
   const ids = tasks.value.filter(t => t.status === 'pending').map(t => t.id)
   if (ids.length === 0) return
+  for (const t of tasks.value) {
+    if (t.status === 'pending') {
+      t.progress = 0
+      t.status = 'compressing'
+    }
+  }
   busy.value = true
   try {
-    await invoke('start_compress', { taskIds: ids })
+    await invoke('start_compress', { taskIds: ids, params: buildParams() })
     await loadTasks()
   } finally {
     busy.value = false
@@ -217,6 +242,14 @@ async function clearDone() {
   }
 }
 
+async function deleteTask(task: CompressTask) {
+  if (task.status === 'compressing') {
+    await invoke('cancel_compress', { taskId: task.id })
+  }
+  await invoke('delete_compress_task', { taskId: task.id })
+  await loadTasks()
+}
+
 function formatSize(bytes: number) {
   if (!bytes || bytes <= 0) return '-'
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -229,17 +262,34 @@ function formatSize(bytes: number) {
   return `${size.toFixed(size >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
 }
 
-function statusColor(status: string) {
-  if (status === 'compressing') return 'var(--color-status-downloading)'
-  if (status === 'completed') return 'var(--color-status-completed)'
-  if (status === 'failed') return 'var(--color-status-failed)'
-  return 'var(--color-text-muted)'
+function progressClass(task: CompressTask) {
+  if (task.status === 'compressing') return 'fill fill-active'
+  if (task.status === 'completed') return 'fill fill-done'
+  if (task.status === 'failed') return 'fill fill-failed'
+  return 'fill'
 }
 
-function statusLabel(status: string) {
+function statusBadgeClass(status: string) {
+  if (status === 'compressing') return 'compressing'
+  if (status === 'completed') return 'completed'
+  if (status === 'failed') return 'failed'
+  return ''
+}
+
+function statusLabel(status: string, task?: CompressTask) {
   if (status === 'pending') return '等待中'
-  if (status === 'compressing') return '压缩中'
-  if (status === 'completed') return '已完成'
+  if (status === 'compressing') {
+    const m = task?.params?.mode
+    if (m === 'convert') return '转换中'
+    if (m === 'extract_audio') return '提取中'
+    return '压缩中'
+  }
+  if (status === 'completed') {
+    const m = task?.params?.mode
+    if (m === 'convert') return '已转换'
+    if (m === 'extract_audio') return '已提取'
+    return '已压缩'
+  }
   if (status === 'failed') return '失败'
   return status
 }
@@ -262,6 +312,12 @@ onBeforeUnmount(() => {
   <main class="compress-window">
     <header class="header glass">
       <div class="header-left">
+        <div class="header-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="23 7 16 12 23 17 23 7"/>
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+          </svg>
+        </div>
         <span class="app-title">视频压缩</span>
       </div>
       <div class="header-right">
@@ -282,7 +338,7 @@ onBeforeUnmount(() => {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="5 3 19 12 5 21 5 3"/>
           </svg>
-          <span>开始全部</span>
+          <span>开始{{ modeVerb }}</span>
         </button>
         <button class="btn" type="button" @click="clearDone" :disabled="busy || !hasDoneTasks">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -294,86 +350,61 @@ onBeforeUnmount(() => {
     </header>
 
     <section class="params-panel glass">
-      <div class="params-row">
-        <label class="param-label">预设</label>
-        <select v-model="selectedPreset" class="param-select" @change="applyPreset">
-          <option v-for="(p, key) in PRESETS" :key="key" :value="key">{{ p.label }}</option>
-        </select>
-
-        <template v-if="currentMode === 'compress'">
-          <label class="param-label">编码器</label>
-          <select v-model="customEncoder" class="param-select">
-            <option v-for="enc in ENCODERS" :key="enc" :value="enc">{{ enc }}</option>
-          </select>
-        </template>
-
-        <template v-if="isCompressMode">
-          <label class="param-label">CRF</label>
-          <select v-model.number="customCrf" class="param-select param-select-sm">
-            <option v-for="v in CRF_OPTIONS" :key="v" :value="v">{{ v }}</option>
-          </select>
-
-          <label class="param-label">编码速度</label>
-          <select v-model="customPreset" class="param-select">
-            <option value="ultrafast">ultrafast</option>
-            <option value="superfast">superfast</option>
-            <option value="veryfast">veryfast</option>
-            <option value="faster">faster</option>
-            <option value="fast">fast</option>
-            <option value="medium">medium</option>
-            <option value="slow">slow</option>
-            <option value="slower">slower</option>
-            <option value="veryslow">veryslow</option>
-          </select>
-        </template>
-
-        <template v-if="isAudioMode">
-          <label class="param-label">音频编码</label>
-          <select v-model="customAudioCodec" class="param-select">
-            <option value="libmp3lame">MP3</option>
-            <option value="aac">AAC</option>
-            <option value="libopus">Opus</option>
-            <option value="libvorbis">Vorbis</option>
-            <option value="flac">FLAC (无损)</option>
-          </select>
-          <label class="param-label">码率</label>
-          <select v-model="customAudioBitrate" class="param-select param-select-sm">
-            <option v-for="b in AUDIO_BITRATES" :key="b" :value="b">{{ b }}</option>
-          </select>
-        </template>
-
-        <button class="btn-text" type="button" @click="showAdvanced = !showAdvanced">
-          {{ showAdvanced ? '收起' : '展开高级选项' }}
-          <svg :class="['chevron', { open: showAdvanced }]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9"/>
-          </svg>
+      <!-- Mode tabs -->
+      <div class="mode-tabs">
+        <button
+          v-for="m in MODES"
+          :key="m.key"
+          :class="['mode-tab', { active: currentMode === m.key }]"
+          type="button"
+          @click="currentMode = m.key; onModeChange()"
+        >
+          {{ m.label }}
         </button>
       </div>
 
-      <div v-if="showAdvanced" class="params-row advanced">
-        <label class="param-label">分辨率</label>
-        <select v-model="customResolution" class="param-select">
-          <option v-for="r in RESOLUTIONS" :key="r" :value="r">{{ r === 'original' ? '原始' : r }}</option>
-        </select>
+      <!-- Compress mode: ratio slider -->
+      <div v-if="isCompressMode" class="slider-section">
+        <div class="slider-header">
+          <span class="slider-label">压缩比例</span>
+          <span class="slider-value">压缩至原文件 <strong>{{ compressionRatio }}%</strong></span>
+          <span class="slider-desc">{{ ratioDescription }}</span>
+        </div>
+        <div class="slider-row">
+          <span class="slider-bound">大</span>
+          <div class="slider-track">
+            <input
+              type="range"
+              class="ratio-slider"
+              v-model.number="compressionRatio"
+              min="30"
+              max="90"
+              step="10"
+            />
+            <div class="slider-ticks">
+              <span v-for="v in [90, 80, 70, 60, 50, 40, 30]" :key="v" class="slider-tick">{{ v }}</span>
+            </div>
+          </div>
+          <span class="slider-bound">小</span>
+        </div>
+      </div>
 
-        <label class="param-label">帧率</label>
-        <select v-model.number="customFps" class="param-select param-select-sm">
-          <option :value="null">原始</option>
-          <option v-for="f in FPS_OPTIONS" :key="f" :value="f">{{ f }}</option>
-        </select>
+      <!-- Audio mode hint -->
+      <div v-if="isAudioMode" class="params-row">
+        <span class="param-hint">提取音频将移除视频画面，仅保留音轨（MP3 192kbps）</span>
+      </div>
 
-        <template v-if="isCompressMode">
-          <label class="param-label">音频编码</label>
-          <select v-model="customAudioCodec" class="param-select">
-            <option value="aac">AAC</option>
-            <option value="libmp3lame">MP3</option>
-            <option value="copy">复制</option>
-          </select>
-          <label class="param-label">音频码率</label>
-          <select v-model="customAudioBitrate" class="param-select param-select-sm">
-            <option v-for="b in AUDIO_BITRATES" :key="b" :value="b">{{ b }}</option>
-          </select>
-        </template>
+      <div v-if="probeWarning" class="probe-warning">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <span>{{ probeWarning }}</span>
+      </div>
+      <div v-if="probeInfo && probeInfo.bitrate" class="probe-info">
+        <span>源码率: {{ Math.round(probeInfo.bitrate / 1000) }}kbps</span>
+        <span v-if="probeInfo.video_codec">视频: {{ probeInfo.video_codec }}</span>
+        <span v-if="probeInfo.width && probeInfo.height">{{ probeInfo.width }}x{{ probeInfo.height }}</span>
       </div>
     </section>
 
@@ -393,56 +424,35 @@ onBeforeUnmount(() => {
           <span class="col-status">状态</span>
           <span class="col-action">操作</span>
         </div>
-        <div
-          v-for="task in tasks"
-          :key="task.id"
-          class="table-row"
-        >
+        <div v-for="task in tasks" :key="task.id" class="table-row">
           <span class="col-name" :title="task.filename">{{ task.filename }}</span>
           <span class="col-size">{{ formatSize(task.file_size) }}</span>
           <span class="col-progress">
             <div class="progress-bar">
-              <span :style="{ width: `${task.progress}%`, background: statusColor(task.status) }"></span>
+              <span :class="progressClass(task)" :style="{ width: `${task.progress}%` }"></span>
             </div>
             <span class="progress-text">{{ Math.round(task.progress) }}%</span>
           </span>
           <span class="col-status">
-            <span class="status-dot" :style="{ background: statusColor(task.status) }"></span>
-            {{ statusLabel(task.status) }}
+            <span class="status-badge" :class="statusBadgeClass(task.status)">
+              {{ statusLabel(task.status, task) }}
+            </span>
           </span>
           <span class="col-action">
-            <button
-              v-if="task.status === 'pending'"
-              class="icon-btn"
-              type="button"
-              title="开始"
-              @click="invoke('start_compress', { taskIds: [task.id] }).then(loadTasks)"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="5 3 19 12 5 21 5 3"/>
-              </svg>
+            <button v-if="task.status === 'pending'" class="icon-btn success" type="button" title="开始"
+              @click="invoke('start_compress', { taskIds: [task.id], params: buildParams() }).then(loadTasks)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             </button>
-            <button
-              v-if="task.status === 'compressing'"
-              class="icon-btn danger"
-              type="button"
-              title="取消"
-              @click="cancelTask(task.id)"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="6" y="6" width="12" height="12" rx="1"/>
-              </svg>
+            <button v-if="task.status === 'compressing'" class="icon-btn warning" type="button" title="取消"
+              @click="cancelTask(task.id)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
             </button>
-            <button
-              v-if="task.status === 'completed' || task.status === 'failed'"
-              class="icon-btn"
-              type="button"
-              title="删除"
-              @click="invoke('delete_compress_task', { taskId: task.id }).then(loadTasks)"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
+            <button v-if="task.status === 'completed' || task.status === 'failed'" class="icon-btn success" type="button" title="重新开始"
+              @click="invoke('start_compress', { taskIds: [task.id], params: buildParams() }).then(loadTasks)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </button>
+            <button class="icon-btn danger" type="button" title="删除" @click="deleteTask(task)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </span>
         </div>
@@ -513,6 +523,22 @@ onBeforeUnmount(() => {
   color: var(--color-text);
 }
 
+.header-mark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--color-primary-text);
+  background: var(--color-primary-gradient);
+  flex-shrink: 0;
+}
+
+.header-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
 .header-right {
   display: flex;
   align-items: center;
@@ -545,8 +571,8 @@ onBeforeUnmount(() => {
 }
 
 .btn svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
   opacity: 0.7;
   transition: opacity 0.15s;
@@ -568,13 +594,13 @@ onBeforeUnmount(() => {
 
 .btn.primary {
   color: var(--color-primary-text);
-  background: var(--color-primary);
+  background: var(--color-primary-gradient);
   border-color: transparent;
   font-weight: 600;
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  filter: brightness(1.1);
   box-shadow: var(--shadow-glow-primary);
 }
 
@@ -619,6 +645,146 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
 }
 
+/* Mode tabs */
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.mode-tab {
+  padding: 6px 16px;
+  border: 1px solid var(--color-input-border);
+  border-radius: 6px;
+  background: var(--color-input-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.mode-tab:hover {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.mode-tab.active {
+  background: var(--color-primary-gradient);
+  border-color: transparent;
+  color: var(--color-primary-text);
+  font-weight: 600;
+}
+
+/* Slider section */
+.slider-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 4px;
+}
+
+.slider-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.slider-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.slider-value {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
+.slider-value strong {
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+}
+
+.slider-desc {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-left: auto;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-bound {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  width: 16px;
+  text-align: center;
+}
+
+.slider-track {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+}
+
+.ratio-slider {
+  width: 100%;
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--color-panel-active);
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  direction: rtl;
+}
+
+.ratio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--color-primary-gradient);
+  border: 2px solid var(--color-primary-text);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  transition: transform 0.15s;
+}
+
+.ratio-slider::-webkit-slider-thumb:hover {
+  transform: scaleX(1.1);
+}
+
+.ratio-slider::-moz-range-thumb {
+  width: 24px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--color-primary);
+  border: 2px solid var(--color-primary-text);
+  cursor: pointer;
+}
+
+.slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 12px;
+}
+
+.slider-tick {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  opacity: 0.5;
+}
+
 .params-row {
   display: flex;
   align-items: center;
@@ -658,6 +824,23 @@ onBeforeUnmount(() => {
 
 .param-select-sm {
   width: 70px;
+}
+
+.param-hint {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-style: italic;
+}
+
+.advanced-hint {
+  width: 100%;
+  padding: 6px 10px;
+  margin-top: 4px;
+  border-radius: 6px;
+  background: var(--color-primary-soft);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .task-list {
@@ -700,8 +883,9 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--color-border);
   background: var(--color-dialog-header-bg);
   font-size: var(--font-size-xs);
-  font-weight: 500;
-  color: var(--color-text-muted);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
 }
 
 .table-row {
@@ -727,13 +911,25 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-xs);
+}
+
+.table-header .col-name,
+.table-header .col-size {
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+}
+
+.table-row .col-name {
   color: var(--color-text);
+}
+
+.table-row .col-size {
+  font-family: var(--font-mono);
 }
 
 .col-size {
   flex: 0 0 80px;
   text-align: right;
-  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
 }
@@ -748,17 +944,38 @@ onBeforeUnmount(() => {
 
 .progress-bar {
   flex: 1;
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-panel);
+  background: var(--color-panel-active);
 }
 
-.progress-bar span {
+.fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   transition: width 0.3s ease;
+}
+
+.fill-active {
+  background: var(--color-progress-fill);
+  background-size: 200% 100%;
+  animation: progressShimmer 2s ease-in-out infinite;
+}
+
+@keyframes progressShimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.fill-done {
+  background: var(--color-progress-fill);
+  background-size: 200% 100%;
+}
+
+.fill-failed {
+  background: var(--color-status-failed);
 }
 
 .progress-text {
@@ -770,45 +987,92 @@ onBeforeUnmount(() => {
 }
 
 .col-status {
-  flex: 0 0 80px;
+  flex: 0 0 90px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
 }
 
-.status-dot {
+.status-badge {
+  width: fit-content;
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  background: var(--color-panel);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.status-badge::before {
+  content: '';
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
+  background: var(--color-text-muted);
+}
+
+.status-badge.compressing {
+  color: var(--color-status-downloading);
+  background: var(--color-status-downloading-bg);
+}
+
+.status-badge.compressing::before {
+  background: var(--color-status-downloading);
+  animation: softPulse 2s ease-in-out infinite;
+}
+
+.status-badge.completed {
+  color: var(--color-status-completed);
+  background: var(--color-status-completed-bg);
+}
+
+.status-badge.completed::before {
+  background: var(--color-status-completed);
+}
+
+.status-badge.failed {
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
+}
+
+.status-badge.failed::before {
+  background: var(--color-status-failed);
+}
+
+@keyframes softPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 .col-action {
-  flex: 0 0 40px;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 4px;
 }
 
 .icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
   border-radius: 6px;
   color: var(--color-text-muted);
-  background: transparent;
+  background: var(--color-input-bg);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .icon-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 .icon-btn:hover {
@@ -816,9 +1080,37 @@ onBeforeUnmount(() => {
   background: var(--color-panel-hover);
 }
 
+.icon-btn.danger {
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
+}
+
 .icon-btn.danger:hover {
   color: var(--color-status-failed);
   background: var(--color-status-failed-bg);
+  filter: brightness(1.15);
+}
+
+.icon-btn.success {
+  color: var(--color-status-completed);
+  background: var(--color-status-completed-bg);
+}
+
+.icon-btn.success:hover {
+  color: var(--color-status-completed);
+  background: var(--color-status-completed-bg);
+  filter: brightness(1.15);
+}
+
+.icon-btn.warning {
+  color: var(--color-status-paused);
+  background: var(--color-status-paused-bg);
+}
+
+.icon-btn.warning:hover {
+  color: var(--color-status-paused);
+  background: var(--color-status-paused-bg);
+  filter: brightness(1.15);
 }
 
 .status-bar {
@@ -833,5 +1125,35 @@ onBeforeUnmount(() => {
 .status-text {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
+}
+
+.probe-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-top: 6px;
+  border-radius: 6px;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  color: #eab308;
+  font-size: var(--font-size-xs);
+}
+
+.probe-warning svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.probe-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
 }
 </style>

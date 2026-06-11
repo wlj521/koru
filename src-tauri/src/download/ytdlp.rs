@@ -283,8 +283,11 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     }
     append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
 
-    let has_subtitles = task.subtitle_urls.as_ref().is_some_and(|s| !s.trim().is_empty());
-    if has_subtitles {
+    // 仅当用户明确选择了字幕语言时才启用字幕下载
+    let subtitle_langs_selected = task.subtitle_langs.as_ref().is_some_and(|s| {
+        serde_json::from_str::<Vec<String>>(s).is_ok_and(|v| !v.is_empty())
+    });
+    if subtitle_langs_selected {
         cmd.arg("--write-subs")
             .arg("--write-auto-subs")
             .arg("--sub-format")

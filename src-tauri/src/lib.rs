@@ -22,7 +22,7 @@ use serde::Serialize;
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::compress::commands::{CompressState, open_compress_window, add_compress_tasks, start_compress, cancel_compress, list_compress_tasks, cleanup_compress_tasks, delete_compress_task};
+use crate::compress::commands::{CompressState, open_compress_window, add_compress_tasks, start_compress, cancel_compress, list_compress_tasks, cleanup_compress_tasks, delete_compress_task, probe_video};
 use crate::compress::store::CompressStore;
 use crate::download::engine::{choose_segment_count, spawn_download};
 use crate::download::http::{
@@ -269,7 +269,7 @@ async fn confirm_pending_download(
             output_format: pending.output_format,
             content_length: pending.content_length,
             subtitle_urls: pending.subtitle_urls,
-            subtitle_langs: subtitle_langs.or(pending.subtitle_langs),
+            subtitle_langs: subtitle_langs,
         },
         start_immediately,
     )
@@ -714,6 +714,7 @@ pub fn run() {
             list_compress_tasks,
             cleanup_compress_tasks,
             delete_compress_task,
+            probe_video,
             native_titlebar::apply_native_titlebar_theme,
         ])
         .setup(move |app| {

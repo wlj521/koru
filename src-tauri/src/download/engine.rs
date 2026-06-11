@@ -680,11 +680,15 @@ async fn download_task_subtitles(
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or_default();
 
-    let tracks: Vec<&SubtitleTrack> = if langs.is_empty() {
-        all_tracks.iter().collect()
-    } else {
-        all_tracks.iter().filter(|t| langs.iter().any(|l| l == &t.lang)).collect()
-    };
+    // subtitle_langs 为空表示用户未勾选字幕，跳过下载
+    if langs.is_empty() {
+        return;
+    }
+
+    let tracks: Vec<&SubtitleTrack> = all_tracks
+        .iter()
+        .filter(|t| langs.iter().any(|l| l == &t.lang))
+        .collect();
 
     if tracks.is_empty() {
         return;
