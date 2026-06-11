@@ -22,6 +22,8 @@ use serde::Serialize;
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::compress::commands::{CompressState, open_compress_window, add_compress_tasks, start_compress, cancel_compress, list_compress_tasks, cleanup_compress_tasks};
+use crate::compress::store::CompressStore;
 use crate::download::engine::{choose_segment_count, spawn_download};
 use crate::download::http::{
     get_file_info_with_headers, media_http_client, serialize_request_headers,
@@ -658,6 +660,14 @@ pub fn run() {
     let api_state = app_state.clone();
     let window_event_state = app_state.clone();
 
+    let compress_db_path = dirs_next::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Koru")
+        .join("compress.db");
+    std::fs::create_dir_all(compress_db_path.parent().unwrap()).ok();
+    let compress_store = CompressStore::open(&compress_db_path).expect("failed to init compress store");
+    let compress_state = CompressState::new(compress_store, &app_state.ffmpeg);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -667,6 +677,7 @@ pub fn run() {
             }
         }))
         .manage(app_state)
+        .manage(compress_state)
         .invoke_handler(tauri::generate_handler![
             fetch_file_info,
             default_download_dir,
@@ -696,6 +707,12 @@ pub fn run() {
             get_file_types,
             save_file_types,
             list_subtitles,
+            open_compress_window,
+            add_compress_tasks,
+            start_compress,
+            cancel_compress,
+            list_compress_tasks,
+            cleanup_compress_tasks,
             native_titlebar::apply_native_titlebar_theme,
         ])
         .setup(move |app| {
