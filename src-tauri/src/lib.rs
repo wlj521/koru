@@ -1,4 +1,5 @@
 mod api;
+mod compress;
 mod download;
 mod media;
 mod system;
