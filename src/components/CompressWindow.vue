@@ -79,6 +79,10 @@ const ratioDescription = computed(() => {
   return '画质接近原始'
 })
 
+const SLIDER_MIN = 30
+const SLIDER_MAX = 90
+const SLIDER_STEP = 10
+
 // Estimated output size
 const estimatedSize = computed(() => null)
 
@@ -365,27 +369,25 @@ onBeforeUnmount(() => {
 
       <!-- Compress mode: ratio slider -->
       <div v-if="isCompressMode" class="slider-section">
-        <div class="slider-header">
+        <div class="slider-meta">
           <span class="slider-label">压缩比例</span>
-          <span class="slider-value">压缩至原文件 <strong>{{ compressionRatio }}%</strong></span>
-          <span class="slider-desc">{{ ratioDescription }}</span>
+          <span class="slider-value" aria-live="polite">{{ compressionRatio }}%</span>
         </div>
-        <div class="slider-row">
-          <span class="slider-bound">大</span>
-          <div class="slider-track">
-            <input
-              type="range"
-              class="ratio-slider"
-              v-model.number="compressionRatio"
-              min="30"
-              max="90"
-              step="10"
-            />
-            <div class="slider-ticks">
-              <span v-for="v in [90, 80, 70, 60, 50, 40, 30]" :key="v" class="slider-tick">{{ v }}</span>
-            </div>
+
+        <div class="slider-stage">
+          <input
+            type="range"
+            class="ratio-slider"
+            v-model.number="compressionRatio"
+            :min="SLIDER_MIN"
+            :max="SLIDER_MAX"
+            :step="SLIDER_STEP"
+            aria-label="压缩比例"
+          />
+          <div class="slider-anchors">
+            <span>极致压缩</span>
+            <span>保留画质</span>
           </div>
-          <span class="slider-bound">小</span>
         </div>
       </div>
 
@@ -675,114 +677,170 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* Slider section */
+/* === Slider: thick gradient track + frosted-glass bead thumb === */
 .slider-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 0 4px;
+  gap: 6px;
+  padding: 2px 0 4px;
 }
 
-.slider-header {
+.slider-meta {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 14px;
 }
 
 .slider-label {
-  font-size: var(--font-size-xs);
+  font-size: 10px;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-text-secondary);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .slider-value {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
 }
 
-.slider-value strong {
-  color: var(--color-primary);
-  font-weight: 700;
-  font-size: var(--font-size-sm);
-}
-
-.slider-desc {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin-left: auto;
-}
-
-.slider-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.slider-bound {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-  width: 16px;
-  text-align: center;
-}
-
-.slider-track {
-  flex: 1;
+/* --- Stage --- */
+.slider-stage {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  position: relative;
+  gap: 4px;
 }
 
+/* --- Native range input --- */
 .ratio-slider {
-  width: 100%;
-  height: 6px;
   -webkit-appearance: none;
   appearance: none;
-  background: var(--color-panel-active);
-  border-radius: 999px;
+  width: 100%;
+  height: 14px;
+  background: transparent;
   outline: none;
   cursor: pointer;
-  direction: rtl;
+  margin: 0;
 }
 
+/* Thick gradient track (tube look) */
+.ratio-slider::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(
+    90deg,
+    #38bdf8 0%,
+    #818cf8 50%,
+    #c084fc 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.32),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.12),
+    0 0 14px rgba(129, 140, 248, 0.3);
+}
+
+.ratio-slider::-moz-range-track {
+  height: 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(
+    90deg,
+    #38bdf8 0%,
+    #818cf8 50%,
+    #c084fc 100%
+  );
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.32),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.12),
+    0 0 14px rgba(129, 140, 248, 0.3);
+}
+
+.ratio-slider::-moz-range-progress {
+  background: transparent;
+  height: 14px;
+}
+
+/* Frosted-glass frame thumb: track blurs through, white outline */
 .ratio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 24px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--color-primary-gradient);
-  border: 2px solid var(--color-primary-text);
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-  transition: transform 0.15s;
+  width: 28px;
+  height: 16px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(10px) saturate(180%);
+  -webkit-backdrop-filter: blur(10px) saturate(180%);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: none;
+  cursor: grab;
+  margin-top: -1px;
+  transition:
+    transform 0.16s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.16s ease,
+    border-color 0.16s ease;
 }
 
-.ratio-slider::-webkit-slider-thumb:hover {
-  transform: scaleX(1.1);
+.ratio-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.ratio-slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.1);
+  background: rgba(255, 255, 255, 0.6);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+
+.ratio-slider:focus-visible::-webkit-slider-thumb {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
 .ratio-slider::-moz-range-thumb {
-  width: 24px;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--color-primary);
-  border: 2px solid var(--color-primary-text);
-  cursor: pointer;
+  width: 28px;
+  height: 16px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: none;
+  cursor: grab;
+  transition:
+    transform 0.16s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.16s ease,
+    border-color 0.16s ease;
 }
 
-.slider-ticks {
+.ratio-slider:hover::-moz-range-thumb {
+  transform: scale(1.05);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.ratio-slider:active::-moz-range-thumb {
+  cursor: grabbing;
+  transform: scale(1.1);
+  background: rgba(255, 255, 255, 0.6);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+
+/* --- Anchors --- */
+.slider-anchors {
   display: flex;
   justify-content: space-between;
-  padding: 0 12px;
-}
-
-.slider-tick {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
-  opacity: 0.5;
+  padding: 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  font-family: var(--font-sans);
 }
 
 .params-row {
