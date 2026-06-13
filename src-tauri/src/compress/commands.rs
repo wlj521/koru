@@ -91,131 +91,8 @@ fn start_compress_task(
                 None
             });
 
-            eprintln!("[compress] task={task_id} mode={} duration={:?} bitrate={:?} file_size={} target_ratio={:?}",
-                params.mode, duration, source_bitrate, file_size, params.target_ratio);
-
-            if params.mode == "compress" {
-                if let Some(ratio) = params.target_ratio {
-                    // --- Ratio-based compression with adaptive quality ---
-                    if let Some(dur) = duration {
-                        if dur > 0.0 && file_size > 0 {
-                            // Use file_size/duration for accurate average bitrate
-                            // (ffprobe's format.bit_rate can be inflated by container overhead)
-                            let source_total_bps = ((file_size as f64 * 8.0) / dur) as u64;
-                            let probe_audio_bps = probe_info.as_ref()
-                                .and_then(|i| i.audio_bitrate)
-                                .unwrap_or(192_000);
-
-                            eprintln!("[compress] source_bps={} (ffprobe={:?}) probe_audio={}",
-                                source_total_bps, source_bitrate, probe_audio_bps);
-
-                            // --- Step 1: Adaptive audio bitrate ---
-                            let target_total_bps = (source_total_bps as f64 * ratio) as u64;
-                            let audio_bps = if target_total_bps <= 300_000 {
-                                64_000
-                            } else if target_total_bps <= 600_000 {
-                                96_000
-                            } else if target_total_bps <= 1_000_000 {
-                                128_000
-                            } else {
-                                // Use probed audio bitrate to match source
-                                probe_audio_bps
-                            };
-
-                            // --- Step 2: Calculate video bitrate ---
-                            // We want: output_file = source_file * ratio
-                            // output = (target_video + audio) * duration / 8
-                            // target_video = source_total * ratio - audio
-                            let target_video_bps = ((source_total_bps as f64 * ratio) as u64)
-                                .saturating_sub(audio_bps);
-
-                            // Safety: video bitrate should not exceed source video bitrate
-                            let source_video_bps = source_total_bps.saturating_sub(probe_audio_bps);
-                            let video_bps = target_video_bps.min(source_video_bps);
-                            let video_kbps = video_bps / 1000;
-
-                            // --- Step 3: Adaptive resolution scaling ---
-                            let source_width = probe_info.as_ref().and_then(|i| i.width).unwrap_or(1920);
-                            let source_res_rank = if source_width >= 1920 { 5 }
-                                else if source_width >= 1280 { 3 }  // 720p
-                                else if source_width >= 640 { 2 }   // 480p
-                                else { 1 }; // 360p
-
-                            let auto_resolution = if video_kbps >= 2000 {
-                                None // keep original resolution
-                            } else if video_kbps >= 1000 {
-                                Some("1080p")
-                            } else if video_kbps >= 500 {
-                                Some("720p")
-                            } else if video_kbps >= 200 {
-                                Some("480p")
-                            } else {
-                                Some("360p")
-                            };
-
-                            // Only override if auto-scaling reduces resolution
-                            // (never upscale, and respect source resolution limit)
-                            let should_downscale = match (auto_resolution, params.resolution.as_deref()) {
-                                (Some(auto), Some(user)) => {
-                                    res_rank(auto) < res_rank(user) && res_rank(auto) <= source_res_rank
-                                }
-                                (Some(auto), None) => res_rank(auto) <= source_res_rank,
-                                _ => false,
-                            };
-
-                            if should_downscale {
-                                if let Some(r) = auto_resolution {
-                                    params.resolution = Some(r.into());
-                                }
-                            }
-
-                            // Set audio bitrate
-                            let audio_kbps = audio_bps / 1000;
-                            params.audio_bitrate = Some(format!("{}k", audio_kbps));
-
-                            eprintln!("[compress] ratio={ratio} dur={dur:.1}s source={}kbps target_video={}kbps audio={}kbps resolution={:?}",
-                                source_total_bps / 1000, video_kbps, audio_kbps, params.resolution);
-
-                            if video_kbps > 0 {
-                                params.video_bitrate = Some(format!("{}k", video_kbps));
-                                params.crf = None;
-                                params.maxrate = None;
-                            }
-                        } else {
-                            eprintln!("[compress] WARN: ratio set but dur={dur:.1} file_size={file_size}, skipping");
-                        }
-                    } else {
-                        eprintln!("[compress] WARN: ratio={ratio} but no duration, falling back to CRF");
-                        if params.crf.is_none() {
-                            params.crf = Some(28);
-                        }
-                    }
-                } else if let Some(src_bitrate) = source_bitrate {
-                    // --- Legacy fallback: no target_ratio, use CRF + bitrate cap ---
-                    let crf = params.crf.unwrap_or(28);
-                    let src_kbps = src_bitrate / 1000;
-                    if src_kbps > 0 {
-                        if crf >= 34 {
-                            let target = (src_kbps as f64 * 0.15) as u64;
-                            if target > 0 {
-                                params.video_bitrate = Some(format!("{}k", target));
-                                params.crf = None;
-                            }
-                        } else if crf >= 26 {
-                            let target = (src_kbps as f64 * 0.30) as u64;
-                            if target > 0 {
-                                params.video_bitrate = Some(format!("{}k", target));
-                                params.crf = None;
-                            }
-                        } else {
-                            let maxrate = (src_kbps as f64 * 0.40) as u64;
-                            if maxrate > 0 {
-                                params.maxrate = Some(format!("{}k", maxrate));
-                            }
-                        }
-                    }
-                }
-            }
+            eprintln!("[compress] task={task_id} mode={} file_size={}",
+                params.mode, file_size);
 
             // Pass probed duration to engine for progress tracking
             let source_duration = duration;
@@ -274,8 +151,8 @@ pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), St
         label,
         tauri::WebviewUrl::App("index.html".into()),
     )
-    .title("视频压缩")
-    .inner_size(900.0, 600.0)
+    .title("Koru 工具")
+    .inner_size(950.0, 680.0)
     .min_inner_size(700.0, 400.0)
     .resizable(true)
     .center()
@@ -297,6 +174,7 @@ pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), St
 pub(crate) async fn add_compress_tasks(
     files: Vec<String>,
     params: CompressParams,
+    target_format: Option<String>,
     state: tauri::State<'_, CompressState>,
 ) -> Result<Vec<i64>, String> {
     let mut ids = Vec::new();
@@ -329,23 +207,14 @@ pub(crate) async fn add_compress_tasks(
                 _ => "mp3",
             }
         } else if params.mode == "convert" {
-            "mp4"
+            target_format.as_deref().unwrap_or("mp4")
         } else {
             ext.as_str()
         };
 
-        // Build output filename with percentage prefix for compress mode
+        // Build output filename
         let output_path = loop {
-            let name = if params.mode == "compress" {
-                if let Some(ratio) = params.target_ratio {
-                    let pct = (ratio * 100.0).round() as u32;
-                    format!("[{}%]_{stem}.{output_ext}", pct)
-                } else {
-                    format!("compressed_{stem}.{output_ext}")
-                }
-            } else {
-                format!("compressed_{stem}.{output_ext}")
-            };
+            let name = format!("compressed_{stem}.{output_ext}");
             let candidate = std::path::Path::new(&output_dir).join(name);
             if !candidate.exists() {
                 break candidate.to_string_lossy().into_owned();
@@ -390,19 +259,13 @@ pub(crate) async fn start_compress(
 
     for task in tasks {
         let params = task.params.clone().unwrap_or(CompressParams {
-            mode: "compress".into(),
-            encoder: None,
-            crf: Some(23),
-            preset: Some("medium".into()),
-            resolution: None,
-            fps: None,
+            mode: "convert".into(),
             audio_codec: None,
             audio_bitrate: None,
             audio_sample_rate: None,
-            video_bitrate: None,
-            maxrate: None,
-            target_ratio: None,
+            audio_channels: None,
         });
+
         start_compress_task(
             &state,
             task.id,
@@ -457,18 +320,6 @@ pub(crate) async fn delete_compress_task(
     state.store.safe_lock().delete_task(task_id)?;
     let _ = app.emit("compress-tasks-changed", ());
     Ok(())
-}
-
-/// Rank resolution strings for comparison (higher = better quality).
-fn res_rank(res: &str) -> u8 {
-    match res {
-        "360p" => 1,
-        "480p" => 2,
-        "720p" => 3,
-        "1080p" => 4,
-        "original" | "1440p" | "2160p" | "4k" => 5,
-        _ => 5,
-    }
 }
 
 #[tauri::command]

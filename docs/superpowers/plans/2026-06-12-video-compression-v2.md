@@ -35,6 +35,8 @@ pub(crate) struct CompressParams {
     pub profile: Option<String>, // baseline/main/high
     pub level: Option<String>, // 3.0/3.1/4.0/4.1/5.0/5.1/6.0/6.1
     pub fps_limit: Option<String>, // 原始/60/30/24
+    pub start_time: Option<String>, // HH:MM:SS.mmm，留空则从开头
+    pub end_time: Option<String>, // HH:MM:SS.mmm，留空则到结尾
 
     // === 音频 ===
     pub audio_codec: Option<String>, // libfdk_aac/libmp3lame/libopus/flac/copy
@@ -46,10 +48,13 @@ pub(crate) struct CompressParams {
 
     // === 滤镜 ===
     pub deinterlace: Option<String>, // none/yadif/bwdif
-    pub denoise: Option<String>, // none/weak/medium/strong
-    pub sharpen: Option<String>, // none/weak/medium/strong
+    pub denoise: Option<String>, // none/弱/中/强
+    pub sharpen: Option<String>, // none/弱/中/强
     #[serde(default)]
     pub stabilize: bool,
+    pub brightness: Option<i32>, // -100 ~ +100
+    pub contrast: Option<i32>, // -100 ~ +100
+    pub saturation: Option<i32>, // -100 ~ +100
 
     // === 高级 ===
     pub encoding_mode: Option<String>, // crf/abr/2pass
@@ -116,7 +121,38 @@ git commit -m "refactor: rewrite CompressParams with HandBrake-style fields"
 
 删除文件末尾的 `res_rank` 函数（第 463-470 行）。
 
-- [ ] **Step 3: 修改 open_compress_window 窗口尺寸**
+- [ ] **Step 2.5: 修改 `start_compress` 命令签名**
+
+在 `start_compress` 命令中添加 `target_format` 参数，用于格式转换模式指定输出格式：
+
+```rust
+#[tauri::command]
+pub async fn start_compress(
+    app: AppHandle,
+    task_ids: Vec<i64>,
+    params: CompressParams,
+    target_format: Option<String>,  // 新增：格式转换时的目标格式（mp4/mkv/mov）
+) -> Result<(), String> {
+```
+
+在格式转换模式下，用 `target_format` 修改输出文件扩展名：
+
+```rust
+// 在 start_compress_task 内部，构建输出路径时
+let output_path = if params.mode == "convert" {
+    if let Some(ref fmt) = target_format {
+        let mut p = output_path;
+        p.set_extension(fmt);
+        p
+    } else {
+        output_path
+    }
+} else {
+    output_path
+};
+```
+
+- [ ] **Step 4: 修改 open_compress_window 窗口尺寸**
 
 ```rust
     let window = tauri::WebviewWindowBuilder::new(
@@ -134,7 +170,7 @@ git commit -m "refactor: rewrite CompressParams with HandBrake-style fields"
     .map_err(|e| format!("open compress window: {e}"))?;
 ```
 
-- [ ] **Step 4: 修改默认 CompressParams**
+- [ ] **Step 5: 修改默认 CompressParams**
 
 在 `start_compress` 里找到第 392-405 行的默认 CompressParams，更新为：
 
@@ -150,6 +186,8 @@ git commit -m "refactor: rewrite CompressParams with HandBrake-style fields"
             profile: None,
             level: None,
             fps_limit: None,
+            start_time: None,
+            end_time: None,
             audio_codec: Some("aac".into()),
             audio_bitrate: Some("128k".into()),
             audio_sample_rate: None,
@@ -159,6 +197,9 @@ git commit -m "refactor: rewrite CompressParams with HandBrake-style fields"
             denoise: None,
             sharpen: None,
             stabilize: false,
+            brightness: None,
+            contrast: None,
+            saturation: None,
             encoding_mode: None,
             video_bitrate: None,
             hardware_accel: None,
@@ -168,13 +209,13 @@ git commit -m "refactor: rewrite CompressParams with HandBrake-style fields"
         });
 ```
 
-- [ ] **Step 5: 验证编译**
+- [ ] **Step 6: 验证编译**
 
 ```bash
 cd src-tauri && cargo check 2>&1 | head -20
 ```
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add src-tauri/src/compress/commands.rs
@@ -204,9 +245,26 @@ git commit -m "refactor: remove target_ratio logic, simplify compress pipeline"
             "-hide_banner".into(),
             "-stats_period".into(),
             "0.5".into(),
-            "-i".into(),
-            input.to_string_lossy().into_owned(),
         ];
+
+        // 裁剪：开始时间（放在 -i 前，快速定位）
+        if let Some(ref start) = params.start_time {
+            if !start.is_empty() {
+                args.push("-ss".into());
+                args.push(start.clone());
+            }
+        }
+
+        args.push("-i".into());
+        args.push(input.to_string_lossy().into_owned());
+
+        // 裁剪：结束时间
+        if let Some(ref end) = params.end_time {
+            if !end.is_empty() {
+                args.push("-to".into());
+                args.push(end.clone());
+            }
+        }
 
         match params.mode.as_str() {
             "compress" => {
@@ -291,6 +349,16 @@ git commit -m "refactor: remove target_ratio logic, simplify compress pipeline"
                 if let Some(fps) = params.fps {
                     args.push("-r".into());
                     args.push(fps.to_string());
+                }
+
+                // fps 上限（fps_limit 非"原始"时，限制输出帧率）
+                if let Some(ref fl) = params.fps_limit {
+                    if fl != "原始" {
+                        if let Ok(fps_val) = fl.parse::<u32>() {
+                            args.push("-r".into());
+                            args.push(fps_val.to_string());
+                        }
+                    }
                 }
 
                 // 关键帧间隔
@@ -414,6 +482,18 @@ git commit -m "refactor: remove target_ratio logic, simplify compress pipeline"
             _ => {}
         }
 
+        // 亮度/对比度/饱和度（ffmpeg eq 滤镜，值范围 -1.0~1.0）
+        let b = params.brightness.unwrap_or(0);
+        let c = params.contrast.unwrap_or(0);
+        let s = params.saturation.unwrap_or(0);
+        if b != 0 || c != 0 || s != 0 {
+            let mut parts: Vec<String> = Vec::new();
+            if b != 0 { parts.push(format!("brightness={:.2}", b as f64 / 100.0)); }
+            if c != 0 { parts.push(format!("contrast={:.2}", 1.0 + c as f64 / 100.0)); }
+            if s != 0 { parts.push(format!("saturation={:.2}", 1.0 + s as f64 / 100.0)); }
+            filters.push(format!("eq={}", parts.join(":")));
+        }
+
         // 去抖动（暂不实现 vidstab，需两次运行）
         // TODO: vidstab 需要单独处理
 
@@ -472,6 +552,8 @@ export interface CompressParams {
   profile: string | null
   level: string | null
   fps_limit: string | null
+  start_time: string | null
+  end_time: string | null
   // 音频
   audio_codec: string | null
   audio_bitrate: string | null
@@ -483,6 +565,9 @@ export interface CompressParams {
   denoise: string | null
   sharpen: string | null
   stabilize: boolean
+  brightness: number | null
+  contrast: number | null
+  saturation: number | null
   // 高级
   encoding_mode: string | null
   video_bitrate: string | null
@@ -532,13 +617,21 @@ export const MODES = [
   { key: 'extract_audio', label: '提取音频' },
 ] as const
 
+export const TARGET_FORMATS = [
+  { ext: 'mp4', label: 'MP4', desc: '通用兼容，支持 H.264/H.265' },
+  { ext: 'mkv', label: 'MKV', desc: '支持更多编码器，可保留字幕' },
+  { ext: 'mov', label: 'MOV', desc: 'Apple 生态兼容' },
+] as const
+
 export function defaultParams(): CompressParams {
   return {
     mode: 'compress', encoder: 'libx264', crf: 22, preset: 'medium',
     resolution: '原始', fps: null, tune: null, profile: null, level: null, fps_limit: '原始',
+    start_time: null, end_time: null,
     audio_codec: 'aac', audio_bitrate: '128k', audio_sample_rate: null,
     audio_channels: '原始', audio_normalize: false,
     deinterlace: 'none', denoise: 'none', sharpen: 'none', stabilize: false,
+    brightness: 0, contrast: 0, saturation: 0,
     encoding_mode: 'crf', video_bitrate: null, hardware_accel: 'disable',
     keyint: null, threads: null, custom_args: null,
   }
@@ -605,15 +698,9 @@ git commit -m "feat: add compress types, presets, and component directory"
 ```vue
 <script setup lang="ts">
 import { MODES } from './types'
-import type { CompressMode } from './types'
 
 const props = defineProps<{ mode: string }>()
 const emit = defineEmits<{ 'update:mode': [value: string] }>()
-
-const modeVerb: Record<string, string> = {
-  compress: '压缩', convert: '转换', extract_audio: '提取',
-}
-const verb = computed(() => modeVerb[props.mode] ?? '处理')
 </script>
 
 <template>
@@ -992,6 +1079,41 @@ const strengthLabels: Record<string, string> = { none: '关闭', '弱': '弱', '
       </select>
       <span class="hint">让模糊的视频更清晰</span>
     </div>
+    <div class="field toggle-row">
+      <label>去抖动（vidstab）</label>
+      <button type="button" :class="['toggle', { on: params.stabilize }]"
+        @click="emit('update', 'stabilize', !params.stabilize)">
+        {{ params.stabilize ? '开启' : '关闭' }}
+      </button>
+    </div>
+    <span class="hint">去抖动需要两次编码，耗时较长</span>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <label>亮度</label>
+      <div class="slider-row">
+        <input type="range" min="-100" max="100" :value="params.brightness ?? 0"
+          @input="emit('update', 'brightness', Number(($event.target as HTMLInputElement).value))" />
+        <span class="slider-val">{{ params.brightness ?? 0 }}</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>对比度</label>
+      <div class="slider-row">
+        <input type="range" min="-100" max="100" :value="params.contrast ?? 0"
+          @input="emit('update', 'contrast', Number(($event.target as HTMLInputElement).value))" />
+        <span class="slider-val">{{ params.contrast ?? 0 }}</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>饱和度</label>
+      <div class="slider-row">
+        <input type="range" min="-100" max="100" :value="params.saturation ?? 0"
+          @input="emit('update', 'saturation', Number(($event.target as HTMLInputElement).value))" />
+        <span class="slider-val">{{ params.saturation ?? 0 }}</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1004,7 +1126,18 @@ const strengthLabels: Record<string, string> = { none: '关闭', '弱': '弱', '
   border: 1px solid var(--color-input-border); border-radius: 6px;
   background: var(--color-input-bg); color: var(--color-text); font-size: var(--font-size-xs);
 }
+.toggle-row { flex-direction: row; align-items: center; justify-content: space-between; }
+.toggle {
+  padding: 4px 12px; border-radius: 6px; font-size: 11px; font-weight: 500;
+  border: 1px solid var(--color-input-border); background: var(--color-input-bg); color: var(--color-text-secondary);
+  cursor: pointer; transition: all 0.15s;
+}
+.toggle.on { background: var(--color-primary-gradient); color: var(--color-primary-text); border-color: transparent; }
 .hint { font-size: 10px; color: var(--color-text-muted); }
+.divider { height: 1px; background: var(--color-border); margin: 4px 0; }
+.slider-row { display: flex; align-items: center; gap: 10px; }
+.slider-row input[type="range"] { flex: 1; }
+.slider-val { font-size: 11px; color: var(--color-text-secondary); min-width: 36px; text-align: right; font-family: var(--font-mono); }
 </style>
 ```
 
@@ -1066,6 +1199,19 @@ const threadOpts = [null, '1', '2', '4', '8', '16']
         <select :value="params.threads" @change="emit('update', 'threads', ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
           <option v-for="v in threadOpts" :key="v ?? 'auto'" :value="v">{{ v ?? '自动' }}</option>
         </select>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label>开始时间</label>
+        <input type="text" :value="params.start_time" placeholder="HH:MM:SS.mmm，留空从开头"
+          @input="emit('update', 'start_time', ($event.target as HTMLInputElement).value || null)" />
+      </div>
+      <div class="field">
+        <label>结束时间</label>
+        <input type="text" :value="params.end_time" placeholder="HH:MM:SS.mmm，留空到结尾"
+          @input="emit('update', 'end_time', ($event.target as HTMLInputElement).value || null)" />
       </div>
     </div>
 
@@ -1193,7 +1339,6 @@ git commit -m "feat: add 4 parameter tabs and CompressParams container"
 
 ```vue
 <script setup lang="ts">
-import { invoke } from '@tauri-apps/api/core'
 import type { CompressTask } from './types'
 
 defineProps<{ tasks: CompressTask[] }>()
@@ -1358,7 +1503,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
-import { defaultParams, applyPreset, PRESETS } from './types'
+import { defaultParams, applyPreset, PRESETS, TARGET_FORMATS } from './types'
 import type { CompressParams, CompressTask, VideoProbeInfo, PresetKey } from './types'
 import CompressModeTabs from './CompressModeTabs.vue'
 import CompressPresets from './CompressPresets.vue'
@@ -1373,6 +1518,7 @@ const tasks = ref<CompressTask[]>([])
 const probeInfo = ref<VideoProbeInfo | null>(null)
 const enlargeWarning = ref<string | null>(null)
 const busy = ref(false)
+const targetFormat = ref('mp4')
 
 const isCompressMode = computed(() => currentMode.value === 'compress')
 
@@ -1477,7 +1623,8 @@ async function startAll() {
   if (ids.length === 0) return
   busy.value = true
   try {
-    await invoke('start_compress', { taskIds: ids, params: params.value })
+    const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
+    await invoke('start_compress', { taskIds: ids, params: params.value, ...extra })
     await loadTasks()
   } finally { busy.value = false }
 }
@@ -1548,6 +1695,38 @@ onBeforeUnmount(() => { unlisten?.() })
     <!-- 模式 Tab -->
     <section class="glass section-pad">
       <CompressModeTabs :mode="currentMode" @update:mode="handleModeChange" />
+    </section>
+
+    <!-- 格式转换：目标格式选择 -->
+    <section v-if="currentMode === 'convert'" class="glass section-pad">
+      <div class="format-select">
+        <label>目标格式</label>
+        <select v-model="targetFormat">
+          <option v-for="f in TARGET_FORMATS" :key="f.ext" :value="f.ext">{{ f.label }} — {{ f.desc }}</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 提取音频：音频参数 -->
+    <section v-if="currentMode === 'extract_audio'" class="glass section-pad">
+      <div class="extract-audio-bar">
+        <div class="field">
+          <label>音频编码</label>
+          <select :value="params.audio_codec" @change="handleParamUpdate('audio_codec', ($event.target as HTMLSelectElement).value)">
+            <option value="libmp3lame">MP3</option>
+            <option value="aac">AAC</option>
+            <option value="libopus">Opus</option>
+            <option value="flac">FLAC (无损)</option>
+            <option value="copy">不转换</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>码率</label>
+          <select :value="params.audio_bitrate" @change="handleParamUpdate('audio_bitrate', ($event.target as HTMLSelectElement).value)">
+            <option v-for="b in ['96k','128k','160k','192k','256k','320k']" :key="b" :value="b">{{ b }}</option>
+          </select>
+        </div>
+      </div>
     </section>
 
     <!-- 预设栏（仅压缩模式显示） -->
@@ -1635,6 +1814,25 @@ onBeforeUnmount(() => { unlisten?.() })
 }
 .toggle-params:hover { color: var(--color-text-secondary); }
 
+/* 格式选择 */
+.format-select { display: flex; align-items: center; gap: 10px; }
+.format-select label { font-size: 11px; color: var(--color-text-muted); font-weight: 500; white-space: nowrap; }
+.format-select select {
+  height: 30px; padding: 0 8px; flex: 1;
+  border: 1px solid var(--color-input-border); border-radius: 6px;
+  background: var(--color-input-bg); color: var(--color-text); font-size: var(--font-size-xs);
+}
+
+/* 提取音频参数 */
+.extract-audio-bar { display: flex; gap: 12px; }
+.extract-audio-bar .field { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.extract-audio-bar .field label { font-size: 11px; color: var(--color-text-muted); font-weight: 500; }
+.extract-audio-bar .field select {
+  height: 30px; padding: 0 8px;
+  border: 1px solid var(--color-input-border); border-radius: 6px;
+  background: var(--color-input-bg); color: var(--color-text); font-size: var(--font-size-xs);
+}
+
 /* 源文件信息 */
 .probe-info {
   display: flex; gap: 12px; font-size: 11px; color: var(--color-text-muted);
@@ -1665,7 +1863,7 @@ npx vue-tsc --noEmit 2>&1 | grep -E "^src" | head -20
 - [ ] **Step 4: Commit**
 
 ```bash
-git add src/components/Compress/ src/components/CompressWindow.vue
+git add src/components/compress/ src/components/CompressWindow.vue
 git commit -m "feat: rewrite CompressWindow as layout composing all sub-components"
 ```
 

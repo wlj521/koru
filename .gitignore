@@ -12,6 +12,7 @@ extension/node_modules/
 
 # Rust
 src-tauri/target/
+src-tauri/gen/
 
 # NMH
 nmh/target/

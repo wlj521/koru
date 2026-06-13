@@ -10,21 +10,11 @@ pub(crate) struct CompressStore {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct CompressParams {
-    pub mode: String,
-    pub encoder: Option<String>,
-    pub crf: Option<u32>,
-    pub preset: Option<String>,
-    pub resolution: Option<String>,
-    pub fps: Option<u32>,
-    pub audio_codec: Option<String>,
-    pub audio_bitrate: Option<String>,
-    pub audio_sample_rate: Option<u32>,
-    pub video_bitrate: Option<String>,
-    pub maxrate: Option<String>,
-    /// Target output size as a fraction of source (e.g. 0.35 = 35% of original).
-    /// When set, the engine calculates an exact target video bitrate.
-    #[serde(default)]
-    pub target_ratio: Option<f64>,
+    pub mode: String, // "convert" | "extract_audio"
+    pub audio_codec: Option<String>, // extract_audio: aac/libmp3lame/libopus/flac/copy
+    pub audio_bitrate: Option<String>, // extract_audio: 128k/192k/256k/320k
+    pub audio_sample_rate: Option<u32>, // extract_audio: 44100/48000
+    pub audio_channels: Option<String>, // extract_audio: 原始/立体声/单声道
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

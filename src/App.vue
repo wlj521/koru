@@ -9,7 +9,7 @@ import DetailPanel from './components/DetailPanel.vue'
 import DownloadInfoWindow from './components/DownloadInfoWindow.vue'
 import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
 import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
-import CompressWindow from './components/CompressWindow.vue'
+import CompressWindow from './components/compress/CompressWindow.vue'
 import SnowEffect from './components/SnowEffect.vue'
 
 const store = useDownloadStore()

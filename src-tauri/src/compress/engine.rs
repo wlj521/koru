@@ -261,85 +261,6 @@ impl CompressEngine {
         ];
 
         match params.mode.as_str() {
-            "compress" => {
-                args.push("-map".into());
-                args.push("0:v:0?".into());
-                args.push("-map".into());
-                args.push("0:a:0?".into());
-
-                if let Some(ref video_bitrate) = params.video_bitrate {
-                    args.push("-c:v".into());
-                    args.push(
-                        params.encoder.as_deref().unwrap_or("libx264").into(),
-                    );
-                    if let Some(preset) = &params.preset {
-                        args.push("-preset".into());
-                        args.push(preset.clone());
-                    }
-                    args.push("-b:v".into());
-                    args.push(video_bitrate.clone());
-                    // Add maxrate + bufsize to enforce bitrate cap (prevents overshooting)
-                    args.push("-maxrate".into());
-                    args.push(video_bitrate.clone());
-                    // bufsize = 2x bitrate for reasonable rate control window
-                    let br_kbps: u64 = video_bitrate
-                        .trim_end_matches('k')
-                        .trim_end_matches('K')
-                        .parse()
-                        .unwrap_or(0);
-                    if br_kbps > 0 {
-                        args.push("-bufsize".into());
-                        args.push(format!("{}k", br_kbps * 2));
-                    }
-                } else {
-                    let encoder = params.encoder.as_deref().unwrap_or("libx264");
-                    args.push("-c:v".into());
-                    args.push(encoder.into());
-
-                    if let Some(crf) = params.crf {
-                        args.push("-crf".into());
-                        args.push(crf.to_string());
-                    }
-                    if let Some(preset) = &params.preset {
-                        args.push("-preset".into());
-                        args.push(preset.clone());
-                    }
-                    if let Some(ref maxrate) = params.maxrate {
-                        args.push("-maxrate".into());
-                        args.push(maxrate.clone());
-                        let buf = maxrate.replace("k", "000").replace("K", "000");
-                        if let Ok(buf_val) = buf.parse::<u64>() {
-                            args.push("-bufsize".into());
-                            args.push(format!("{}k", buf_val / 1000));
-                        }
-                    }
-                }
-
-                if let Some(resolution) = &params.resolution {
-                    // Convert resolution string (e.g. "1080p", "720p") to ffmpeg scale filter
-                    let height = resolution.trim_end_matches('p').trim_end_matches('P');
-                    if height.parse::<u32>().is_ok() {
-                        args.push("-vf".into());
-                        args.push(format!("scale=-2:{height}"));
-                    }
-                }
-                if let Some(fps) = params.fps {
-                    args.push("-r".into());
-                    args.push(fps.to_string());
-                }
-
-                let audio_codec = params.audio_codec.as_deref().unwrap_or("aac");
-                args.push("-c:a".into());
-                args.push(audio_codec.into());
-                if let Some(bitrate) = &params.audio_bitrate {
-                    args.push("-b:a".into());
-                    args.push(bitrate.clone());
-                }
-                if let Some(sr) = params.audio_sample_rate {
-                    args.push("-ar".into());
-                    args.push(sr.to_string());
-                }
-            }
             "convert" => {
                 args.push("-map".into());
                 args.push("0".into());
@@ -362,9 +283,15 @@ impl CompressEngine {
                     args.push("-ar".into());
                     args.push(sr.to_string());
                 }
+                // 声道
+                match params.audio_channels.as_deref() {
+                    Some("立体声") => { args.push("-ac".into()); args.push("2".into()); }
+                    Some("单声道") => { args.push("-ac".into()); args.push("1".into()); }
+                    _ => {}
+                }
             }
             other => {
-                return Err(format!("unknown compress mode: {other}"));
+                return Err(format!("unknown mode: {other}"));
             }
         }
 
