@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { CompressTask } from './types'
+import type { ToolTask } from './types'
 
-defineProps<{ tasks: CompressTask[] }>()
+defineProps<{ tasks: ToolTask[] }>()
 const emit = defineEmits<{
   start: [taskId: number]
   cancel: [taskId: number]
-  delete: [task: CompressTask]
+  delete: [task: ToolTask]
 }>()
 
 function formatSize(bytes: number) {
@@ -16,25 +16,25 @@ function formatSize(bytes: number) {
   return `${size.toFixed(size >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
 }
 
-function progressClass(task: CompressTask) {
-  if (task.status === 'compressing') return 'fill fill-active'
+function progressClass(task: ToolTask) {
+  if (task.status === 'processing') return 'fill fill-active'
   if (task.status === 'completed') return 'fill fill-done'
   if (task.status === 'failed') return 'fill fill-failed'
   return 'fill'
 }
 
-function statusLabel(task: CompressTask) {
+function statusLabel(task: ToolTask) {
   const s = task.status
   const m = task.params?.mode
   if (s === 'pending') return '等待中'
-  if (s === 'compressing') return m === 'convert' ? '转换中' : '提取中'
+  if (s === 'processing') return m === 'convert' ? '转换中' : '提取中'
   if (s === 'completed') return m === 'convert' ? '已转换' : '已提取'
   if (s === 'failed') return task.error_message?.slice(0, 20) || '失败'
   return s
 }
 
 function badgeClass(status: string) {
-  if (status === 'compressing') return 'compressing'
+  if (status === 'processing') return 'processing'
   if (status === 'completed') return 'completed'
   if (status === 'failed') return 'failed'
   return ''
@@ -70,7 +70,7 @@ function badgeClass(status: string) {
           <button v-if="task.status==='pending'" class="icon-btn success" title="开始" @click="emit('start', task.id)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           </button>
-          <button v-if="task.status==='compressing'" class="icon-btn warning" title="取消" @click="emit('cancel', task.id)">
+          <button v-if="task.status==='processing'" class="icon-btn warning" title="取消" @click="emit('cancel', task.id)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
           </button>
           <button class="icon-btn danger" title="删除" @click="emit('delete', task)">
@@ -117,8 +117,8 @@ function badgeClass(status: string) {
   color: var(--color-text-secondary); background: var(--color-panel);
 }
 .status-badge::before { content:''; width:6px; height:6px; border-radius:50%; background: var(--color-text-muted); }
-.status-badge.compressing { color: var(--color-status-downloading); background: var(--color-status-downloading-bg); }
-.status-badge.compressing::before { background: var(--color-status-downloading); animation: pulse 2s infinite; }
+.status-badge.processing { color: var(--color-status-downloading); background: var(--color-status-downloading-bg); }
+.status-badge.processing::before { background: var(--color-status-downloading); animation: pulse 2s infinite; }
 .status-badge.completed { color: var(--color-status-completed); background: var(--color-status-completed-bg); }
 .status-badge.completed::before { background: var(--color-status-completed); }
 .status-badge.failed { color: var(--color-status-failed); background: var(--color-status-failed-bg); }

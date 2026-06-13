@@ -9,7 +9,7 @@ import DetailPanel from './components/DetailPanel.vue'
 import DownloadInfoWindow from './components/DownloadInfoWindow.vue'
 import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
 import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
-import CompressWindow from './components/compress/CompressWindow.vue'
+import ToolsWindow from './components/tools/ToolsWindow.vue'
 import SnowEffect from './components/SnowEffect.vue'
 
 const store = useDownloadStore()
@@ -21,7 +21,7 @@ const windowMode = computed(() => {
   if (currentLabel.startsWith('download-request-')) return 'request'
   if (currentLabel.startsWith('download-progress-')) return 'progress'
   if (currentLabel.startsWith('download-complete-')) return 'complete'
-  if (currentLabel === 'compress') return 'compress'
+  if (currentLabel === 'tools') return 'tools'
   return 'main'
 })
 
@@ -41,7 +41,7 @@ onBeforeUnmount(() => {
   <DownloadInfoWindow v-if="windowMode === 'request'" />
   <DownloadProgressWindow v-else-if="windowMode === 'progress'" />
   <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
-  <CompressWindow v-else-if="windowMode === 'compress'" />
+  <ToolsWindow v-else-if="windowMode === 'tools'" />
   <template v-else>
     <SnowEffect />
     <main class="app-shell">

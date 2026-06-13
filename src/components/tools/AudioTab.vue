@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { CompressParams } from './types'
-defineProps<{ params: CompressParams }>()
+import type { ToolParams } from './types'
+defineProps<{ params: ToolParams }>()
 const emit = defineEmits<{ update: [field: string, value: any] }>()
 
 const codecOpts = [

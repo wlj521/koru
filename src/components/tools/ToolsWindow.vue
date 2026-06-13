@@ -4,15 +4,15 @@ import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
 import { defaultParams, CONVERT_FORMATS } from './types'
-import type { CompressParams, CompressTask } from './types'
-import CompressModeTabs from './CompressModeTabs.vue'
-import CompressAudioTab from './CompressAudioTab.vue'
-import CompressFileList from './CompressFileList.vue'
+import type { ToolParams, ToolTask } from './types'
+import ModeTabs from './ModeTabs.vue'
+import AudioTab from './AudioTab.vue'
+import FileList from './FileList.vue'
 
-const params = ref<CompressParams>(defaultParams())
+const params = ref<ToolParams>(defaultParams())
 const currentMode = ref('convert')
 const targetFormat = ref('mp4')
-const tasks = ref<CompressTask[]>([])
+const tasks = ref<ToolTask[]>([])
 const busy = ref(false)
 
 const modeVerb = computed(() => {
@@ -21,7 +21,7 @@ const modeVerb = computed(() => {
 
 const pendingCount = computed(() => tasks.value.filter(t => t.status === 'pending').length)
 const statusSummary = computed(() => {
-  const c = tasks.value.filter(t => t.status === 'compressing').length
+  const c = tasks.value.filter(t => t.status === 'processing').length
   const p = pendingCount.value
   const parts: string[] = []
   if (c > 0) parts.push(`${modeVerb.value}中 ${c}/${tasks.value.length}`)
@@ -54,7 +54,7 @@ async function selectFiles() {
   busy.value = true
   try {
     const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
-    await invoke<number[]>('add_compress_tasks', { files, params: params.value, ...extra })
+    await invoke<number[]>('add_tool_tasks', { files, params: params.value, ...extra })
     await loadTasks()
   } finally { busy.value = false }
 }
@@ -63,12 +63,12 @@ async function selectFolder() {
   const selected = await open({ directory: true })
   if (!selected) return
   const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
-  await invoke<number[]>('add_compress_tasks', { files: [selected], params: params.value, ...extra })
+  await invoke<number[]>('add_tool_tasks', { files: [selected], params: params.value, ...extra })
   await loadTasks()
 }
 
 async function loadTasks() {
-  try { tasks.value = await invoke<CompressTask[]>('list_compress_tasks') }
+  try { tasks.value = await invoke<ToolTask[]>('list_tool_tasks') }
   catch { tasks.value = [] }
 }
 
@@ -77,26 +77,26 @@ async function startAll() {
   if (ids.length === 0) return
   busy.value = true
   try {
-    await invoke('start_compress', { taskIds: ids, params: params.value })
+    await invoke('start_tools', { taskIds: ids, params: params.value })
     await loadTasks()
   } finally { busy.value = false }
 }
 
 async function cancelTask(taskId: number) {
   busy.value = true
-  try { await invoke('cancel_compress', { taskId }); await loadTasks() }
+  try { await invoke('cancel_tool', { taskId }); await loadTasks() }
   finally { busy.value = false }
 }
 
-async function deleteTask(task: CompressTask) {
-  if (task.status === 'compressing') await invoke('cancel_compress', { taskId: task.id })
-  await invoke('delete_compress_task', { taskId: task.id })
+async function deleteTask(task: ToolTask) {
+  if (task.status === 'processing') await invoke('cancel_tool', { taskId: task.id })
+  await invoke('delete_tool_task', { taskId: task.id })
   await loadTasks()
 }
 
 async function clearDone() {
   busy.value = true
-  try { await invoke('cleanup_compress_tasks'); await loadTasks() }
+  try { await invoke('cleanup_tool_tasks'); await loadTasks() }
   finally { busy.value = false }
 }
 
@@ -106,16 +106,15 @@ const hasDone = computed(() => tasks.value.some(t => t.status === 'completed' ||
 let unlisten: (() => void) | null = null
 onMounted(async () => {
   await loadTasks()
-  unlisten = await listen('compress-tasks-changed', () => void loadTasks())
+  unlisten = await listen('tools-tasks-changed', () => void loadTasks())
 })
 onBeforeUnmount(() => { unlisten?.() })
 </script>
 
 <template>
-  <main class="compress-window">
-    <!-- 操作栏：模式 + 格式/音频 + 文件按钮 + 开始/清空 -->
+  <main class="tools-window">
     <header class="action-bar glass">
-      <CompressModeTabs :mode="currentMode" @update:mode="handleModeChange" />
+      <ModeTabs :mode="currentMode" @update:mode="handleModeChange" />
 
       <div v-if="currentMode === 'convert'" class="inline-control">
         <label>目标格式</label>
@@ -163,15 +162,13 @@ onBeforeUnmount(() => { unlisten?.() })
       </button>
     </header>
 
-    <!-- 文件列表 -->
     <section class="task-list glass">
-      <CompressFileList :tasks="tasks"
-        @start="id => invoke('start_compress', { taskIds: [id], params }).then(loadTasks)"
+      <FileList :tasks="tasks"
+        @start="id => invoke('start_tools', { taskIds: [id], params }).then(loadTasks)"
         @cancel="cancelTask"
         @delete="deleteTask" />
     </section>
 
-    <!-- 状态栏 -->
     <footer class="status-bar glass">
       <span class="status-text">{{ statusSummary }}</span>
     </footer>
@@ -179,23 +176,22 @@ onBeforeUnmount(() => { unlisten?.() })
 </template>
 
 <style scoped>
-.compress-window, .compress-window * { box-sizing: border-box; }
-.compress-window {
+.tools-window, .tools-window * { box-sizing: border-box; }
+.tools-window {
   width: 100vw; height: 100vh; display: flex; flex-direction: column;
   gap: 6px; padding: 6px; overflow: hidden;
   color: var(--color-text); background: var(--bg-gradient);
   font-family: var(--font-sans); font-size: var(--font-size-base);
   -webkit-font-smoothing: antialiased;
 }
-.compress-window::before {
+.tools-window::before {
   content: ''; position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 80% 60% at 20% 10%, var(--color-primary-glow) 0%, transparent 60%);
   z-index: 0;
 }
-.compress-window > * { position: relative; z-index: 1; }
+.tools-window > * { position: relative; z-index: 1; }
 .glass { border-radius: var(--radius-lg); }
 
-/* 操作栏 */
 .action-bar {
   flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
   padding: 8px 12px; min-height: 44px;

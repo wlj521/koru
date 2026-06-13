@@ -1,4 +1,4 @@
-export interface CompressParams {
+export interface ToolParams {
   mode: string
   audio_codec: string | null
   audio_bitrate: string | null
@@ -6,13 +6,13 @@ export interface CompressParams {
   audio_channels: string | null
 }
 
-export interface CompressTask {
+export interface ToolTask {
   id: number
   input_path: string
   output_path: string
   filename: string
   preset: string | null
-  params: CompressParams | null
+  params: ToolParams | null
   status: string
   file_size: number
   progress: number
@@ -31,7 +31,7 @@ export const CONVERT_FORMATS = [
   { ext: 'mov', label: 'MOV', desc: 'Apple 生态兼容' },
 ] as const
 
-export function defaultParams(): CompressParams {
+export function defaultParams(): ToolParams {
   return {
     mode: 'convert',
     audio_codec: 'libmp3lame',

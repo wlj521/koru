@@ -4,34 +4,34 @@ use std::time::Instant;
 
 use tauri::{Emitter, Manager};
 
-use crate::compress::engine::{CompressEngine, VideoProbeInfo};
-use crate::compress::store::{CompressParams, CompressStore, CompressTaskRow};
+use crate::tools::engine::ToolEngine;
+use crate::tools::store::{ToolParams, ToolStore, ToolTaskRow};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::utils::mutex::SafeLock;
 
 #[derive(Clone)]
-pub(crate) struct CompressState {
-    pub store: Arc<Mutex<CompressStore>>,
-    pub engine: CompressEngine,
+pub(crate) struct ToolState {
+    pub store: Arc<Mutex<ToolStore>>,
+    pub engine: ToolEngine,
     pub running: Arc<Mutex<std::collections::HashMap<i64, Arc<AtomicBool>>>>,
 }
 
-impl CompressState {
-    pub fn new(store: CompressStore, ffmpeg: &Ffmpeg) -> Self {
+impl ToolState {
+    pub fn new(store: ToolStore, ffmpeg: &Ffmpeg) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
-            engine: CompressEngine::new(ffmpeg.binary().to_string()),
+            engine: ToolEngine::new(ffmpeg.binary().to_string()),
             running: Arc::new(Mutex::new(std::collections::HashMap::new())),
         }
     }
 }
 
-fn start_compress_task(
-    state: &CompressState,
+fn start_tool_task(
+    state: &ToolState,
     task_id: i64,
     input_path: String,
     output_path: String,
-    mut params: CompressParams,
+    mut params: ToolParams,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     {
@@ -47,11 +47,11 @@ fn start_compress_task(
         .safe_lock()
         .insert(task_id, Arc::clone(&cancel));
 
-    state.store.safe_lock().update_status(task_id, "compressing")?;
+    state.store.safe_lock().update_status(task_id, "processing")?;
     state.store.safe_lock().update_progress(task_id, 0.0)?;
 
     // Emit immediately so UI shows the task as compressing with 0%
-    let _ = app.emit("compress-tasks-changed", ());
+    let _ = app.emit("tools-tasks-changed", ());
 
     let engine_bin = state.engine.binary().to_string();
     let store = Arc::clone(&state.store);
@@ -63,40 +63,16 @@ fn start_compress_task(
         let output = std::path::PathBuf::from(&output_path);
 
         let result = if input.exists() {
-            let engine = CompressEngine::new(engine_bin);
+            let engine = ToolEngine::new(engine_bin);
 
-            // Probe source BEFORE spawning ffmpeg (avoids Windows file-lock issues)
-            let probe_result = engine.probe(&input).await;
-            let probe_info = match probe_result {
-                Ok(info) => Some(info),
-                Err(e) => {
-                    eprintln!("[compress] WARN: ffprobe failed for {}: {}", input.display(), e);
-                    None
-                }
-            };
             let file_size = std::fs::metadata(&input).map(|m| m.len()).unwrap_or(0);
 
-            // Get duration: prefer ffprobe, fallback to estimating from bitrate + file_size
-            let source_duration = probe_info.as_ref().and_then(|i| i.duration);
-            let source_bitrate = probe_info.as_ref().and_then(|i| i.bitrate);
-            let duration = source_duration.or_else(|| {
-                // Fallback: estimate duration from file_size / bitrate
-                if let (Some(br), true) = (source_bitrate, file_size > 0) {
-                    if br > 0 {
-                        let est = (file_size as f64 * 8.0) / br as f64;
-                        eprintln!("[compress] probe duration missing, estimated {:.1}s from bitrate {}bps + size {}B", est, br, file_size);
-                        return Some(est);
-                    }
-                }
-                None
-            });
+            // Probe duration for progress tracking
+            let source_duration = engine.probe(&input).await.ok().and_then(|i| i.duration);
 
-            eprintln!("[compress] task={task_id} mode={} file_size={}",
-                params.mode, file_size);
+            eprintln!("[compress] task={task_id} mode={} file_size={}", params.mode, file_size);
 
             // Pass probed duration to engine for progress tracking
-            let source_duration = duration;
-
             let store_clone = Arc::clone(&store);
             let tid = task_id;
             let last_emit = Arc::new(Mutex::new(Instant::now()));
@@ -104,7 +80,7 @@ fn start_compress_task(
             let app_cb = app_clone.clone();
             let cancel_flag = Arc::clone(&cancel);
             engine
-                .compress_with_progress(&input, &output, &params, source_duration, Some(move |progress| {
+                .process_with_progress(&input, &output, &params, source_duration, Some(move |progress| {
                     let _ = store_clone.safe_lock().update_progress(tid, progress);
                     let pct = progress as u32;
                     let old_pct = last_pct.fetch_max(pct, Ordering::Relaxed);
@@ -112,7 +88,7 @@ fn start_compress_task(
                     let mut last = last_emit.safe_lock();
                     if pct_changed || last.elapsed().as_secs() >= 2 {
                         *last = Instant::now();
-                        let _ = app_cb.emit("compress-tasks-changed", ());
+                        let _ = app_cb.emit("tools-tasks-changed", ());
                     }
                 }), Some(cancel_flag))
                 .await
@@ -131,15 +107,15 @@ fn start_compress_task(
             let _ = store.safe_lock().mark_completed(task_id);
         }
 
-        let _ = app.emit("compress-tasks-changed", ());
+        let _ = app.emit("tools-tasks-changed", ());
     });
 
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), String> {
-    let label = "compress";
+pub(crate) async fn open_tools_window(app: tauri::AppHandle) -> Result<(), String> {
+    let label = "tools";
     if let Some(window) = app.get_webview_window(label) {
         let _ = window.show();
         let _ = window.set_focus();
@@ -171,11 +147,11 @@ pub(crate) async fn open_compress_window(app: tauri::AppHandle) -> Result<(), St
 }
 
 #[tauri::command]
-pub(crate) async fn add_compress_tasks(
+pub(crate) async fn add_tool_tasks(
     files: Vec<String>,
-    params: CompressParams,
+    params: ToolParams,
     target_format: Option<String>,
-    state: tauri::State<'_, CompressState>,
+    state: tauri::State<'_, ToolState>,
 ) -> Result<Vec<i64>, String> {
     let mut ids = Vec::new();
 
@@ -214,7 +190,7 @@ pub(crate) async fn add_compress_tasks(
 
         // Build output filename
         let output_path = loop {
-            let name = format!("compressed_{stem}.{output_ext}");
+            let name = format!("output_{stem}.{output_ext}");
             let candidate = std::path::Path::new(&output_dir).join(name);
             if !candidate.exists() {
                 break candidate.to_string_lossy().into_owned();
@@ -238,10 +214,10 @@ pub(crate) async fn add_compress_tasks(
 }
 
 #[tauri::command]
-pub(crate) async fn start_compress(
+pub(crate) async fn start_tools(
     task_ids: Vec<i64>,
-    params: Option<CompressParams>,
-    state: tauri::State<'_, CompressState>,
+    params: Option<ToolParams>,
+    state: tauri::State<'_, ToolState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     // If params provided from UI, update all pending tasks first
@@ -258,7 +234,7 @@ pub(crate) async fn start_compress(
     };
 
     for task in tasks {
-        let params = task.params.clone().unwrap_or(CompressParams {
+        let params = task.params.clone().unwrap_or(ToolParams {
             mode: "convert".into(),
             audio_codec: None,
             audio_bitrate: None,
@@ -266,7 +242,7 @@ pub(crate) async fn start_compress(
             audio_channels: None,
         });
 
-        start_compress_task(
+        start_tool_task(
             &state,
             task.id,
             task.input_path,
@@ -276,57 +252,48 @@ pub(crate) async fn start_compress(
         )?;
     }
 
-    let _ = app.emit("compress-tasks-changed", ());
+    let _ = app.emit("tools-tasks-changed", ());
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn cancel_compress(
+pub(crate) async fn cancel_tool(
     task_id: i64,
-    state: tauri::State<'_, CompressState>,
+    state: tauri::State<'_, ToolState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     if let Some(cancel) = state.running.safe_lock().remove(&task_id) {
         cancel.store(true, Ordering::SeqCst);
     }
     state.store.safe_lock().update_status(task_id, "pending")?;
-    let _ = app.emit("compress-tasks-changed", ());
+    let _ = app.emit("tools-tasks-changed", ());
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn list_compress_tasks(
-    state: tauri::State<'_, CompressState>,
-) -> Result<Vec<CompressTaskRow>, String> {
+pub(crate) async fn list_tool_tasks(
+    state: tauri::State<'_, ToolState>,
+) -> Result<Vec<ToolTaskRow>, String> {
     state.store.safe_lock().list_tasks()
 }
 
 #[tauri::command]
-pub(crate) async fn cleanup_compress_tasks(
-    state: tauri::State<'_, CompressState>,
+pub(crate) async fn cleanup_tool_tasks(
+    state: tauri::State<'_, ToolState>,
     app: tauri::AppHandle,
 ) -> Result<u64, String> {
     let count = state.store.safe_lock().delete_done_tasks()?;
-    let _ = app.emit("compress-tasks-changed", ());
+    let _ = app.emit("tools-tasks-changed", ());
     Ok(count)
 }
 
 #[tauri::command]
-pub(crate) async fn delete_compress_task(
+pub(crate) async fn delete_tool_task(
     task_id: i64,
-    state: tauri::State<'_, CompressState>,
+    state: tauri::State<'_, ToolState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     state.store.safe_lock().delete_task(task_id)?;
-    let _ = app.emit("compress-tasks-changed", ());
+    let _ = app.emit("tools-tasks-changed", ());
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) async fn probe_video(
-    path: String,
-    state: tauri::State<'_, CompressState>,
-) -> Result<VideoProbeInfo, String> {
-    let engine = CompressEngine::new(state.engine.binary().to_string());
-    engine.probe(std::path::Path::new(&path)).await
 }

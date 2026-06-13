@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
-use super::store::CompressParams;
+use super::store::ToolParams;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct VideoProbeInfo {
@@ -21,11 +21,11 @@ pub(crate) struct VideoProbeInfo {
 
 #[derive(Clone)]
 #[allow(dead_code)]
-pub(crate) struct CompressEngine {
+pub(crate) struct ToolEngine {
     ffmpeg_bin: String,
 }
 
-impl CompressEngine {
+impl ToolEngine {
     pub fn new(ffmpeg_bin: String) -> Self {
         Self { ffmpeg_bin }
     }
@@ -130,11 +130,11 @@ impl CompressEngine {
         })
     }
 
-    pub async fn compress_with_progress<F>(
+    pub async fn process_with_progress<F>(
         &self,
         input: &Path,
         output: &Path,
-        params: &CompressParams,
+        params: &ToolParams,
         total_duration: Option<f64>,
         on_progress: Option<F>,
         cancel: Option<Arc<AtomicBool>>,
@@ -249,7 +249,7 @@ impl CompressEngine {
         &self,
         input: &Path,
         output: &Path,
-        params: &CompressParams,
+        params: &ToolParams,
     ) -> Result<Vec<String>, String> {
         let mut args: Vec<String> = vec![
             "-y".into(),

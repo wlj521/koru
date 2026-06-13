@@ -4,12 +4,12 @@ use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
 #[allow(dead_code)]
-pub(crate) struct CompressStore {
+pub(crate) struct ToolStore {
     conn: Connection,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CompressParams {
+pub(crate) struct ToolParams {
     pub mode: String, // "convert" | "extract_audio"
     pub audio_codec: Option<String>, // extract_audio: aac/libmp3lame/libopus/flac/copy
     pub audio_bitrate: Option<String>, // extract_audio: 128k/192k/256k/320k
@@ -18,13 +18,13 @@ pub(crate) struct CompressParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CompressTaskRow {
+pub(crate) struct ToolTaskRow {
     pub id: i64,
     pub input_path: String,
     pub output_path: String,
     pub filename: String,
     pub preset: Option<String>,
-    pub params: Option<CompressParams>,
+    pub params: Option<ToolParams>,
     pub status: String,
     pub file_size: u64,
     pub progress: f64,
@@ -33,7 +33,7 @@ pub(crate) struct CompressTaskRow {
 }
 
 #[allow(dead_code)]
-impl CompressStore {
+impl ToolStore {
     pub fn open(db_path: &Path) -> Result<Self, String> {
         let conn = Connection::open(db_path).map_err(|e| format!("open compress db: {e}"))?;
         let store = Self { conn };
@@ -44,7 +44,7 @@ impl CompressStore {
     fn migrate(&self) -> Result<(), String> {
         self.conn
             .execute_batch(
-                "CREATE TABLE IF NOT EXISTS compress_tasks (
+                "CREATE TABLE IF NOT EXISTS tool_tasks (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     input_path TEXT NOT NULL,
                     output_path TEXT NOT NULL,
@@ -68,14 +68,14 @@ impl CompressStore {
         output_path: &str,
         filename: &str,
         preset: Option<&str>,
-        params: Option<&CompressParams>,
+        params: Option<&ToolParams>,
         file_size: u64,
     ) -> Result<i64, String> {
         let params_json = params
             .map(|p| serde_json::to_string(p).unwrap_or_default());
         self.conn
             .execute(
-                "INSERT INTO compress_tasks (input_path, output_path, filename, preset, params, file_size)
+                "INSERT INTO tool_tasks (input_path, output_path, filename, preset, params, file_size)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     input_path,
@@ -90,17 +90,17 @@ impl CompressStore {
         Ok(self.conn.last_insert_rowid())
     }
 
-    pub fn list_tasks(&self) -> Result<Vec<CompressTaskRow>, String> {
+    pub fn list_tasks(&self) -> Result<Vec<ToolTaskRow>, String> {
         let mut stmt = self
             .conn
             .prepare(
                 "SELECT id, input_path, output_path, filename, preset, params, status, file_size, progress, error_message, created_at
-                 FROM compress_tasks ORDER BY created_at DESC",
+                 FROM tool_tasks ORDER BY created_at DESC",
             )
             .map_err(|e| format!("prepare list: {e}"))?;
 
         let rows = stmt
-            .query_map([], row_to_compress_task)
+            .query_map([], row_to_tool_task)
             .map_err(|e| format!("query list: {e}"))?;
 
         let mut result = Vec::new();
@@ -110,17 +110,17 @@ impl CompressStore {
         Ok(result)
     }
 
-    pub fn get_task(&self, task_id: i64) -> Result<Option<CompressTaskRow>, String> {
+    pub fn get_task(&self, task_id: i64) -> Result<Option<ToolTaskRow>, String> {
         let mut stmt = self
             .conn
             .prepare(
                 "SELECT id, input_path, output_path, filename, preset, params, status, file_size, progress, error_message, created_at
-                 FROM compress_tasks WHERE id = ?1",
+                 FROM tool_tasks WHERE id = ?1",
             )
             .map_err(|e| format!("prepare get: {e}"))?;
 
         let mut rows = stmt
-            .query_map(params![task_id], row_to_compress_task)
+            .query_map(params![task_id], row_to_tool_task)
             .map_err(|e| format!("query get: {e}"))?;
 
         match rows.next() {
@@ -132,7 +132,7 @@ impl CompressStore {
     pub fn update_status(&self, task_id: i64, status: &str) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE compress_tasks SET status = ?1 WHERE id = ?2",
+                "UPDATE tool_tasks SET status = ?1 WHERE id = ?2",
                 params![status, task_id],
             )
             .map_err(|e| format!("update status: {e}"))?;
@@ -142,7 +142,7 @@ impl CompressStore {
     pub fn update_progress(&self, task_id: i64, progress: f64) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE compress_tasks SET progress = ?1 WHERE id = ?2",
+                "UPDATE tool_tasks SET progress = ?1 WHERE id = ?2",
                 params![progress, task_id],
             )
             .map_err(|e| format!("update progress: {e}"))?;
@@ -152,7 +152,7 @@ impl CompressStore {
     pub fn update_file_size(&self, task_id: i64, file_size: u64) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE compress_tasks SET file_size = ?1 WHERE id = ?2",
+                "UPDATE tool_tasks SET file_size = ?1 WHERE id = ?2",
                 params![file_size as i64, task_id],
             )
             .map_err(|e| format!("update file size: {e}"))?;
@@ -162,7 +162,7 @@ impl CompressStore {
     pub fn mark_failed(&self, task_id: i64, error_message: &str) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE compress_tasks SET status = 'failed', error_message = ?1 WHERE id = ?2",
+                "UPDATE tool_tasks SET status = 'failed', error_message = ?1 WHERE id = ?2",
                 params![error_message, task_id],
             )
             .map_err(|e| format!("mark failed: {e}"))?;
@@ -172,7 +172,7 @@ impl CompressStore {
     pub fn mark_completed(&self, task_id: i64) -> Result<(), String> {
         self.conn
             .execute(
-                "UPDATE compress_tasks SET status = 'completed', progress = 100 WHERE id = ?1",
+                "UPDATE tool_tasks SET status = 'completed', progress = 100 WHERE id = ?1",
                 params![task_id],
             )
             .map_err(|e| format!("mark completed: {e}"))?;
@@ -182,17 +182,17 @@ impl CompressStore {
     pub fn delete_task(&self, task_id: i64) -> Result<(), String> {
         self.conn
             .execute(
-                "DELETE FROM compress_tasks WHERE id = ?1",
+                "DELETE FROM tool_tasks WHERE id = ?1",
                 params![task_id],
             )
             .map_err(|e| format!("delete: {e}"))?;
         Ok(())
     }
 
-    pub fn update_params(&self, task_ids: &[i64], params: &CompressParams) -> Result<(), String> {
+    pub fn update_params(&self, task_ids: &[i64], params: &ToolParams) -> Result<(), String> {
         let json = serde_json::to_string(params).map_err(|e| format!("serialize params: {e}"))?;
         let mut stmt = self.conn
-            .prepare("UPDATE compress_tasks SET params = ?1, preset = ?2 WHERE id = ?3 AND status = 'pending'")
+            .prepare("UPDATE tool_tasks SET params = ?1, preset = ?2 WHERE id = ?3 AND status = 'pending'")
             .map_err(|e| format!("prepare update params: {e}"))?;
         for &id in task_ids {
             stmt.execute(params![json, params.mode, id])
@@ -205,7 +205,7 @@ impl CompressStore {
         let affected = self
             .conn
             .execute(
-                "DELETE FROM compress_tasks WHERE status IN ('completed', 'failed')",
+                "DELETE FROM tool_tasks WHERE status IN ('completed', 'failed')",
                 [],
             )
             .map_err(|e| format!("delete done: {e}"))?;
@@ -213,15 +213,15 @@ impl CompressStore {
     }
 }
 
-fn row_to_compress_task(row: &Row) -> rusqlite::Result<CompressTaskRow> {
+fn row_to_tool_task(row: &Row) -> rusqlite::Result<ToolTaskRow> {
     let params_json: Option<String> = row.get(5)?;
-    let params: Option<CompressParams> = params_json.and_then(|json| {
+    let params: Option<ToolParams> = params_json.and_then(|json| {
         serde_json::from_str(&json).map_err(|e| {
             eprintln!("[compress] corrupted params json: {e}");
         }).ok()
     });
 
-    Ok(CompressTaskRow {
+    Ok(ToolTaskRow {
         id: row.get(0)?,
         input_path: row.get(1)?,
         output_path: row.get(2)?,
