@@ -124,8 +124,10 @@ impl Ffmpeg {
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = self.new_command()
+        let mut child = self.new_command()
             .args([
+                "-y",
+                "-hide_banner",
                 "-i",
                 &input.to_string_lossy(),
                 "-c",
@@ -134,17 +136,23 @@ impl Ffmpeg {
             ])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status()
-            .await
+            .spawn()
             .map_err(|e| format!("ffmpeg remux: {e}"))?;
 
-        if !status.success() {
-            return Err(format!(
+        // remux 只是换容器，不会很慢。超时 120 秒。
+        match tokio::time::timeout(std::time::Duration::from_secs(120), child.wait()).await {
+            Ok(Ok(status)) if status.success() => Ok(()),
+            Ok(Ok(status)) => Err(format!(
                 "ffmpeg remux failed with exit code {:?}",
                 status.code()
-            ));
+            )),
+            Ok(Err(e)) => Err(format!("ffmpeg remux error: {e}")),
+            Err(_) => {
+                // 超时：尝试杀进程。
+                let _ = child.kill().await;
+                Err("ffmpeg remux 超时（120秒）".to_string())
+            }
         }
-        Ok(())
     }
 
     pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {

@@ -157,6 +157,10 @@ export function isMediaRequest(url: string) {
     || lower.includes('douyinvod.com')
     || lower.includes('googlevideo.com')
     || isXhsVideoRequest(url)
+    // 动漫站常见的 m3u8 路径伪装（URL 不带 .m3u8 后缀时兜底）
+    || /\/m3u8?(\/|\.php)/i.test(lower)
+    || lower.includes('/playlist.m3u8')
+    || /\/hls\/.*\.m3u8/i.test(lower)
 }
 
 export function isAudioRequest(url: string) {

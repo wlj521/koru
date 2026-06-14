@@ -59,9 +59,11 @@ export function candidateFromVideo(video: HTMLVideoElement): Candidate | null {
 
 function detectGeneric(): Candidate[] {
   const items: Candidate[] = []
-  const dlExtensions = ['.mp4', '.mkv', '.mp3', '.zip', '.pdf', '.m3u8', '.mpd', '.webm']
 
-  document.querySelectorAll<HTMLSourceElement>('video > source').forEach(source => {
+  // 只收播放器标签上的流媒体地址（<video>/<source>）。
+  // 动漫站页面的 <a href=".mp4"> 几乎都是广告/下载按钮/其他剧集的噪声，
+  // 不应作为候选——generic-main.ts 已专门通过 fetch/XHR 劫持精准捕获 m3u8。
+  document.querySelectorAll<HTMLSourceElement>('video source').forEach(source => {
     if (!source.src) return
     items.push({
       url: source.src,
@@ -78,18 +80,6 @@ function detectGeneric(): Candidate[] {
       filename: video.src.split('/').pop() || 'video.mp4',
       mimeType: 'video/mp4',
       source: 'video',
-    })
-  })
-
-  document.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(anchor => {
-    const href = anchor.href.split('?')[0].toLowerCase()
-    const ext = `.${href.split('.').pop() || ''}`
-    if (!dlExtensions.includes(ext)) return
-    items.push({
-      url: anchor.href,
-      filename: anchor.download || anchor.href.split('/').pop() || 'download',
-      mimeType: 'application/octet-stream',
-      source: 'link',
     })
   })
 
