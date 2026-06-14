@@ -269,7 +269,7 @@ async fn confirm_pending_download(
             output_format: pending.output_format,
             content_length: pending.content_length,
             subtitle_urls: pending.subtitle_urls,
-            subtitle_langs: subtitle_langs,
+            subtitle_langs,
         },
         start_immediately,
     )

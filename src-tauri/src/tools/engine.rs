@@ -52,12 +52,11 @@ impl ToolEngine {
             let candidate = parent.join(&fname);
             if candidate.exists() {
                 candidate.to_string_lossy().into_owned()
-            } else {
+            } else if parent.join("ffprobe.exe").exists() {
                 // Fallback: try ffprobe.exe in same directory
-                parent.join("ffprobe.exe")
-                    .exists()
-                    .then(|| parent.join("ffprobe.exe").to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "ffprobe".into())
+                parent.join("ffprobe.exe").to_string_lossy().into_owned()
+            } else {
+                "ffprobe".into()
             }
         };
 

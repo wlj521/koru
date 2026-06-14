@@ -31,7 +31,7 @@ fn start_tool_task(
     task_id: i64,
     input_path: String,
     output_path: String,
-    mut params: ToolParams,
+    params: ToolParams,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     {
