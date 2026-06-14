@@ -38,3 +38,4 @@ src-tauri/nsis/browser-integration.nsh
 .codex-run/
 .codegraph/
 .reasonix/
+reasonix.toml

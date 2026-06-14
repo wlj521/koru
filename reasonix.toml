@@ -58,7 +58,7 @@ enabled = true   # language server tools; servers launch lazily when used
 # Rules are "Tool" or "Tool(specifier)"; e.g. Bash(go test:*), Edit(src/**).
 mode  = "ask"
 # deny = ["Bash(rm -rf*)", "Bash(git push*)"]   # hard-blocked in every mode
-allow = ["Bash(cd \"D:\\project\\person\\koru\\src-tauri\" && cargo clippy -- -W unused_mut -W clippy::redundant_field_names -W clippy::obfuscated_if_else)"]
+allow = ["Bash(cd \"D:\\project\\person\\koru\\src-tauri\" && cargo clippy -- -W unused_mut -W clippy::redundant_field_names -W clippy::obfuscated_if_else)", "task"]
 # ask = ["Edit(src/**)"]   # force a prompt even if otherwise allowed
 
 [sandbox]
