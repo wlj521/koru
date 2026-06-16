@@ -208,3 +208,115 @@ pub(crate) async fn resolve_cntv_url(
     );
     select_cntv_hls_url(info)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_classify_cntv_stream_url() {
+        assert_eq!(
+            classify_cntv_stream_url("https://newcntv.qcloudcdn.com/asp/hls/main/0303000a/3/default/abc/main.m3u8"),
+            CntvStreamKind::PlainHls
+        );
+        assert_eq!(
+            classify_cntv_stream_url("https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/0303000a/3/default/abc/main.m3u8"),
+            CntvStreamKind::H5eEncrypted
+        );
+        assert_eq!(
+            classify_cntv_stream_url("https://example.com/asp/enc/hls/main/abc/main.m3u8"),
+            CntvStreamKind::EncEncrypted
+        );
+        assert_eq!(
+            classify_cntv_stream_url("https://dhls2.cntv.qcloudcdn.com/asp/enc2/hls/main/abc/main.m3u8"),
+            CntvStreamKind::Enc2Encrypted
+        );
+        assert_eq!(
+            classify_cntv_stream_url("https://example.com/video.mp4"),
+            CntvStreamKind::Unknown
+        );
+    }
+
+    #[test]
+    fn test_classify_case_insensitive() {
+        assert_eq!(
+            classify_cntv_stream_url("https://example.com/ASP/HLS/MAIN/abc/main.m3u8"),
+            CntvStreamKind::PlainHls
+        );
+        assert_eq!(
+            classify_cntv_stream_url("https://example.com/ASP/H5E/HLS/abc/main.m3u8"),
+            CntvStreamKind::H5eEncrypted
+        );
+    }
+
+    #[test]
+    fn test_is_cctv_or_cntv_url() {
+        assert!(is_cctv_or_cntv_url("https://v.cctv.com/2026/05/19/VIDEOabc.shtml"));
+        assert!(is_cctv_or_cntv_url("https://tv.cctv.com/2026/05/19/VIDEOabc.shtml"));
+        assert!(is_cctv_or_cntv_url("https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/abc/main.m3u8"));
+        assert!(!is_cctv_or_cntv_url("https://example.com/video.mp4"));
+        assert!(!is_cctv_or_cntv_url("https://youtube.com/watch?v=abc"));
+    }
+
+    #[test]
+    fn test_extract_cntv_pid_video_page() {
+        let pid = extract_cntv_pid("https://v.cctv.com/2026/05/19/VIDEOae6Yl1o93yl9ZPfzuDf260519.shtml");
+        assert_eq!(pid.as_deref(), Some("VIDEOae6Yl1o93yl9ZPfzuDf260519"));
+    }
+
+    #[test]
+    fn test_extract_cntv_pid_h5e_guid() {
+        let pid = extract_cntv_pid(
+            "https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/0303000a/3/default/9d45f3a07d864772a9d28dd69d50da6f/main.m3u8?maxbr=2048",
+        );
+        assert_eq!(
+            pid.as_deref(),
+            Some("9d45f3a07d864772a9d28dd69d50da6f")
+        );
+    }
+
+    #[test]
+    fn test_extract_cntv_pid_enc2_guid() {
+        let pid = extract_cntv_pid(
+            "https://dhls2.cntv.qcloudcdn.com/asp/enc2/hls/main/0303000a/3/default/abcdef1234567890abcdef1234567890/main.m3u8",
+        );
+        assert_eq!(
+            pid.as_deref(),
+            Some("abcdef1234567890abcdef1234567890")
+        );
+    }
+
+    #[test]
+    fn test_extract_cntv_pid_no_match() {
+        assert!(extract_cntv_pid("https://example.com/video.mp4").is_none());
+    }
+
+    #[test]
+    fn test_select_cntv_hls_url_success() {
+        let info = CntvVideoInfo {
+            title: Some("测试标题".to_string()),
+            hls_url: Some("https://newcntv.qcloudcdn.com/asp/hls/main/0303000a/3/default/abc/main.m3u8?maxbr=2048".to_string()),
+        };
+        let result = select_cntv_hls_url(info).unwrap();
+        assert!(result.url.contains("/asp/hls/main/"));
+        assert_eq!(result.title.as_deref(), Some("测试标题"));
+    }
+
+    #[test]
+    fn test_select_cntv_hls_url_no_hls() {
+        let info = CntvVideoInfo {
+            title: None,
+            hls_url: None,
+        };
+        assert!(select_cntv_hls_url(info).is_err());
+    }
+
+    #[test]
+    fn test_select_cntv_hls_url_protected_only() {
+        let info = CntvVideoInfo {
+            title: None,
+            hls_url: Some("https://example.com/asp/h5e/hls/main/abc/main.m3u8".to_string()),
+        };
+        assert!(select_cntv_hls_url(info).is_err());
+    }
+}
