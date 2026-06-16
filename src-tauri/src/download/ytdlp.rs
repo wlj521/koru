@@ -431,6 +431,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                         audio_total,
                                         audio_downloaded,
                                         merge_phase: "waiting".to_string(),
+                                        total_segments: 0,
+                                        completed_segments: 0,
+                                        total_duration: 0.0,
+                                        finished_duration: 0.0,
                                     },
                                 );
                             }
@@ -450,6 +454,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                         audio_total,
                                         audio_downloaded,
                                         merge_phase: "merging".to_string(),
+                                        total_segments: 0,
+                                        completed_segments: 0,
+                                        total_duration: 0.0,
+                                        finished_duration: 0.0,
                                     },
                                 );
                             }
@@ -469,6 +477,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                         audio_total,
                                         audio_downloaded,
                                         merge_phase: "processing".to_string(),
+                                        total_segments: 0,
+                                        completed_segments: 0,
+                                        total_duration: 0.0,
+                                        finished_duration: 0.0,
                                     },
                                 );
                             }

@@ -84,6 +84,10 @@ pub(crate) async fn download_youtube_stream_pair(
                 video_total: video_size, video_downloaded: video_size,
                 audio_total: audio_size, audio_downloaded: audio_size,
                 merge_phase: "waiting".to_string(),
+                total_segments: 0,
+                completed_segments: 0,
+                total_duration: 0.0,
+                finished_duration: 0.0,
             });
             let _ = state_clone.store.safe_lock().update_progress(task_id, total);
             // 同步更新 SQLite total_size，防止音频完成后进度回退

@@ -40,6 +40,14 @@ pub struct DownloadProgress {
     pub audio_downloaded: u64,
     /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
     pub merge_phase: String,
+    /// HLS VOD 总分片数（非 HLS VOD 为 0）
+    pub total_segments: u32,
+    /// HLS 已完成分片数
+    pub completed_segments: u32,
+    /// HLS VOD 总时长（秒）。非 VOD 为 0.0。
+    pub total_duration: f64,
+    /// HLS 已完成时长（秒）
+    pub finished_duration: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
