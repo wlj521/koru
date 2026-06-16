@@ -60,6 +60,12 @@ const rawProgress = computed(() => {
     }
     return Math.max(0, Math.min(100, pct))
   }
+  // HLS VOD 时长进度
+  if (task.value.hls_total_duration && task.value.hls_total_duration > 0) {
+    return Math.max(0, Math.min(100,
+      ((task.value.hls_finished_duration || 0) / task.value.hls_total_duration) * 100
+    ))
+  }
   if (task.value.total_size <= 0) return 0
   return Math.max(0, Math.min(100, (task.value.downloaded_size / task.value.total_size) * 100))
 })
@@ -146,6 +152,16 @@ function formatSize(bytes: number) {
 function formatSpeed(bytes: number) {
   if (bytes <= 0 || statusKey.value !== 'downloading') return '0 B/秒'
   return `${formatSize(bytes)}/秒`
+}
+
+function formatHlsDuration(seconds: number): string {
+  const total = Math.round(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return h > 0
+    ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
 async function loadTask() {

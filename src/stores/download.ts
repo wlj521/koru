@@ -29,6 +29,14 @@ export interface TaskRow {
   merge_phase?: string
   subtitle_urls?: string | null
   subtitle_langs?: string | null
+  /** HLS VOD 总分片数 */
+  hls_total_segments?: number
+  /** HLS 已完成分片数 */
+  hls_completed_segments?: number
+  /** HLS VOD 总时长（秒） */
+  hls_total_duration?: number
+  /** HLS 已完成时长（秒） */
+  hls_finished_duration?: number
 }
 
 const DEMO_TASKS: TaskRow[] = [
