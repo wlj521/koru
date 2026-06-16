@@ -19,6 +19,8 @@ pub(crate) struct HlsPlaylist {
     pub total_duration: f64,
     /// 是否为简单 TS 流（无加密、无 fMP4、无 discontinuity）
     pub is_simple_ts: bool,
+    /// AES-128 加密信息（有 KEY 行时填充）
+    pub key: Option<HlsKey>,
 }
 
 /// AES-128 密钥信息（加密流路径使用）
