@@ -9,6 +9,8 @@
 pub(crate) mod types;
 pub(crate) mod concurrent;
 
+use types::*;
+
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -39,21 +41,6 @@ pub(crate) fn is_hls_task(task: &TaskRow) -> bool {
     task.mime_type
         .as_deref()
         .is_some_and(|m| m.to_ascii_lowercase().contains("mpegurl"))
-}
-
-/// 解析出的 HLS 流描述。
-struct HlsPlaylist {
-    /// 媒体分片 URL（已 resolve 成绝对 URL，按播放顺序）。
-    segments: Vec<String>,
-    /// 若存在 #EXT-X-KEY，解密参数；None 表示分片未加密。
-    key: Option<HlsKey>,
-}
-
-struct HlsKey {
-    /// key 的字节（已从 key_uri 下载好）。
-    key: Vec<u8>,
-    /// 初始向量（16 字节）。None 时按分片序号生成（HLS 默认规则）。
-    iv: Option<[u8; 16]>,
 }
 
 pub(crate) async fn download_hls_with_ffmpeg(
