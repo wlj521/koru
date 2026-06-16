@@ -254,7 +254,7 @@ async fn resolve_playlist(
     referer: Option<&str>,
     request_headers: Option<&str>,
     cancel: &Arc<AtomicBool>,
-) -> Result<HlsPlaylist, String> {
+) -> Result<types::HlsPlaylist, String> {
     let text = fetch_playlist_text(client, url, platform, referer, request_headers).await?;
     if !text.contains("#EXTM3U") {
         return Err(format!("URL 不是有效的 m3u8: {url}"));
@@ -301,44 +301,65 @@ fn pick_best_variant(text: &str, base: &str) -> Option<String> {
     best.map(|(_, u)| u)
 }
 
-/// 解析 media playlist：提取分片列表 + 可选的 EXT-X-KEY（AES-128）。
+/// 解析 media playlist：提取分片列表 + EXTINF 时长 + VOD/加密标记。
 async fn parse_media_playlist(
     text: &str,
     base: &str,
-    client: &reqwest::Client,
-    platform: Option<&str>,
-    referer: Option<&str>,
-    request_headers: Option<&str>,
-    cancel: &Arc<AtomicBool>,
-) -> Result<HlsPlaylist, String> {
-    let mut segments: Vec<String> = Vec::new();
-    let mut key: Option<HlsKey> = None;
+    _client: &reqwest::Client,
+    _platform: Option<&str>,
+    _referer: Option<&str>,
+    _request_headers: Option<&str>,
+    _cancel: &Arc<AtomicBool>,
+) -> Result<types::HlsPlaylist, String> {
+    let mut segments = Vec::new();
+    let mut is_vod = false;
+    let mut is_simple_ts = true;
+    let mut current_duration: Option<f64> = None;
 
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() {
             continue;
         }
-        if line.starts_with("#EXT-X-KEY") {
-            // 只支持 AES-128（METHOD=NONE 表示不加密；SAMPLE-AES 罕见，不支持）。
-            if line.contains("METHOD=AES-128") {
-                if cancel.load(Ordering::SeqCst) {
-                    return Err("__paused__".to_string());
-                }
-                key = Some(fetch_aes_key(client, line, base, platform, referer, request_headers).await?);
+        if line == "#EXT-X-ENDLIST" {
+            is_vod = true;
+            continue;
+        }
+        if line.starts_with("#EXTINF:") {
+            if let Some(dur) = concurrent::parse_extinf_duration(line) {
+                current_duration = Some(dur);
             }
             continue;
+        }
+        // 检测复杂流标记
+        if line.starts_with("#EXT-X-KEY") && !line.contains("METHOD=NONE") {
+            is_simple_ts = false;
+        }
+        if line.starts_with("#EXT-X-MAP")
+            || line.starts_with("#EXT-X-DISCONTINUITY")
+            || line.starts_with("#EXT-X-BYTERANGE")
+        {
+            is_simple_ts = false;
         }
         if line.starts_with('#') {
             continue;
         }
-        // 分片 URL。
         if let Some(abs) = resolve_url(base, line) {
-            segments.push(abs);
+            segments.push(types::HlsSegment {
+                index: segments.len(),
+                url: abs,
+                duration: current_duration.take().unwrap_or(0.0),
+            });
         }
     }
 
-    Ok(HlsPlaylist { segments, key })
+    let total_duration = segments.iter().map(|s| s.duration).sum();
+    Ok(types::HlsPlaylist {
+        segments,
+        is_vod,
+        total_duration,
+        is_simple_ts,
+    })
 }
 
 /// 从 #EXT-X-KEY 行解析 key URI 与 IV，下载 key 字节。
