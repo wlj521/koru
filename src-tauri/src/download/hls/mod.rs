@@ -9,12 +9,9 @@
 pub(crate) mod types;
 pub(crate) mod concurrent;
 
-use types::*;
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 
@@ -60,6 +57,11 @@ pub(crate) async fn download_hls_with_ffmpeg(
         return Err("m3u8 解析失败：未找到任何分片".to_string());
     }
 
+    // 非简单 TS 流（加密/fMP4/discontinuity）→ 暂不支持并发下载
+    if !playlist.is_simple_ts {
+        return Err("检测到加密或复杂 HLS 流，当前版本暂不支持此类型的并发下载".to_string());
+    }
+
     state
         .store
         .safe_lock()
@@ -79,7 +81,7 @@ pub(crate) async fn download_hls_with_ffmpeg(
         .await
         .map_err(|e| format!("create segment dir: {e}"))?;
 
-    let concurrency = types::HlsConcurrencyState::new(12, 20);
+    let concurrency = types::HlsConcurrencyState::new(8, 20);
     let downloaded_bytes = concurrent::download_segments_concurrent(
         state, task.id, &client, &mut playlist, &base_url, &seg_dir,
         platform, referer, request_headers, &cancel, &concurrency,
@@ -87,40 +89,26 @@ pub(crate) async fn download_hls_with_ffmpeg(
 
     // 3) 合并分片 + 封装为 mp4。
     // 进度设为 99%（前端知道合并中），而不是 93% 卡住。
-    //    - 未加密：纯拼接成 .ts，再 ffmpeg remux（-c copy，只换容器，极快）。
-    //    - 加密（AES-128）：自实现解密需引入 aes crate；这里改为生成本地 m3u8
-    //      （指向已下载分片 + 原始 KEY 行），让 ffmpeg 解密+remux 一步完成。
+    // 纯拼接成 .ts，再 ffmpeg remux（-c copy，只换容器，极快）。
     concurrent::set_phase(state, task.id, "merging", "正在合并分片...", 99.0, downloaded_bytes);
     let merged_ts = sidecar_path(destination, "merged.ts");
 
-    if playlist.key.is_some() {
-        // 加密流：生成本地 m3u8（指向分片 + 内联 KEY），让 ffmpeg 解密+remux。
-        let local_m3u8 = sidecar_path(destination, "local.m3u8");
-        write_local_playlist(&local_m3u8, &seg_dir, playlist.segments.len(), playlist.key.as_ref().unwrap()).await?;
-        concurrent::set_phase(state, task.id, "merging", "正在解密并封装...", 99.0, downloaded_bytes);
-        remux_with_ffmpeg_local_m3u8(&state.ffmpeg, &local_m3u8, destination).await?;
-        let _ = tokio::fs::remove_file(&local_m3u8).await;
-        // 加密流的 key 文件（如果有）也清理。
-        let key_file = sidecar_path(destination, "key.bin");
-        let _ = tokio::fs::remove_file(&key_file).await;
-    } else {
-        // 未加密流：纯拼接（无 ffmpeg 也能产出可播的 .ts）。
-        concat_segments(&seg_dir, playlist.segments.len(), &merged_ts).await?;
-        if state.ffmpeg.is_available() {
-            concurrent::set_phase(state, task.id, "merging", "正在封装为 MP4...", 99.0, downloaded_bytes);
-            if let Err(_) = state.ffmpeg.remux_to_mp4(&merged_ts, destination).await {
-                // remux 失败兜底：直接用 .ts。
-                tokio::fs::rename(&merged_ts, destination)
-                    .await
-                    .map_err(|e| format!("rename ts after remux fail: {e}"))?;
-            } else {
-                let _ = tokio::fs::remove_file(&merged_ts).await;
-            }
-        } else {
+    // 未加密流：纯拼接（无 ffmpeg 也能产出可播的 .ts）。
+    concat_segments(&seg_dir, playlist.segments.len(), &merged_ts).await?;
+    if state.ffmpeg.is_available() {
+        concurrent::set_phase(state, task.id, "merging", "正在封装为 MP4...", 99.0, downloaded_bytes);
+        if state.ffmpeg.remux_to_mp4(&merged_ts, destination).await.is_err() {
+            // remux 失败兜底：直接用 .ts。
             tokio::fs::rename(&merged_ts, destination)
                 .await
-                .map_err(|e| format!("rename ts (no ffmpeg): {e}"))?;
+                .map_err(|e| format!("rename ts after remux fail: {e}"))?;
+        } else {
+            let _ = tokio::fs::remove_file(&merged_ts).await;
         }
+    } else {
+        tokio::fs::rename(&merged_ts, destination)
+            .await
+            .map_err(|e| format!("rename ts (no ffmpeg): {e}"))?;
     }
     let _ = tokio::fs::remove_dir_all(&seg_dir).await;
 
@@ -270,7 +258,6 @@ async fn parse_media_playlist(
         }
         if let Some(abs) = resolve_url(base, line) {
             segments.push(types::HlsSegment {
-                index: segments.len(),
                 url: abs,
                 duration: current_duration.take().unwrap_or(0.0),
             });
@@ -283,69 +270,7 @@ async fn parse_media_playlist(
         is_vod,
         total_duration,
         is_simple_ts,
-        key: None,
     })
-}
-
-/// 从 #EXT-X-KEY 行解析 key URI 与 IV，下载 key 字节。
-async fn fetch_aes_key(
-    client: &reqwest::Client,
-    line: &str,
-    base: &str,
-    platform: Option<&str>,
-    referer: Option<&str>,
-    request_headers: Option<&str>,
-) -> Result<HlsKey, String> {
-    let key_uri = extract_attr(line, "URI")
-        .ok_or_else(|| "EXT-X-KEY 缺少 URI".to_string())?;
-    let abs = resolve_url(base, &key_uri)
-        .ok_or_else(|| format!("无法解析 key URI: {key_uri}"))?;
-
-    let resp = apply_media_headers(client.get(&abs), &abs, platform, referer, request_headers)
-        .send()
-        .await
-        .map_err(|e| format!("GET key {abs}: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("GET key {abs} got HTTP {}", resp.status()));
-    }
-    let key = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("read key body: {e}"))?
-        .to_vec();
-    if key.len() != 16 {
-        return Err(format!("AES key 长度异常: {} 字节", key.len()));
-    }
-
-    // IV：#EXT-X-KEY:...,IV=0x... （16 字节 hex）。缺省时 None，按分片序号生成。
-    let iv = extract_attr(line, "IV").as_deref().and_then(parse_iv);
-    Ok(HlsKey { key, iv })
-}
-
-/// 提取 m3u8 属性 `KEY=VALUE` 或 `KEY="VALUE"`。VALUE 去掉引号。
-fn extract_attr(line: &str, name: &str) -> Option<String> {
-    // 形如 METHOD=AES-128,URI="https://...",IV=0x...
-    for part in line.split(',') {
-        let part = part.trim();
-        if let Some(rest) = part.strip_prefix(&format!("{name}=")) {
-            let v = rest.trim();
-            return Some(v.trim_matches('"').to_string());
-        }
-    }
-    None
-}
-
-/// 解析 IV=0x... 为 16 字节数组。
-fn parse_iv(value: &str) -> Option<[u8; 16]> {
-    let hex = value.trim().trim_start_matches("0x").trim_start_matches("0X");
-    if hex.len() != 32 {
-        return None;
-    }
-    let mut iv = [0u8; 16];
-    for i in 0..16 {
-        iv[i] = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
-    }
-    Some(iv)
 }
 
 /// 相对/绝对 URL 解析：基于 base 拼出绝对 URL。
@@ -381,79 +306,4 @@ async fn concat_segments(seg_dir: &Path, count: usize, output: &Path) -> Result<
     }
     out.flush().await.map_err(|e| format!("flush 合并文件: {e}"))?;
     Ok(())
-}
-
-// ===== 加密流：生成本地 m3u8 让 ffmpeg 解密 =====
-
-/// 把已下载的 AES key 写到 seg_dir 同级的 key.bin，并生成指向本地分片的 m3u8。
-/// ffmpeg 读这个 m3u8 时会用本地 key.bin 解密分片。
-async fn write_local_playlist(
-    m3u8_path: &Path,
-    seg_dir: &Path,
-    count: usize,
-    key: &HlsKey,
-) -> Result<(), String> {
-    // 写 key 文件到 m3u8 同目录。
-    let key_path = m3u8_path.with_file_name("key.bin");
-    tokio::fs::write(&key_path, &key.key)
-        .await
-        .map_err(|e| format!("写 key 文件: {e}"))?;
-
-    let mut content = String::from("#EXTM3U\n#EXT-X-VERSION:3\n");
-    // KEY 行：URI 指向本地 key.bin（相对 m3u8 的文件名）；IV 若有则带上。
-    let iv_str = key.iv.as_ref().map(|iv| {
-        let hex: String = iv.iter().map(|b| format!("{:02x}", b)).collect();
-        format!(",IV=0x{}", hex)
-    }).unwrap_or_default();
-    content.push_str(&format!("#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"{}\n", iv_str));
-    content.push_str("#EXT-X-TARGETDURATION:10\n");
-    // 用 0.001 占位时长（ffmpeg remux 不依赖精确值）。
-    for index in 0..count {
-        content.push_str("#EXTINF:0.001,\n");
-        content.push_str(&format!("{}\n", seg_dir.join(format!("{:06}.ts", index)).to_string_lossy()));
-    }
-    content.push_str("#EXT-X-ENDLIST\n");
-
-    tokio::fs::write(m3u8_path, content)
-        .await
-        .map_err(|e| format!("写本地 m3u8: {e}"))?;
-    Ok(())
-}
-
-/// 用 ffmpeg 读本地 m3u8（含解密），直接输出 mp4。超时 300 秒。
-async fn remux_with_ffmpeg_local_m3u8(
-    ffmpeg: &crate::media::ffmpeg::Ffmpeg,
-    m3u8_path: &Path,
-    destination: &Path,
-) -> Result<(), String> {
-    use std::process::Stdio;
-    use tokio::process::Command;
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = Command::new(ffmpeg.binary());
-        c.creation_flags(0x08000000);
-        c
-    };
-    #[cfg(not(target_os = "windows"))]
-    let mut cmd = Command::new(ffmpeg.binary());
-
-    let m3u8_str = m3u8_path.to_string_lossy().to_string();
-    let dest_str = destination.to_string_lossy().to_string();
-    let mut child = cmd
-        .args(["-y", "-hide_banner", "-i", &m3u8_str, "-c", "copy", "-bsf:a", "aac_adtstoasc", &dest_str])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("ffmpeg 解密 remux exec: {e}"))?;
-
-    // 加密流需要解密+封装，给 300 秒。
-    match tokio::time::timeout(Duration::from_secs(300), child.wait()).await {
-        Ok(Ok(status)) if status.success() => Ok(()),
-        Ok(Ok(status)) => Err(format!("ffmpeg 解密 remux 失败，exit code {:?}", status.code())),
-        Ok(Err(e)) => Err(format!("ffmpeg 解密 remux error: {e}")),
-        Err(_) => {
-            let _ = child.kill().await;
-            Err("ffmpeg 解密 remux 超时（300秒）".to_string())
-        }
-    }
 }
