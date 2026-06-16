@@ -140,10 +140,6 @@ pub(crate) struct CntvResolved {
 pub(crate) fn select_cntv_hls_url(info: CntvVideoInfo) -> Result<CntvResolved, String> {
     if let Some(ref hls_url) = info.hls_url {
         if classify_cntv_stream_url(hls_url) == CntvStreamKind::PlainHls {
-            eprintln!(
-                "[CNTV] selected hls_url = {} (title = {:?})",
-                hls_url, info.title
-            );
             return Ok(CntvResolved {
                 url: hls_url.clone(),
                 title: info.title,
@@ -178,10 +174,8 @@ pub(crate) async fn resolve_cntv_url(
             | CntvStreamKind::EncEncrypted
             | CntvStreamKind::Enc2Encrypted
     ) {
-        eprintln!("[CNTV] protected stream url = {url}");
         let pid = extract_cntv_pid(url)
             .ok_or_else(|| "央视网保护流无法提取 GUID，无法反查普通 HLS".to_string())?;
-        eprintln!("[CNTV] extracted pid = {pid}");
         let client = media_http_client()?;
         let info = fetch_cntv_video_info(&client, &pid, referer).await?;
         return select_cntv_hls_url(info);
@@ -196,16 +190,10 @@ pub(crate) async fn resolve_cntv_url(
     }
 
     // CNTV 页面 URL → 提取 VIDEO pid 反查
-    eprintln!("[CNTV] input url = {url}");
     let pid = extract_cntv_pid(url)
         .ok_or_else(|| "央视网视频无法提取 PID".to_string())?;
-    eprintln!("[CNTV] extracted pid = {pid}");
     let client = media_http_client()?;
     let info = fetch_cntv_video_info(&client, &pid, referer).await?;
-    eprintln!(
-        "[CNTV] api hls_url = {:?}, title = {:?}",
-        info.hls_url, info.title
-    );
     select_cntv_hls_url(info)
 }
 

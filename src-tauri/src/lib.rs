@@ -565,12 +565,7 @@ pub(crate) async fn create_download_task(
     )
     .await
     {
-        Ok(resolved) => {
-            if resolved.url != url {
-                eprintln!("[CNTV] resolved: {} → {}", url, resolved.url);
-            }
-            (resolved.url, resolved.title)
-        }
+        Ok(resolved) => (resolved.url, resolved.title),
         Err(e) => return Err(e),
     };
     // --- CNTV 预处理结束 ---
