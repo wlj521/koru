@@ -138,7 +138,9 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
     const meta = (this as any)[urlKey] as { method: string; url: string } | undefined
     if (!meta || meta.method !== 'GET') return
     if (looksLikeNonMedia(meta.url)) return
-    const text = String((this as XMLHttpRequest).responseText || '')
+    const xhr = this as XMLHttpRequest
+    if (xhr.responseType && xhr.responseType !== '' && xhr.responseType !== 'text') return
+    const text = String(xhr.responseText || '')
     if (text && text.length <= 8 * 1024 * 1024 && isM3u8Body(text)) {
       dispatchM3u8(meta.url, bestResolutionFromMaster(text))
     }

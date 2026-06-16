@@ -52,7 +52,9 @@ export function interceptApiCalls(
     this.addEventListener('load', function () {
       const url = (this as any)[urlKey] || ''
       if (!patterns.some(pattern => pattern.test(url))) return
-      const text = String((this as XMLHttpRequest).responseText || '')
+      const xhr = this as XMLHttpRequest
+      if (xhr.responseType && xhr.responseType !== '' && xhr.responseType !== 'text') return
+      const text = String(xhr.responseText || '')
       if (text.length <= maxSize) onPayload(text)
     })
     return (originalSend as any).apply(this, args)
