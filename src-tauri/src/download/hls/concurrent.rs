@@ -187,6 +187,7 @@ pub(crate) async fn download_one_segment(
 
 // ===== 并发调度核心 =====
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn download_segments_concurrent(
     state: &AppState,
     task_id: i64,
@@ -288,8 +289,8 @@ pub(crate) async fn download_segments_concurrent(
                             client, playlist_url, platform, referer, request_headers, cancel,
                         ).await {
                             if new_playlist.segments.len() == playlist.segments.len() {
-                                for i in 0..playlist.segments.len() {
-                                    if !completed[i] {
+                                for (i, completed_flag) in completed.iter_mut().enumerate().take(playlist.segments.len()) {
+                                    if !*completed_flag {
                                         playlist.segments[i].url = new_playlist.segments[i].url.clone();
                                     }
                                 }
@@ -355,6 +356,7 @@ pub(crate) async fn download_segments_concurrent(
 
 // ===== 进度上报与工具函数 =====
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn report_segment_progress(
     state: &AppState,
     task_id: i64,
