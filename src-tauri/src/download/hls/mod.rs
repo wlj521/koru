@@ -6,6 +6,9 @@
 //!
 //! 支持：master playlist（自动选最高带宽子流）、相对/绝对分片 URL、AES-128 加密分片。
 
+pub(crate) mod types;
+pub(crate) mod concurrent;
+
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
