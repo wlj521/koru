@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! HLS (m3u8) 并发分片下载器。
 //!
 //! 不用 ffmpeg 的内置 HLS 拉取（它是单连接顺序拉，243M 要 4 分钟 ≈ 1MB/s），
