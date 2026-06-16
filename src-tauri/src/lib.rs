@@ -317,6 +317,13 @@ async fn get_task(
                 task_data.audio_downloaded = Some(live.audio_downloaded);
                 task_data.merge_phase = Some(live.merge_phase.clone());
             }
+            // HLS VOD 进度 overlay
+            if live.total_segments > 0 {
+                task_data.hls_total_segments = Some(live.total_segments);
+                task_data.hls_completed_segments = Some(live.completed_segments);
+                task_data.hls_total_duration = Some(live.total_duration);
+                task_data.hls_finished_duration = Some(live.finished_duration);
+            }
         }
     }
     Ok(task)
