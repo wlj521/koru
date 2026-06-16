@@ -424,3 +424,84 @@ pub(crate) fn set_phase(state: &AppState, task_id: i64, phase: &str, message: &s
     );
     let _ = state.store.safe_lock().update_progress(task_id, downloaded_bytes);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_extinf_duration() {
+        assert_eq!(parse_extinf_duration("#EXTINF:6.256,"), Some(6.256));
+        assert_eq!(parse_extinf_duration("#EXTINF:4.171, subtitle"), Some(4.171));
+        assert_eq!(parse_extinf_duration("#EXTINF:0,"), Some(0.0));
+        assert_eq!(parse_extinf_duration("#EXTINF:abc,"), None);
+        assert_eq!(parse_extinf_duration("#EXT-X-VERSION:3"), None);
+        assert_eq!(parse_extinf_duration("not a tag"), None);
+    }
+
+    #[test]
+    fn test_classify_error() {
+        assert_eq!(classify_error("EOF occurred"), ErrorKind::Eof);
+        assert_eq!(classify_error("connection reset"), ErrorKind::Eof);
+        assert_eq!(classify_error("broken pipe"), ErrorKind::Eof);
+        assert_eq!(classify_error("TLS handshake failed"), ErrorKind::Tls);
+        assert_eq!(classify_error("certificate verify failed"), ErrorKind::Tls);
+        assert_eq!(classify_error("HTTP 429 Too Many Requests"), ErrorKind::RateLimit);
+        assert_eq!(classify_error("HTTP 503 Service Unavailable"), ErrorKind::RateLimit);
+        assert_eq!(classify_error("HTTP 403 Forbidden"), ErrorKind::Forbidden);
+        assert_eq!(classify_error("request timeout"), ErrorKind::Transient);
+        assert_eq!(classify_error("connection refused"), ErrorKind::Transient);
+        assert_eq!(classify_error("some random error"), ErrorKind::Other);
+    }
+
+    #[test]
+    fn test_format_hls_duration() {
+        assert_eq!(format_hls_duration(0.0), "00:00");
+        assert_eq!(format_hls_duration(59.0), "00:59");
+        assert_eq!(format_hls_duration(60.0), "01:00");
+        assert_eq!(format_hls_duration(3661.0), "01:01:01");
+        assert_eq!(format_hls_duration(1458.7), "24:19");
+    }
+
+    #[test]
+    fn test_concurrency_state升降级() {
+        let state = HlsConcurrencyState::new(8, 10);
+        assert_eq!(state.current(), 8);
+
+        // 连续成功不降级
+        for _ in 0..5 {
+            state.record_result(true, ErrorKind::Other);
+        }
+        assert_eq!(state.current(), 8);
+
+        // 高错误率降级（37.5% 失败率触发 cur>2 分支直接降到 2）
+        for _ in 0..5 {
+            state.record_result(false, ErrorKind::Other);
+        }
+        assert_eq!(state.current(), 2);
+
+        // 恢复：连续 10 个成功 → 2→4
+        for _ in 0..10 {
+            state.record_result(true, ErrorKind::Other);
+        }
+        assert_eq!(state.current(), 4);
+
+        // 再连续 10 个成功 → 4→8
+        for _ in 0..10 {
+            state.record_result(true, ErrorKind::Other);
+        }
+        assert_eq!(state.current(), 8);
+
+        // EOF 直接降到 2（从 default 8 降下来）
+        state.record_result(false, ErrorKind::Eof);
+        assert_eq!(state.current(), 2);
+
+        // TLS 也直接降到 2
+        state.record_result(true, ErrorKind::Tls);
+        assert_eq!(state.current(), 2);
+
+        // Forbidden 不影响并发数
+        state.record_result(false, ErrorKind::Forbidden);
+        assert_eq!(state.current(), 2);
+    }
+}
