@@ -320,6 +320,18 @@ pub struct TaskRow {
     /// YouTube: 合并阶段 ("waiting" / "merging" / "done")
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_phase: Option<String>,
+    /// HLS VOD 总分片数（实时更新，不持久化）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hls_total_segments: Option<u32>,
+    /// HLS 已完成分片数
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hls_completed_segments: Option<u32>,
+    /// HLS VOD 总时长（秒）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hls_total_duration: Option<f64>,
+    /// HLS 已完成时长（秒）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hls_finished_duration: Option<f64>,
 }
 
 /// Shared row mapper for both `list_tasks` and `get_task`.
@@ -352,6 +364,10 @@ fn row_to_task(row: &Row) -> rusqlite::Result<TaskRow> {
         audio_total: None,
         audio_downloaded: None,
         merge_phase: None,
+        hls_total_segments: None,
+        hls_completed_segments: None,
+        hls_total_duration: None,
+        hls_finished_duration: None,
     })
 }
 
