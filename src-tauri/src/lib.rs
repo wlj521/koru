@@ -558,6 +558,22 @@ pub(crate) async fn create_download_task(
 ) -> Result<i64, String> {
     let platform = platform.or_else(|| infer_platform_from_url(&url));
     let url = normalize_media_url(&url);
+    // --- CNTV 预处理：h5e/enc/enc2 → 反查普通 hls_url ---
+    let (url, cntv_title) = match crate::download::cntv::resolve_cntv_url(
+        &url,
+        extras.referer.as_deref(),
+    )
+    .await
+    {
+        Ok(resolved) => {
+            if resolved.url != url {
+                eprintln!("[CNTV] resolved: {} → {}", url, resolved.url);
+            }
+            (resolved.url, resolved.title)
+        }
+        Err(e) => return Err(e),
+    };
+    // --- CNTV 预处理结束 ---
     let extras = DownloadExtras {
         audio_url: extras.audio_url.map(|value| normalize_media_url(&value)),
         referer: extras.referer,
@@ -594,6 +610,7 @@ pub(crate) async fn create_download_task(
     };
     let filename = filename
         .filter(|value| !value.trim().is_empty())
+        .or(cntv_title)
         .unwrap_or_else(|| infer_filename_from_url(&url));
     let filename = normalize_download_filename(
         &sanitize_filename(&filename),

@@ -97,17 +97,16 @@ pub(crate) async fn fetch_cntv_video_info(
         .unwrap_or(0);
     let tsp_string = tsp.to_string();
 
+    let base_url = "https://vdn.apps.cntv.cn/api/getHttpVideoInfo.do";
+    let query = format!(
+        "pid={pid}&client=flash&im=0&tsp={tsp}&vn=2049&uid=&wlan=",
+        pid = pid,
+        tsp = tsp_string,
+    );
+    let url = format!("{base_url}?{query}");
+
     let resp = client
-        .get("https://vdn.apps.cntv.cn/api/getHttpVideoInfo.do")
-        .query(&[
-            ("pid", pid),
-            ("client", "flash"),
-            ("im", "0"),
-            ("tsp", tsp_string.as_str()),
-            ("vn", "2049"),
-            ("uid", ""),
-            ("wlan", ""),
-        ])
+        .get(&url)
         .header(
             "User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -121,9 +120,13 @@ pub(crate) async fn fetch_cntv_video_info(
         return Err(format!("CNTV 接口返回 HTTP {}", resp.status()));
     }
 
-    resp.json::<CntvVideoInfo>()
+    let body = resp
+        .text()
         .await
-        .map_err(|e| format!("解析 CNTV 接口响应失败: {e}"))
+        .map_err(|e| format!("读取 CNTV 接口响应失败: {e}"))?;
+
+    serde_json::from_str::<CntvVideoInfo>(&body)
+        .map_err(|e| format!("解析 CNTV 接口 JSON 失败: {e}"))
 }
 
 // ===== URL 选择 =====
