@@ -1,7 +1,7 @@
 use axum::{
-    extract::State,
+    extract::{State, Query},
+    http::{header, StatusCode},
     response::sse::{Event, Sse},
-    http::StatusCode,
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
@@ -61,6 +61,7 @@ struct DownloadResponse {
 pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHandle) -> String {
     let app = Router::new()
         .route("/health", get(health_check))
+        .route("/serve", get(serve_file))
         .route("/download", post(create_download))
         .route("/tasks", get(list_tasks))
         .route("/api/file-types", get(get_file_types))
@@ -249,6 +250,37 @@ async fn sse_handler(
             .interval(std::time::Duration::from_secs(15))
             .text("ping"),
     )
+}
+
+/// GET /serve?path=<file_path> — serve a local file (used by player for audio)
+async fn serve_file(Query(params): Query<std::collections::HashMap<String, String>>) -> impl IntoResponse {
+    let Some(path) = params.get("path") else {
+        return (StatusCode::BAD_REQUEST, "missing path parameter").into_response();
+    };
+    let path = std::path::PathBuf::from(path);
+    if !path.exists() || !path.is_file() {
+        return (StatusCode::NOT_FOUND, "file not found").into_response();
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mime = match ext.as_str() {
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        "aac" | "m4a" => "audio/aac",
+        "ogg" => "audio/ogg",
+        "wma" => "audio/x-ms-wma",
+        "mp4" => "video/mp4",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
+        _ => "application/octet-stream",
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            [(header::CONTENT_TYPE, mime.to_string()), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_string())],
+            bytes,
+        ).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("read error: {e}")).into_response(),
+    }
 }
 
 /// Broadcast file_types_changed to all connected SSE clients (called from lib.rs)

@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Koru Player — Mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0C0D11;
+  --panel: rgba(18, 19, 24, 0.80);
+  --panel-solid: #121318;
+  --panel-hover: rgba(30, 32, 40, 0.85);
+  --panel-active: rgba(35, 38, 48, 0.95);
+  --text: #F0F1F4;
+  --text-secondary: #A1A5B0;
+  --text-muted: #5A5E6E;
+  --primary: #60A5FA;
+  --primary-hover: #93C5FD;
+  --accent-teal: #34D399;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --gradient: linear-gradient(135deg, #60A5FA, #34D399);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --glass-blur: blur(20px) saturate(1.4);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --font: 'DM Sans', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', monospace;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Ambient glow */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse 600px 400px at 30% 20%, rgba(96,165,250,0.08), transparent),
+              radial-gradient(ellipse 500px 350px at 70% 80%, rgba(52,211,153,0.05), transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.player-shell {
+  position: relative;
+  z-index: 1;
+  width: 780px;
+  height: 480px;
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+  padding: 6px;
+}
+
+/* Glass panel base */
+.glass {
+  background: var(--panel);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+/* ===== LEFT: Now Playing ===== */
+.now-playing {
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 32px 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle ambient glow behind album art */
+.now-playing::before {
+  content: '';
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 280px;
+  height: 280px;
+  background: radial-gradient(circle, rgba(96,165,250,0.12), transparent 70%);
+  pointer-events: none;
+}
+
+.album-art {
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #1a1b2e, #1e2030);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-lg);
+}
+
+.album-art .icon {
+  font-size: 56px;
+  opacity: 0.3;
+}
+
+/* Vinyl spin animation */
+.album-art.playing .vinyl {
+  animation: spin 3s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.vinyl {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #1a1b2e, #252838, #1a1b2e, #252838, #1a1b2e);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vinyl::after {
+  content: '';
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--gradient);
+  box-shadow: 0 0 12px rgba(96,165,250,0.3);
+}
+
+.song-info {
+  text-align: center;
+  margin-top: 20px;
+  width: 100%;
+}
+
+.song-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-artist {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Progress bar */
+.progress-section {
+  width: 100%;
+  margin-top: auto;
+}
+
+.progress-times {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 999px;
+  cursor: pointer;
+  position: relative;
+}
+
+.progress-bar:hover { height: 6px; }
+
+.progress-fill {
+  height: 100%;
+  width: 35%;
+  border-radius: 999px;
+  background: var(--gradient);
+  transition: width 0.1s linear;
+  position: relative;
+}
+
+.progress-fill::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%) scale(0);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px rgba(96,165,250,0.4);
+  transition: transform 0.15s ease;
+}
+
+.progress-bar:hover .progress-fill::after {
+  transform: translateY(-50%) scale(1);
+}
+
+/* ===== RIGHT: Playlist ===== */
+.playlist {
+  grid-row: 1;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.playlist-header {
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.playlist-header .label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--primary);
+  font-family: var(--font-mono);
+}
+
+.playlist-header .count {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.playlist-items {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.playlist-items::-webkit-scrollbar { width: 4px; }
+.playlist-items::-webkit-scrollbar-track { background: transparent; }
+.playlist-items::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 999px; }
+
+.playlist-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.playlist-item:hover { background: var(--panel-hover); }
+
+.playlist-item.active {
+  background: rgba(96,165,250,0.08);
+}
+
+.playlist-item .idx {
+  width: 20px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.playlist-item.active .idx {
+  color: var(--primary);
+}
+
+/* Playing indicator bars */
+.playing-indicator {
+  display: none;
+  gap: 2px;
+  align-items: flex-end;
+  height: 12px;
+}
+
+.playlist-item.active .playing-indicator { display: flex; }
+.playlist-item.active .idx-text { display: none; }
+
+.playing-indicator span {
+  width: 3px;
+  background: var(--primary);
+  border-radius: 1px;
+  animation: bar 0.8s ease-in-out infinite alternate;
+}
+
+.playing-indicator span:nth-child(1) { height: 40%; animation-delay: 0s; }
+.playing-indicator span:nth-child(2) { height: 70%; animation-delay: 0.2s; }
+.playing-indicator span:nth-child(3) { height: 50%; animation-delay: 0.4s; }
+
+@keyframes bar {
+  to { height: 100%; }
+}
+
+.playlist-item .meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.playlist-item .name {
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-item.active .name { color: var(--primary); }
+
+.playlist-item .duration {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* ===== BOTTOM: Controls ===== */
+.controls {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 24px;
+  position: relative;
+}
+
+/* Center controls */
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ctrl-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.ctrl-btn:hover { color: var(--text); background: var(--panel-hover); }
+.ctrl-btn:active { transform: scale(0.93); }
+.ctrl-btn.active { color: var(--primary); }
+
+.ctrl-btn svg { width: 18px; height: 18px; }
+
+.play-btn {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: var(--gradient);
+  color: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  box-shadow: 0 0 20px rgba(96,165,250,0.25);
+}
+
+.play-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 28px rgba(96,165,250,0.35);
+}
+
+.play-btn:active { transform: scale(0.95); }
+.play-btn svg { width: 20px; height: 20px; }
+
+/* Volume */
+.volume-group {
+  position: absolute;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.volume-slider {
+  width: 80px;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255,255,255,0.08);
+  border-radius: 999px;
+  outline: none;
+}
+
+.volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--primary);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(96,165,250,0.3);
+}
+
+/* Speed badge */
+.speed-badge {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  position: absolute;
+  left: 24px;
+}
+
+.speed-badge:hover {
+  color: var(--primary);
+  border-color: rgba(96,165,250,0.3);
+}
+</style>
+</head>
+<body>
+
+<div class="player-shell">
+
+  <!-- Now Playing -->
+  <div class="now-playing glass">
+    <div class="album-art playing">
+      <div class="vinyl"></div>
+    </div>
+
+    <div class="song-info">
+      <div class="song-title">夜空中最亮的星</div>
+      <div class="song-artist">逃跑计划 — 世界从未那么温柔</div>
+    </div>
+
+    <div class="progress-section">
+      <div class="progress-times">
+        <span>1:23</span>
+        <span>4:12</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Playlist -->
+  <div class="playlist glass">
+    <div class="playlist-header">
+      <span class="label">播放列表</span>
+      <span class="count">6 首</span>
+    </div>
+    <div class="playlist-items">
+      <div class="playlist-item active">
+        <div class="idx">
+          <span class="idx-text">1</span>
+          <div class="playing-indicator"><span></span><span></span><span></span></div>
+        </div>
+        <div class="meta">
+          <div class="name">夜空中最亮的星</div>
+        </div>
+        <div class="duration">4:12</div>
+      </div>
+      <div class="playlist-item">
+        <div class="idx"><span class="idx-text">2</span><div class="playing-indicator"><span></span><span></span><span></span></div></div>
+        <div class="meta"><div class="name">平凡之路</div></div>
+        <div class="duration">4:46</div>
+      </div>
+      <div class="playlist-item">
+        <div class="idx"><span class="idx-text">3</span><div class="playing-indicator"><span></span><span></span><span></span></div></div>
+        <div class="meta"><div class="name">晴天</div></div>
+        <div class="duration">4:29</div>
+      </div>
+      <div class="playlist-item">
+        <div class="idx"><span class="idx-text">4</span><div class="playing-indicator"><span></span><span></span><span></span></div></div>
+        <div class="meta"><div class="name">七里香</div></div>
+        <div class="duration">4:58</div>
+      </div>
+      <div class="playlist-item">
+        <div class="idx"><span class="idx-text">5</span><div class="playing-indicator"><span></span><span></span><span></span></div></div>
+        <div class="meta"><div class="name">稻香</div></div>
+        <div class="duration">3:43</div>
+      </div>
+      <div class="playlist-item">
+        <div class="idx"><span class="idx-text">6</span><div class="playing-indicator"><span></span><span></span><span></span></div></div>
+        <div class="meta"><div class="name">光年之外</div></div>
+        <div class="duration">3:55</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls glass">
+    <div class="speed-badge">1.0x</div>
+
+    <div class="ctrl-group">
+      <button class="ctrl-btn" title="随机播放">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+      </button>
+      <button class="ctrl-btn" title="上一首">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+      </button>
+      <button class="play-btn" title="播放">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctrl-btn" title="下一首">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM4 18l8.5-6L4 6z"/></svg>
+      </button>
+      <button class="ctrl-btn active" title="列表循环">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
+    </div>
+
+    <div class="volume-group">
+      <button class="ctrl-btn" title="音量">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+      <input type="range" class="volume-slider" min="0" max="100" value="75">
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

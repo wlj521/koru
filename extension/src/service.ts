@@ -4,6 +4,7 @@ import {
   requestHeadersById, globalInterceptDisabled,
   setGlobalInterceptDisabled, disabledHosts,
   interceptEnabled, desktopAvailable, setDesktopAvailable,
+  bypassUrls, BYPASS_TTL,
 } from './types.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
@@ -273,6 +274,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
     }
     postDownloadToDesktopApi(download)
+    // 防止 onDeterminingFilename 拦截器重复触发同一个 URL 的下载
+    bypassUrls.set(download.url, Date.now() + BYPASS_TTL)
     chrome.storage.local.set({ lastDownload: { url: download.url, filename: download.filename } })
 
 
@@ -327,6 +330,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
+    // 防止 onDeterminingFilename 拦截器重复触发
+    bypassUrls.set(linkUrl, Date.now() + BYPASS_TTL)
   } catch (e) {
     console.warn('[Koru] Failed to send download to Tauri:', e)
     showNotification('Koru 下载失败', '无法连接到 Koru，请确保应用正在运行。')

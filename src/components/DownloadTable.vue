@@ -39,7 +39,12 @@ function closeContextMenu() {
   contextMenu.value.visible = false
 }
 
-async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy') {
+function isAudioFile(task: TaskRow): boolean {
+  const ext = task.filename.split('.').pop()?.toLowerCase()
+  return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
+}
+
+async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play') {
   const task = contextMenu.value.task
   if (!task) return
   contextMenu.value.error = ''
@@ -52,6 +57,7 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
     if (action === 'restart') await store.restartTask(task.id)
     if (action === 'delete') await store.deleteTask(task.id)
     if (action === 'copy') await copyText(task.url)
+    if (action === 'play') await store.openPlayerWindow(task.id)
     closeContextMenu()
   } catch (error) {
     contextMenu.value.error = String(error)
@@ -144,6 +150,9 @@ onBeforeUnmount(() => {
           打开文件
         </button>
         <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
+        <button v-if="contextMenu.task && isAudioFile(contextMenu.task)" type="button" role="menuitem" @click="runAction('play')">
+          ▶ 播放
+        </button>
         <span class="menu-separator"></span>
         <button
           type="button"

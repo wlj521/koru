@@ -6,6 +6,12 @@ const store = useDownloadStore()
 
 const task = computed(() => store.selectedTask)
 
+const isAudioFile = computed(() => {
+  if (!task.value) return false
+  const ext = task.value.filename.split('.').pop()?.toLowerCase()
+  return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
+})
+
 function statusText(status: string) {
   const labels: Record<string, string> = {
     pending: '等待中',
@@ -108,6 +114,9 @@ function formatDate(value: string | null): string {
         {{ task.error_message }}
       </div>
 
+      <button v-if="isAudioFile" class="play-btn" type="button" @click="store.openPlayerWindow(task.id)">
+        ▶ 播放
+      </button>
       <button class="delete-btn" type="button" @click="store.deleteSelectedTask">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18"/>
@@ -302,6 +311,28 @@ function formatDate(value: string | null): string {
   color: var(--color-error-light);
   background: var(--color-error-btn-bg);
   font-size: var(--font-size-sm);
+}
+
+.play-btn {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 16px 0;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  border-radius: var(--radius-sm);
+  color: var(--primary, #60A5FA);
+  background: rgba(96, 165, 250, 0.06);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.play-btn:hover {
+  border-color: rgba(96, 165, 250, 0.5);
+  background: rgba(96, 165, 250, 0.12);
 }
 
 .delete-btn {

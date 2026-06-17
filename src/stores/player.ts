@@ -1,0 +1,214 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+
+export interface LyricLine {
+  time: number
+  text: string
+}
+
+export interface AudioTask {
+  id: number
+  file_name: string
+  file_path: string
+  source: string
+  created_at: string
+}
+
+export type RepeatMode = 'none' | 'all' | 'one'
+
+export const usePlayerStore = defineStore('player', () => {
+  // Metadata
+  const filePath = ref('')
+  const title = ref('')
+  const artist = ref('')
+  const album = ref('')
+  const coverUrl = ref<string | null>(null)
+  const lyrics = ref<LyricLine[] | null>(null)
+  const currentLyricIndex = ref(-1)
+
+  // Playback
+  const isPlaying = ref(false)
+  const currentTime = ref(0)
+  const duration = ref(0)
+  const volume = ref(0.75)
+  const playbackRate = ref(1)
+  const shuffle = ref(false)
+  const repeatMode = ref<RepeatMode>('all')
+
+  // Playlist
+  const playlist = ref<AudioTask[]>([])
+  const currentIndex = ref(0)
+
+  let audioEl: HTMLAudioElement | null = null
+  const API_BASE = 'http://127.0.0.1:17320'
+
+  function serveUrl(filePath: string): string {
+    return API_BASE + '/serve?path=' + encodeURIComponent(filePath)
+  }
+
+  const currentTrack = computed(() => {
+    if (playlist.value.length === 0) return null
+    return playlist.value[currentIndex.value] ?? null
+  })
+
+  const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+
+  function setAudioElement(el: HTMLAudioElement) {
+    audioEl = el
+  }
+
+  function setMetadata(meta: {
+    title?: string
+    artist?: string
+    album?: string
+    coverUrl?: string | null
+    lyrics?: LyricLine[] | null
+  }) {
+    if (meta.title !== undefined) title.value = meta.title
+    if (meta.artist !== undefined) artist.value = meta.artist
+    if (meta.album !== undefined) album.value = meta.album
+    if (meta.coverUrl !== undefined) coverUrl.value = meta.coverUrl
+    if (meta.lyrics !== undefined) lyrics.value = meta.lyrics
+  }
+
+  function updateCurrentTime(time: number) {
+    currentTime.value = time
+    if (lyrics.value && lyrics.value.length > 0) {
+      let idx = -1
+      for (let i = lyrics.value.length - 1; i >= 0; i--) {
+        if (time >= lyrics.value[i].time) {
+          idx = i
+          break
+        }
+      }
+      currentLyricIndex.value = idx
+    }
+  }
+
+  function seek(time: number) {
+    if (audioEl) audioEl.currentTime = time
+    currentTime.value = time
+  }
+
+  function play() {
+    audioEl?.play()
+    isPlaying.value = true
+  }
+
+  function pause() {
+    audioEl?.pause()
+    isPlaying.value = false
+  }
+
+  function togglePlay() {
+    if (isPlaying.value) pause()
+    else play()
+  }
+
+  function setVolume(v: number) {
+    volume.value = Math.max(0, Math.min(1, v))
+    if (audioEl) audioEl.volume = volume.value
+  }
+
+  function setPlaybackRate(rate: number) {
+    playbackRate.value = rate
+    if (audioEl) audioEl.playbackRate = rate
+  }
+
+  function cycleSpeed() {
+    const idx = speedOptions.indexOf(playbackRate.value)
+    const next = (idx + 1) % speedOptions.length
+    setPlaybackRate(speedOptions[next])
+  }
+
+  function cycleRepeat() {
+    const modes: RepeatMode[] = ['none', 'all', 'one']
+    const idx = modes.indexOf(repeatMode.value)
+    repeatMode.value = modes[(idx + 1) % modes.length]
+  }
+
+  function nextTrack() {
+    if (playlist.value.length === 0) return
+    if (shuffle.value) {
+      currentIndex.value = Math.floor(Math.random() * playlist.value.length)
+    } else {
+      currentIndex.value = (currentIndex.value + 1) % playlist.value.length
+    }
+    loadCurrentTrack()
+  }
+
+  function prevTrack() {
+    if (playlist.value.length === 0) return
+    if (currentTime.value > 3) {
+      seek(0)
+      return
+    }
+    if (shuffle.value) {
+      currentIndex.value = Math.floor(Math.random() * playlist.value.length)
+    } else {
+      currentIndex.value =
+        (currentIndex.value - 1 + playlist.value.length) % playlist.value.length
+    }
+    loadCurrentTrack()
+  }
+
+  function loadCurrentTrack() {
+    const track = currentTrack.value
+    if (!track || !audioEl) return
+    filePath.value = track.file_path
+    audioEl.src = serveUrl(track.file_path)
+    title.value = track.file_name.replace(/\.[^.]+$/, '')
+    artist.value = ''
+    album.value = ''
+    coverUrl.value = null
+    lyrics.value = null
+    currentLyricIndex.value = -1
+    play()
+  }
+
+  function playFile(path: string) {
+    const idx = playlist.value.findIndex((t) => t.file_path === path)
+    if (idx >= 0) {
+      currentIndex.value = idx
+    } else {
+      const name = path.split(/[\\/]/).pop() || path
+      playlist.value.unshift({
+        id: 0,
+        file_name: name,
+        file_path: path,
+        source: '',
+        created_at: new Date().toISOString(),
+      })
+      currentIndex.value = 0
+    }
+    loadCurrentTrack()
+  }
+
+  async function loadPlaylist() {
+    try {
+      const tasks = await invoke<AudioTask[]>('list_audio_tasks')
+      playlist.value = tasks
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  function setupListeners() {
+    listen<string>('player-load-file', (event) => {
+      playFile(event.payload)
+    })
+  }
+
+  return {
+    filePath, title, artist, album, coverUrl, lyrics, currentLyricIndex,
+    isPlaying, currentTime, duration, volume, playbackRate, shuffle, repeatMode,
+    playlist, currentIndex, currentTrack, speedOptions,
+    setAudioElement, setMetadata, updateCurrentTime, seek,
+    play, pause, togglePlay, setVolume,
+    loadCurrentTrack,
+    setPlaybackRate, cycleSpeed, cycleRepeat,
+    nextTrack, prevTrack, playFile, loadPlaylist, setupListeners,
+  }
+})

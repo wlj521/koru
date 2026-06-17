@@ -18,12 +18,14 @@
     "@tauri-apps/api": "^2.11.0",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-shell": "^2.3.5",
+    "jsmediatags": "^3.9.7",
     "pinia": "^3.0.4",
     "vue": "^3.5.34",
     "vue-router": "^5.0.7"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.2",
+    "@types/jsmediatags": "^3.9.6",
     "@types/node": "^25.9.2",
     "@vitejs/plugin-vue": "^6.0.7",
     "ico-endec": "^0.1.6",

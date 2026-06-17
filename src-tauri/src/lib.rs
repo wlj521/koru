@@ -8,6 +8,7 @@ mod file_types;
 mod utils;
 mod window;
 mod native_titlebar;
+mod player;
 
 // Re-exports for modules that previously accessed these via crate root
 pub(crate) use utils::url::{is_youtube_media_url, is_youtube_page_url};
@@ -23,6 +24,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::tools::commands::{ToolState, open_tools_window, add_tool_tasks, start_tools, cancel_tool, list_tool_tasks, cleanup_tool_tasks, delete_tool_task};
+use crate::player::commands::{open_player_window, list_audio_tasks};
 use crate::tools::store::ToolStore;
 use crate::download::engine::{choose_segment_count, spawn_download};
 use crate::download::http::{
@@ -734,6 +736,8 @@ pub fn run() {
             cleanup_tool_tasks,
             delete_tool_task,
             native_titlebar::apply_native_titlebar_theme,
+            open_player_window,
+            list_audio_tasks,
         ])
         .setup(move |app| {
             let port = 17320u16;

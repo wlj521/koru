@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "Default capabilities",
-  "windows": ["main", "download-*", "compress"],
+  "windows": ["main", "download-*", "compress", "tools", "player"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

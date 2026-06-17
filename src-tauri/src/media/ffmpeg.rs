@@ -78,6 +78,44 @@ impl Ffmpeg {
         cmd
     }
 
+    /// 用 ffprobe 检查文件是否包含视频轨
+    pub async fn has_video_track(&self, input: &Path) -> bool {
+        let ffprobe_bin = {
+            let p = std::path::Path::new(&self.bin);
+            let parent = p.parent().unwrap_or(std::path::Path::new("."));
+            let fname = p.file_name()
+                .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
+                .unwrap_or_else(|| "ffprobe.exe".into());
+            let candidate = parent.join(&fname);
+            if candidate.exists() {
+                candidate.to_string_lossy().into_owned()
+            } else if parent.join("ffprobe.exe").exists() {
+                parent.join("ffprobe.exe").to_string_lossy().into_owned()
+            } else {
+                "ffprobe".into()
+            }
+        };
+        let result = Command::new(&ffprobe_bin)
+            .args([
+                "-v", "quiet",
+                "-select_streams", "v:0",
+                "-show_entries", "stream=codec_type",
+                "-of", "csv=p=0",
+                &input.to_string_lossy(),
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .await;
+        match result {
+            Ok(output) => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                stdout.contains("video")
+            }
+            Err(_) => true, // ffprobe 失败时保守处理，不跳过
+        }
+    }
+
     pub async fn merge_audio_video(
         &self,
         audio: &Path,

@@ -219,6 +219,18 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  async function openPlayerWindow(taskId: number) {
+    const task = tasks.value.find((t: any) => t.id === taskId)
+    if (!task) return
+    // save_path 可能是完整文件路径也可能是目录，需要判断
+    const filePath = task.save_path.endsWith(task.filename)
+      || task.save_path.endsWith(task.filename.toLowerCase())
+      || task.save_path.includes(task.filename)
+        ? task.save_path
+        : task.save_path + '\\' + task.filename
+    await invoke('open_player_window', { filePath })
+  }
+
   async function deleteSelectedTask() {
     if (!selectedTaskId.value) return
     await deleteTask(selectedTaskId.value)
@@ -293,6 +305,7 @@ export const useDownloadStore = defineStore('download', () => {
     resumeSelectedTask,
     openTaskFile,
     revealTaskFile,
+    openPlayerWindow,
     startAutoRefresh,
     stopAutoRefresh,
     setFilter,

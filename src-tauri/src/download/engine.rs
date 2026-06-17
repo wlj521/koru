@@ -174,7 +174,7 @@ pub(crate) async fn download_direct_file(
 
     if known_total > 0 && resume_from >= known_total {
         finalize_part_file(&part_path, destination).await?;
-        maybe_finalize_audio_output(state, task, destination).await?;
+        let _ = maybe_finalize_audio_output(state, task, destination).await;
         return Ok(DownloadResult::Completed(known_total));
     }
 
@@ -248,7 +248,7 @@ pub(crate) async fn download_direct_file(
     }
 
     finalize_part_file(&part_path, destination).await?;
-    maybe_finalize_audio_output(state, task, destination).await?;
+    let _ = maybe_finalize_audio_output(state, task, destination).await;
     Ok(DownloadResult::Completed(downloaded))
 }
 
@@ -278,7 +278,7 @@ pub(crate) async fn download_segmented_file(
     if existing_total >= total_size {
         merge_segment_parts(destination, &segment_dir, &ranges).await?;
         let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-        maybe_finalize_audio_output(state, task, destination).await?;
+        let _ = maybe_finalize_audio_output(state, task, destination).await;
         return Ok(DownloadResult::Completed(total_size));
     }
 
@@ -342,7 +342,7 @@ pub(crate) async fn download_segmented_file(
 
     merge_segment_parts(destination, &segment_dir, &ranges).await?;
     let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-    maybe_finalize_audio_output(state, task, destination).await?;
+    let _ = maybe_finalize_audio_output(state, task, destination).await;
     Ok(DownloadResult::Completed(total_size))
 }
 
@@ -586,6 +586,22 @@ pub(crate) fn is_audio_extraction_task(task: &TaskRow) -> bool {
 
 pub(crate) async fn maybe_finalize_audio_output(state: &AppState, task: &TaskRow, destination: &Path) -> Result<(), String> {
     if !is_audio_extraction_task(task) { return Ok(()); }
+    // 如果输入文件不存在或为空，跳过提取
+    let meta = tokio::fs::metadata(destination).await
+        .map_err(|e| format!("audio output missing: {e}"))?;
+    if meta.len() == 0 {
+        return Err("audio output is empty".to_string());
+    }
+    // 如果 MIME 类型已经是音频，跳过提取
+    if let Some(ref mime) = task.mime_type {
+        if mime.starts_with("audio/") {
+            return Ok(());
+        }
+    }
+    // 用 ffprobe 检查是否真的有视频轨需要提取，没有则跳过
+    if !state.ffmpeg.has_video_track(destination).await {
+        return Ok(());
+    }
     let mp3_temp = sidecar_path(destination, "audio.mp3");
     if tokio::fs::metadata(&mp3_temp).await.is_ok() {
         tokio::fs::remove_file(&mp3_temp).await.map_err(|e| format!("replace temporary mp3: {e}"))?;
