@@ -144,13 +144,28 @@ onBeforeUnmount(() => { cancelAnimationFrame(animFrame); window.removeEventListe
 .art-wrapper {
   width: 170px; height: 170px; border-radius: 16px;
   background: var(--color-panel-strong, var(--color-panel));
-  border: 1px solid var(--color-border);
+  border: none;
   overflow: hidden; position: relative;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  box-shadow: 0 12px 40px var(--color-primary-soft);
   transition: box-shadow 0.3s ease;
 }
+.art-wrapper::before {
+  content: ''; position: absolute; inset: -1px; border-radius: 17px; z-index: 1;
+  background: linear-gradient(135deg, rgba(96,165,250,0.2), rgba(52,211,153,0.2));
+  pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+}
+.art-wrapper.playing::before { opacity: 1; }
 .art-wrapper.playing {
-  box-shadow: 0 12px 40px rgba(0,0,0,0.3), 0 0 0 1px var(--color-primary), 0 0 30px var(--color-primary-soft);
+  box-shadow: 0 12px 40px var(--color-primary-soft), 0 0 0 1px transparent;
+}
+.art-wrapper.playing::after {
+  content: ''; position: absolute; inset: -1px; border-radius: 17px; z-index: 2;
+  background: var(--color-primary-gradient);
+  pointer-events: none; opacity: 1; transition: opacity 0.3s ease;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  padding: 2px;
 }
 .cover-img { width: 100%; height: 100%; object-fit: cover; }
 .vinyl-container {
