@@ -53,7 +53,7 @@ export function interceptApiCalls(
       const url = (this as any)[urlKey] || ''
       if (!patterns.some(pattern => pattern.test(url))) return
       const xhr = this as XMLHttpRequest
-      if (xhr.responseType && xhr.responseType !== '' && xhr.responseType !== 'text') return
+      if (xhr.responseType && xhr.responseType !== 'text') return
       const text = String(xhr.responseText || '')
       if (text.length <= maxSize) onPayload(text)
     })
