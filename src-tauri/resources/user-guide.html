@@ -1183,6 +1183,7 @@ section {
     <span class="platform-tag">Bilibili</span>
     <span class="platform-tag">抖音</span>
     <span class="platform-tag">小红书</span>
+    <span class="platform-tag">央视网</span>
   </div>
   <div class="scroll-hint">
     <span>向下滚动</span>
@@ -1295,10 +1296,19 @@ section {
         <div class="toolbar-sep"></div>
         <button class="toolbar-btn danger">删除</button>
         <button class="toolbar-btn danger">全部删除</button>
+        <div class="toolbar-sep"></div>
+        <button class="toolbar-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          工具
+        </button>
         <div class="toolbar-spacer"></div>
         <button class="toolbar-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
           选项
+        </button>
+        <button class="toolbar-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          指南
         </button>
         <button class="toolbar-btn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
@@ -1420,32 +1430,57 @@ section {
         </div>
 
         <div class="mockup-detail">
-          <div class="detail-label">文件名</div>
-          <div class="detail-value" style="font-weight:500; color:var(--text-primary);">4K风景宣传片.mp4</div>
+          <div style="padding:18px 16px 14px; border-bottom:1px solid var(--border-subtle);">
+            <div style="color:var(--accent); font-family:var(--font-mono); font-size:10px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; margin-bottom:6px;">Inspector</div>
+            <div style="font-size:14px; color:var(--text-primary); line-height:1.35; margin-bottom:10px; display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">4K风景宣传片.mp4</div>
+            <span class="status-badge downloading" style="width:fit-content;"><span class="dot"></span>下载中</span>
+          </div>
 
-          <div class="detail-progress">
-            <div class="detail-progress-header">
-              <span class="detail-progress-percent">67%</span>
+          <div style="padding:14px 16px; border-bottom:1px solid var(--border-subtle);">
+            <div style="display:flex; align-items:center; justify-content:space-between; color:var(--text-muted); font-size:12px; font-weight:500;">
+              <span>任务进度</span>
+              <span style="font-family:var(--font-mono); font-size:14px; font-weight:600; color:var(--accent);">67%</span>
             </div>
-            <div class="detail-progress-bar">
-              <div class="detail-progress-fill" style="width: 67%;"></div>
+            <div style="height:4px; margin-top:10px; border-radius:999px; background:var(--bg-elevated);">
+              <div style="height:100%; width:67%; border-radius:999px; background:linear-gradient(90deg, var(--accent), var(--purple)); transition:width 0.3s;"></div>
             </div>
           </div>
 
-          <div class="detail-label">文件大小</div>
-          <div class="detail-value">1.2 GB</div>
+          <div style="flex:1; overflow-y:auto; padding:0 16px;">
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">文件大小</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">1.2 GB</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">已下载</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">806 MB</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">线程数</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">8</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">来源</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">YouTube</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">保存路径</dt>
+              <dd style="color:var(--text-secondary); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">D:\Downloads\Video\</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">创建时间</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">2026-06-01 14:32</dd>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:3px; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <dt style="color:var(--text-muted); font-size:10px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase;">完成时间</dt>
+              <dd style="color:var(--text-secondary); font-size:13px;">—</dd>
+            </div>
+          </div>
 
-          <div class="detail-label">已下载</div>
-          <div class="detail-value">806 MB</div>
-
-          <div class="detail-label">来源</div>
-          <div class="detail-value">YouTube</div>
-
-          <div class="detail-label">保存路径</div>
-          <div class="detail-value" style="font-family:var(--font-mono); font-size:11px;">D:\Downloads\Video\</div>
-
-          <div class="detail-label">创建时间</div>
-          <div class="detail-value">2026-06-01 14:32</div>
+          <button style="height:36px; display:inline-flex; align-items:center; justify-content:center; gap:8px; margin:14px 16px; border:1px solid rgba(248,113,113,0.2); border-radius:8px; color:var(--red); background:var(--red-dim); cursor:pointer; font-size:12px; font-weight:500; width:calc(100% - 32px);">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            删除任务
+          </button>
         </div>
       </div>
     </div>
@@ -1455,7 +1490,7 @@ section {
         <div class="highlight-icon card-icon blue" style="width:36px;height:36px;font-size:16px;">1</div>
         <div class="highlight-text">
           <h4>工具栏</h4>
-          <p>新建任务、继续/暂停/删除、选项、主题切换</p>
+          <p>新建任务、继续/暂停/删除、工具、选项/指南/主题切换</p>
         </div>
       </div>
       <div class="highlight-item">
@@ -1552,7 +1587,7 @@ section {
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
         </div>
         <h4>浏览网页</h4>
-        <p>打开 YouTube、Bilibili、抖音、小红书等支持的网站</p>
+        <p>打开 YouTube、Bilibili、抖音、小红书、央视网等支持的网站</p>
       </div>
       <div class="extension-arrow">→</div>
       <div class="ext-node">
@@ -1583,30 +1618,35 @@ section {
       <h3 style="font-family:var(--font-display); font-size:1.5rem; font-weight:700; margin-bottom: 20px;">支持的平台</h3>
     </div>
 
-    <div class="card-grid reveal" style="grid-template-columns: repeat(4, 1fr);">
-      <div class="card">
+    <div class="reveal" style="display:flex; flex-wrap:wrap; justify-content:center; gap:20px;">
+      <div class="card" style="flex:0 1 190px;">
         <div class="card-icon red" style="font-size:20px;">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.603-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
         </div>
         <h3>YouTube</h3>
         <p>深度集成，支持 4K/1080P/720P/480P 多清晰度选择，视频+音频流分开下载并自动合并，处理 SPA 页面导航。</p>
       </div>
-      <div class="card">
+      <div class="card" style="flex:0 1 190px;">
         <div class="card-icon blue" style="font-size:20px;">B</div>
         <h3>Bilibili</h3>
         <p>支持 DASH 格式多轨流提取，识别 AV1/HEVC 编码格式，自动匹配最佳视频+音频组合。</p>
       </div>
-      <div class="card">
+      <div class="card" style="flex:0 1 190px;">
         <div class="card-icon purple" style="font-size:20px;">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.03 2.96-.03 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.03-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg>
         </div>
         <h3>抖音</h3>
         <p>自动识别信息流中的视频，提取多种编码格式（H.264/H.265），自动获取视频标题作为文件名。</p>
       </div>
-      <div class="card">
+      <div class="card" style="flex:0 1 190px;">
         <div class="card-icon amber" style="font-size:20px;">📕</div>
         <h3>小红书</h3>
         <p>检测笔记中的视频内容，支持多种编码格式，处理懒加载和动态 DOM 变化。</p>
+      </div>
+      <div class="card" style="flex:0 1 190px;">
+        <div class="card-icon cyan" style="font-size:20px;">📺</div>
+        <h3>央视网</h3>
+        <p>支持央视网及 CCTV 各频道视频下载，自动解析 h5e/enc 加密链接，获取真实 HLS 播放地址。</p>
       </div>
     </div>
   </div>
@@ -1999,6 +2039,22 @@ section {
         </div>
         <h3>自定义拦截规则</h3>
         <p>在选项菜单 →「下载拦截」中管理要拦截的文件扩展名。不在列表中的文件类型将走浏览器正常下载流程。</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon cyan">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
+        </div>
+        <h3>视频格式转换</h3>
+        <p>支持 MP4、MKV、MOV 格式互转，采用流拷贝方式不重新编码，速度极快。可批量添加文件或整个文件夹。</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon green">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </div>
+        <h3>音频提取</h3>
+        <p>从视频中提取音频，支持 MP3、AAC、Opus、FLAC 四种编码格式，可自定义码率（128k–320k）和声道。</p>
       </div>
     </div>
   </div>
