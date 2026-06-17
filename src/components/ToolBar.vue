@@ -5,12 +5,17 @@ import { invoke } from '@tauri-apps/api/core'
 import AddDownloadDialog from './AddDownloadDialog.vue'
 import OptionsDialog from './OptionsDialog.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
+import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 
 const store = useDownloadStore()
 const showAddDialog = ref(false)
 const showOptionsDialog = ref(false)
 const showThemeSwitcher = ref(false)
 const busyDeleting = ref(false)
+// 单删确认
+const showDeleteDialog = ref(false)
+// 全部删除确认(批量)
+const showDeleteAllDialog = ref(false)
 
 const hasSelection = computed(() => Boolean(store.selectedTask))
 const selectedStatus = computed(() => store.selectedTask?.status.toLowerCase() || '')
@@ -19,9 +24,15 @@ const canPause = computed(() => hasSelection.value && selectedStatus.value === '
 
 async function deleteSelected() {
   if (!store.selectedTask || busyDeleting.value) return
+  showDeleteDialog.value = true
+}
+
+async function confirmDeleteSelected(deleteFiles: boolean) {
+  showDeleteDialog.value = false
+  if (!store.selectedTask || busyDeleting.value) return
   busyDeleting.value = true
   try {
-    await store.deleteSelectedTask()
+    await store.deleteSelectedTask(deleteFiles)
   } finally {
     busyDeleting.value = false
   }
@@ -40,11 +51,17 @@ const themeFloatPos = computed(() => {
 
 async function deleteAll() {
   if (store.tasks.length === 0 || busyDeletingAll.value) return
+  showDeleteAllDialog.value = true
+}
+
+async function confirmDeleteAll(deleteFiles: boolean) {
+  showDeleteAllDialog.value = false
+  if (store.tasks.length === 0 || busyDeletingAll.value) return
   busyDeletingAll.value = true
   try {
     const taskIds = store.tasks.map(task => task.id)
     for (const id of taskIds) {
-      await store.deleteTask(id)
+      await store.deleteTask(id, deleteFiles)
     }
   } finally {
     busyDeletingAll.value = false
@@ -200,6 +217,18 @@ async function openTools() {
 
   <AddDownloadDialog v-if="showAddDialog" @close="showAddDialog = false" />
   <OptionsDialog v-if="showOptionsDialog" @close="showOptionsDialog = false" />
+  <ConfirmDeleteDialog
+    v-if="showDeleteDialog"
+    :filename="store.selectedTask?.filename"
+    @close="showDeleteDialog = false"
+    @confirm="confirmDeleteSelected"
+  />
+  <ConfirmDeleteDialog
+    v-if="showDeleteAllDialog"
+    :count="store.tasks.length"
+    @close="showDeleteAllDialog = false"
+    @confirm="confirmDeleteAll"
+  />
 </template>
 
 <style scoped>

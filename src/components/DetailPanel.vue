@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
+import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 
 const store = useDownloadStore()
 
 const task = computed(() => store.selectedTask)
+const showDeleteDialog = ref(false)
 
 const isAudioFile = computed(() => {
   if (!task.value) return false
@@ -118,7 +120,7 @@ function formatDate(value: string | null): string {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         播放
       </button>
-      <button class="delete-btn" type="button" @click="store.deleteSelectedTask">
+      <button class="delete-btn" type="button" @click="showDeleteDialog = true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18"/>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
@@ -136,6 +138,13 @@ function formatDate(value: string | null): string {
       </svg>
       <span>未选择任务</span>
     </div>
+
+    <ConfirmDeleteDialog
+      v-if="showDeleteDialog"
+      :filename="task?.filename"
+      @close="showDeleteDialog = false"
+      @confirm="async (deleteFiles) => { showDeleteDialog = false; await store.deleteSelectedTask(deleteFiles) }"
+    />
   </section>
 </template>
 

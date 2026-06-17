@@ -337,9 +337,20 @@ async fn show_download_completed(task_id: i64, app: tauri::AppHandle) -> Result<
 }
 
 #[tauri::command]
-async fn delete_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
+async fn delete_task(
+    task_id: i64,
+    delete_files: bool,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
     if let Some(cancel) = state.running.safe_lock().remove(&task_id) {
         cancel.store(true, Ordering::SeqCst);
+    }
+    // 需要先取出任务行才能算出磁盘文件路径,删 DB 后就取不到了
+    if delete_files {
+        if let Some(task) = state.store.safe_lock().get_task(task_id)? {
+            let destination = task_file_path(&task);
+            remove_download_artifacts(&destination);
+        }
     }
     state.store.safe_lock().delete_task(task_id)?;
     state.emit_tasks_changed();

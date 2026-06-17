@@ -70,8 +70,6 @@ fn start_tool_task(
             // Probe duration for progress tracking
             let source_duration = engine.probe(&input).await.ok().and_then(|i| i.duration);
 
-            eprintln!("[compress] task={task_id} mode={} file_size={}", params.mode, file_size);
-
             // Pass probed duration to engine for progress tracking
             let store_clone = Arc::clone(&store);
             let tid = task_id;
@@ -128,7 +126,7 @@ pub(crate) async fn open_tools_window(app: tauri::AppHandle) -> Result<(), Strin
         tauri::WebviewUrl::App("index.html".into()),
     )
     .title("Koru 工具")
-    .inner_size(950.0, 680.0)
+    .inner_size(950.0, 560.0)
     .min_inner_size(700.0, 400.0)
     .resizable(true)
     .center()

@@ -150,9 +150,9 @@ export const useDownloadStore = defineStore('download', () => {
     return id
   }
 
-  async function deleteTask(taskId: number) {
+  async function deleteTask(taskId: number, deleteFiles = false) {
     if (!isPreviewMode.value && hasTauriRuntime()) {
-      await invoke('delete_task', { taskId })
+      await invoke('delete_task', { taskId, deleteFiles })
     }
 
     tasks.value = tasks.value.filter(task => task.id !== taskId)
@@ -231,9 +231,9 @@ export const useDownloadStore = defineStore('download', () => {
     await invoke('open_player_window', { filePath })
   }
 
-  async function deleteSelectedTask() {
+  async function deleteSelectedTask(deleteFiles = false) {
     if (!selectedTaskId.value) return
-    await deleteTask(selectedTaskId.value)
+    await deleteTask(selectedTaskId.value, deleteFiles)
   }
 
   async function pauseSelectedTask() {

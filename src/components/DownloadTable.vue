@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import DownloadRow from './DownloadRow.vue'
+import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import type { TaskRow } from '../stores/download'
 
 const store = useDownloadStore()
@@ -12,6 +13,9 @@ const contextMenu = ref<{ visible: boolean; x: number; y: number; task: TaskRow 
   task: null,
   error: '',
 })
+
+// 删除确认弹窗:记录待删任务
+const pendingDelete = ref<TaskRow | null>(null)
 
 const contextMenuStyle = computed(() => ({
   left: `${contextMenu.value.x}px`,
@@ -55,10 +59,26 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
     if (action === 'resume') await store.resumeTask(task.id)
     if (action === 'pause') await store.pauseTask(task.id)
     if (action === 'restart') await store.restartTask(task.id)
-    if (action === 'delete') await store.deleteTask(task.id)
+    if (action === 'delete') {
+      // 先关右键菜单,再弹确认框
+      closeContextMenu()
+      pendingDelete.value = task
+      return
+    }
     if (action === 'copy') await copyText(task.url)
     if (action === 'play') await store.openPlayerWindow(task.id)
     closeContextMenu()
+  } catch (error) {
+    contextMenu.value.error = String(error)
+  }
+}
+
+async function confirmDelete(deleteFiles: boolean) {
+  const task = pendingDelete.value
+  pendingDelete.value = null
+  if (!task) return
+  try {
+    await store.deleteTask(task.id, deleteFiles)
   } catch (error) {
     contextMenu.value.error = String(error)
   }
@@ -184,6 +204,13 @@ onBeforeUnmount(() => {
         <div v-if="contextMenu.error" class="menu-error">{{ contextMenu.error }}</div>
       </div>
     </Teleport>
+
+    <ConfirmDeleteDialog
+      v-if="pendingDelete"
+      :filename="pendingDelete.filename"
+      @close="pendingDelete = null"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>
 
