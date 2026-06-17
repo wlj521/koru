@@ -65,8 +65,6 @@ fn start_tool_task(
         let result = if input.exists() {
             let engine = ToolEngine::new(engine_bin);
 
-            let file_size = std::fs::metadata(&input).map(|m| m.len()).unwrap_or(0);
-
             // Probe duration for progress tracking
             let source_duration = engine.probe(&input).await.ok().and_then(|i| i.duration);
 

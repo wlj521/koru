@@ -1,0 +1,10 @@
+packages:
+  - '.'
+
+settings:
+  # 关闭 pnpm 11 的最小发布时间检查(@babel v8 等新发布的依赖不会触发拒绝)
+  minimumReleaseAge: 0
+
+allowBuilds:
+  # 允许 sharp 运行构建脚本(图像处理需要)
+  sharp: true
