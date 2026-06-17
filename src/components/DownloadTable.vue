@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
         </button>
         <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
         <button v-if="contextMenu.task && isAudioFile(contextMenu.task)" type="button" role="menuitem" @click="runAction('play')">
-          ▶ 播放
+          播放
         </button>
         <span class="menu-separator"></span>
         <button

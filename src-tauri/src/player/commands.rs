@@ -34,8 +34,8 @@ pub(crate) async fn open_player_window(
         tauri::WebviewUrl::App(url.into()),
     )
     .title("Koru 播放器")
-    .inner_size(700.0, 480.0)
-    .min_inner_size(500.0, 360.0)
+    .inner_size(700.0, 440.0)
+    .min_inner_size(500.0, 340.0)
     .resizable(true)
     .center()
     .focused(true)

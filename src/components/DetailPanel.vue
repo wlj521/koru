@@ -115,7 +115,8 @@ function formatDate(value: string | null): string {
       </div>
 
       <button v-if="isAudioFile" class="play-btn" type="button" @click="store.openPlayerWindow(task.id)">
-        ▶ 播放
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+        播放
       </button>
       <button class="delete-btn" type="button" @click="store.deleteSelectedTask">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

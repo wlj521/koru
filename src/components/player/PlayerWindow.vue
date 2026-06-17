@@ -7,84 +7,58 @@ import PlayerControls from './PlayerControls.vue'
 import PlaylistPanel from './PlaylistPanel.vue'
 
 const store = usePlayerStore()
-
 const audioRef = ref<HTMLAudioElement>()
 const coverRotation = ref(0)
 let animFrame = 0
 
 function getFilePathFromUrl(): string {
-  const params = new URLSearchParams(window.location.search)
-  return params.get('file') || ''
+  return new URLSearchParams(window.location.search).get('file') || ''
 }
 
 function parseLRC(lrc: string) {
-  return lrc
-    .split('\n')
-    .map((line) => {
-      const match = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/.exec(line)
-      if (!match) return null
-      const time =
-        parseInt(match[1]) * 60 +
-        parseInt(match[2]) +
-        parseInt(match[3]) / (match[3].length === 3 ? 1000 : 100)
-      return { time, text: match[4].trim() }
-    })
-    .filter((l): l is { time: number; text: string } => l !== null)
-    .sort((a, b) => a.time - b.time)
+  return lrc.split('\n').map(line => {
+    const m = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/.exec(line)
+    if (!m) return null
+    const time = parseInt(m[1]) * 60 + parseInt(m[2]) + parseInt(m[3]) / (m[3].length === 3 ? 1000 : 100)
+    return { time, text: m[4].trim() }
+  }).filter((l): l is { time: number; text: string } => l !== null).sort((a, b) => a.time - b.time)
 }
 
 function loadID3(filePath: string) {
   const url = 'http://127.0.0.1:17320/serve?path=' + encodeURIComponent(filePath)
   jsmediatagsRead(url, {
     onSuccess: (tag: any) => {
-      const tags = tag.tags
+      const t = tag.tags
       const meta: Record<string, any> = {}
-      if (tags.title) meta.title = tags.title
-      if (tags.artist) meta.artist = tags.artist
-      if (tags.album) meta.album = tags.album
-      if (tags.picture) {
-        const { data, format } = tags.picture
-        const base64 = data.reduce((acc: string, byte: number) => acc + String.fromCharCode(byte), '')
-        meta.coverUrl = 'data:' + format + ';base64,' + btoa(base64)
+      if (t.title) meta.title = t.title
+      if (t.artist) meta.artist = t.artist
+      if (t.album) meta.album = t.album
+      if (t.picture) {
+        const { data, format } = t.picture
+        meta.coverUrl = 'data:' + format + ';base64,' + btoa(data.reduce((a: string, b: number) => a + String.fromCharCode(b), ''))
       }
-      if (tags.lyrics) {
-        meta.lyrics = parseLRC(tags.lyrics)
-      }
+      if (t.lyrics) meta.lyrics = parseLRC(t.lyrics)
       store.setMetadata(meta)
     },
     onError: () => {},
   })
 }
 
-function onTimeUpdate() {
-  if (audioRef.value) store.updateCurrentTime(audioRef.value.currentTime)
-}
-
-function onLoadedMetadata() {
-  if (audioRef.value) store.duration = audioRef.value.duration
-}
-
-function onPlayError(e: Event) {
-  const audio = e.target as HTMLAudioElement
-  console.error('[Koru Player] Audio error:', audio.error?.code, audio.error?.message, 'src:', audio.src)
-}
-
+function onTimeUpdate() { if (audioRef.value) store.updateCurrentTime(audioRef.value.currentTime) }
+function onLoadedMetadata() { if (audioRef.value) store.duration = audioRef.value.duration }
 function onEnded() {
-  if (store.repeatMode === 'one') {
-    store.seek(0)
-    store.play()
-  } else if (store.repeatMode === 'all' || store.currentIndex < store.playlist.length - 1) {
-    store.nextTrack()
-  } else {
-    store.pause()
-  }
+  if (store.repeatMode === 'one') { store.seek(0); store.play() }
+  else if (store.repeatMode === 'all' || store.currentIndex < store.playlist.length - 1) store.nextTrack()
+  else store.pause()
 }
-
+function onPlayError(e: Event) {
+  const a = e.target as HTMLAudioElement
+  console.error('[Koru Player]', a.error?.code, a.error?.message)
+}
 function animateVinyl() {
   if (store.isPlaying) coverRotation.value += 0.5
   animFrame = requestAnimationFrame(animateVinyl)
 }
-
 function onKeyDown(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return
   switch (e.code) {
@@ -101,44 +75,42 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
-watch(() => store.filePath, (newPath) => { if (newPath) loadID3(newPath) })
+watch(() => store.filePath, p => { if (p) loadID3(p) })
 
 onMounted(async () => {
   if (!audioRef.value) return
   store.setAudioElement(audioRef.value)
   store.setupListeners()
   audioRef.value.volume = store.volume
-  const filePath = getFilePathFromUrl()
-  if (filePath) {
-    await store.loadPlaylist()
-    store.playFile(filePath)
-  }
+  const fp = getFilePathFromUrl()
+  if (fp) { await store.loadPlaylist(); store.playFile(fp) }
   animFrame = requestAnimationFrame(animateVinyl)
   window.addEventListener('keydown', onKeyDown)
 })
-
-onBeforeUnmount(() => {
-  cancelAnimationFrame(animFrame)
-  window.removeEventListener('keydown', onKeyDown)
-  store.pause()
-})
+onBeforeUnmount(() => { cancelAnimationFrame(animFrame); window.removeEventListener('keydown', onKeyDown); store.pause() })
 </script>
 
 <template>
-  <div class="player-shell">
-    <div class="now-playing glass">
-      <div class="album-art" :class="{ playing: store.isPlaying }">
-        <img v-if="store.coverUrl" :src="store.coverUrl" alt="Album Art" class="cover-image">
-        <div v-else class="vinyl" :style="{ transform: 'rotate(' + coverRotation + 'deg)' }">
-          <div class="vinyl-center"></div>
+  <div class="player">
+    <div class="player-main">
+      <div class="art-section">
+        <div class="art-wrapper" :class="{ playing: store.isPlaying }">
+          <img v-if="store.coverUrl" :src="store.coverUrl" alt="" class="cover-img">
+          <div v-else class="vinyl-container">
+            <div class="vinyl" :style="{ transform: 'rotate(' + coverRotation + 'deg)' }">
+              <div class="vinyl-center"></div>
+            </div>
+          </div>
         </div>
       </div>
+
       <div class="song-info">
         <div class="song-title">{{ store.title || '未知道名' }}</div>
         <div class="song-artist" v-if="store.artist || store.album">
           {{ store.artist }}<template v-if="store.artist && store.album"> — </template>{{ store.album }}
         </div>
       </div>
+
       <div class="lyrics-area" v-if="store.lyrics && store.lyrics.length > 0">
         <div class="lyrics-scroll">
           <div v-for="(line, idx) in store.lyrics" :key="idx" class="lyric-line" :class="{ active: idx === store.currentLyricIndex }">
@@ -146,67 +118,86 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
       <ProgressBar :current-time="store.currentTime" :duration="store.duration" @seek="store.seek" />
+      <PlayerControls />
     </div>
     <PlaylistPanel v-if="store.playlist.length > 0" />
-    <PlayerControls />
   </div>
   <audio ref="audioRef" preload="auto" @timeupdate="onTimeUpdate" @loadedmetadata="onLoadedMetadata" @ended="onEnded" @error="onPlayError"></audio>
 </template>
 
 <style scoped>
-.player-shell {
-  width: 100vw; height: 100vh; display: grid;
-  grid-template-columns: 1fr 240px; grid-template-rows: 1fr auto;
-  gap: 6px; padding: 6px;
+.player {
+  width: 100vw; height: 100vh;
+  display: flex;
+  background: var(--color-panel);
+  overflow: hidden;
 }
-.now-playing {
-  grid-row: 1; grid-column: 1; display: flex; flex-direction: column;
-  align-items: center; padding: 24px 32px 16px; position: relative; overflow: hidden;
+.player-main {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 0 24px;
 }
-.now-playing::before {
-  content: ''; position: absolute; top: 10%; left: 50%; transform: translateX(-50%);
-  width: 260px; height: 260px;
-  background: radial-gradient(circle, rgba(96,165,250,0.1), transparent 70%); pointer-events: none;
+.art-section { padding: 24px 0 0; }
+.art-wrapper {
+  width: 170px; height: 170px; border-radius: 16px;
+  background: var(--color-panel-strong, var(--color-panel));
+  border: 1px solid var(--color-border);
+  overflow: hidden; position: relative;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  transition: box-shadow 0.3s ease;
 }
-.album-art {
-  width: 170px; height: 170px; border-radius: 12px;
-  background: linear-gradient(135deg, #1a1b2e, #1e2030);
-  border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center;
-  justify-content: center; position: relative; overflow: hidden; flex-shrink: 0;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+.art-wrapper.playing {
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3), 0 0 0 1px var(--color-primary), 0 0 30px var(--color-primary-soft);
 }
-.cover-image { width: 100%; height: 100%; object-fit: cover; }
+.cover-img { width: 100%; height: 100%; object-fit: cover; }
+.vinyl-container {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, var(--color-panel), var(--color-panel-strong, var(--color-panel)));
+}
 .vinyl {
-  width: 130px; height: 130px; border-radius: 50%;
-  background: conic-gradient(from 0deg, #1a1b2e, #252838, #1a1b2e, #252838, #1a1b2e);
+  width: 110px; height: 110px; border-radius: 50%;
+  background: conic-gradient(from 0deg, #222, #333, #222, #333, #222, #333, #222);
   display: flex; align-items: center; justify-content: center;
 }
+[data-theme="wubai"] .vinyl {
+  background: conic-gradient(from 0deg, #ccc, #ddd, #ccc, #ddd, #ccc, #ddd, #ccc);
+}
 .vinyl-center {
-  width: 30px; height: 30px; border-radius: 50%;
-  background: linear-gradient(135deg, #60A5FA, #34D399);
-  box-shadow: 0 0 12px rgba(96,165,250,0.3);
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--color-primary-gradient);
+  box-shadow: 0 0 16px var(--color-primary-soft);
+  position: relative; z-index: 1;
+}
+.vinyl-center::after {
+  content: ''; position: absolute;
+  top: 50%; left: 50%; transform: translate(-50%,-50%);
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--color-bg);
 }
 .song-info { text-align: center; margin-top: 16px; width: 100%; }
 .song-title {
-  font-size: 15px; font-weight: 600; color: var(--text, #F0F1F4);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 15px; font-weight: 600; color: var(--color-text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.song-artist { font-size: 11px; color: var(--text-secondary, #A1A5B0); margin-top: 3px; }
+.song-artist { font-size: 11px; color: var(--color-text-secondary); margin-top: 3px; }
 .lyrics-area {
   flex: 1; width: 100%; overflow: hidden; margin-top: 12px; position: relative;
   mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
   -webkit-mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
 }
 .lyrics-scroll {
-  height: 100%; overflow-y: auto; padding: 20px 0;
-  display: flex; flex-direction: column; gap: 8px; align-items: center;
+  height: 100%; overflow-y: auto; padding: 16px 0;
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
   scrollbar-width: none;
 }
 .lyrics-scroll::-webkit-scrollbar { display: none; }
 .lyric-line {
-  font-size: 13px; color: var(--text-muted, #5A5E6E); text-align: center;
+  font-size: 13px; color: var(--color-text-muted); text-align: center;
   transition: all 0.3s ease; line-height: 1.5;
 }
-.lyric-line.active { color: var(--primary, #60A5FA); font-size: 15px; font-weight: 500; }
+.lyric-line.active { color: var(--color-primary); font-size: 15px; font-weight: 500; }
 </style>
