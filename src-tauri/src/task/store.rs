@@ -151,18 +151,6 @@ impl TaskStore {
         }
     }
 
-    #[allow(dead_code)]
-    pub fn update_status(&self, task_id: i64, status: &TaskStatus) -> Result<(), String> {
-        let status_str = format!("{:?}", status).to_lowercase();
-        self.conn
-            .execute(
-                "UPDATE tasks SET status = ?1 WHERE id = ?2",
-                params![status_str, task_id],
-            )
-            .map_err(|e| format!("update status: {e}"))?;
-        Ok(())
-    }
-
     pub fn mark_downloading(&self, task_id: i64) -> Result<(), String> {
         self.conn
             .execute(

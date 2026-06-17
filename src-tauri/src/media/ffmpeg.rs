@@ -17,13 +17,6 @@ impl Ffmpeg {
         Self { bin }
     }
 
-    #[allow(dead_code)]
-    pub fn with_binary(bin: &str) -> Self {
-        Self {
-            bin: bin.to_string(),
-        }
-    }
-
     pub fn find_binary() -> Option<String> {
         use std::path::PathBuf;
 

@@ -230,9 +230,7 @@ pub(crate) async fn download_bilibili_dash(
 
 #[derive(Debug, Clone)]
 struct DashStream {
-    #[allow(dead_code)] id: u64,
     url: String,
-    #[allow(dead_code)] width: u64,
     height: u64,
     codecid: u64,
     bandwidth: u64,
@@ -249,19 +247,26 @@ fn parse_bilibili_dash(api_response: &str) -> (Vec<DashStream>, Vec<DashStream>)
     let dash = &json["data"]["dash"];
 
     let videos: Vec<DashStream> = dash["video"].as_array().map(|arr| {
-        arr.iter().filter_map(|v| Some(DashStream {
-            id: v["id"].as_u64()?, url: v["baseUrl"].as_str()?.to_string(),
-            width: v["width"].as_u64().unwrap_or(0), height: v["height"].as_u64().unwrap_or(0),
-            codecid: v["codecid"].as_u64().unwrap_or(0), bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
-        })).collect()
+        arr.iter().filter_map(|v| {
+            v["id"].as_u64()?; // filter out entries without id
+            Some(DashStream {
+                url: v["baseUrl"].as_str()?.to_string(),
+                height: v["height"].as_u64().unwrap_or(0),
+                codecid: v["codecid"].as_u64().unwrap_or(0),
+                bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+            })
+        }).collect()
     }).unwrap_or_default();
 
     let audios: Vec<DashStream> = dash["audio"].as_array().map(|arr| {
-        arr.iter().filter_map(|v| Some(DashStream {
-            id: v["id"].as_u64()?, url: v["baseUrl"].as_str()?.to_string(),
-            width: 0, height: 0, codecid: v["codecid"].as_u64().unwrap_or(0),
-            bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
-        })).collect()
+        arr.iter().filter_map(|v| {
+            v["id"].as_u64()?; // filter out entries without id
+            Some(DashStream {
+                url: v["baseUrl"].as_str()?.to_string(),
+                height: 0, codecid: v["codecid"].as_u64().unwrap_or(0),
+                bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+            })
+        }).collect()
     }).unwrap_or_default();
 
     (videos, audios)
