@@ -238,6 +238,11 @@ const VT_STYLES = `
   color: #d97706;
   border: 1px solid rgba(245,158,11,0.12);
 }
+.vt-menu__quality--m3u8 {
+  background: rgba(59,130,246,0.06);
+  color: #2563eb;
+  border: 1px solid rgba(59,130,246,0.12);
+}
 .vt-menu__quality--default {
   background: rgba(107,114,128,0.06);
   color: #4b5563;
@@ -268,7 +273,15 @@ const VT_STYLES = `
 .vt-menu__meta--720 { color: #6366f1; }
 .vt-menu__meta--480 { color: #0d9488; }
 .vt-menu__meta--audio { color: #d97706; }
+.vt-menu__meta--m3u8 { color: #2563eb; }
 .vt-menu__meta--default { color: #4b5563; }
+.vt-menu__title--4k { color: #d94526; }
+.vt-menu__title--1080 { color: #16a34a; }
+.vt-menu__title--720 { color: #6366f1; }
+.vt-menu__title--480 { color: #0d9488; }
+.vt-menu__title--audio { color: #d97706; }
+.vt-menu__title--m3u8 { color: #2563eb; }
+.vt-menu__title--default { color: #4b5563; }
 .vt-menu__sep {
   height: 1px;
   background: #eee;

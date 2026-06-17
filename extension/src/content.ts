@@ -349,6 +349,7 @@ function qualityTier(label: string): string {
   if (q.includes('4k')) return '4k'
   if (q.includes('音') || q.includes('audio')) return 'audio'
   if (q.includes('推荐')) return '1080'
+  if (q.includes('m3u8')) return 'm3u8'
   const numMatch = /(\d{3,4})/.exec(q)
   if (numMatch) {
     const h = Number(numMatch[1])
@@ -375,11 +376,9 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
   visibleOptions.forEach((candidate, index) => {
     const item = document.createElement('button')
     const primaryLabel = menuCandidatePrimaryLabel(candidate, index)
-    const audioPrimaryLabel = String(candidate.qualityLabel || '').toLowerCase() === '音频'
-    const qualityColumnWidth = /^\d+$/.test(primaryLabel) ? '44px' : audioPrimaryLabel ? '56px' : '72px'
     item.type = 'button'
     item.className = 'vt-menu__item'
-    item.style.gridTemplateColumns = `${qualityColumnWidth} minmax(0, 1fr)`
+    item.style.gridTemplateColumns = 'auto 1fr'
 
     const quality = document.createElement('span')
     quality.textContent = primaryLabel
@@ -391,7 +390,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
     const title = document.createElement('span')
     title.textContent = menuCandidateTitleLabel(candidate)
-    title.className = 'vt-menu__title'
+    title.className = `vt-menu__title vt-menu__title--${tier}`
 
     const meta = document.createElement('span')
     meta.className = `vt-menu__meta vt-menu__meta--${tier}`
