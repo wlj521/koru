@@ -113,10 +113,43 @@ async function onFilesDropped(paths: string[]) {
   } finally { busy.value = false }
 }
 
+// Toast notification system
+interface Toast { id: number; message: string; type: 'error' | 'success' }
+const toasts = ref<Toast[]>([])
+let toastId = 0
+
+function showToast(message: string, type: Toast['type'] = 'error') {
+  const id = ++toastId
+  toasts.value.push({ id, message, type })
+  setTimeout(() => {
+    toasts.value = toasts.value.filter(t => t.id !== id)
+  }, 5000)
+}
+
+// Track previously seen tasks to detect new failures
+let prevTaskStatuses = new Map<number, string>()
+
+function checkForNewFailures() {
+  for (const task of tasks.value) {
+    const prevStatus = prevTaskStatuses.get(task.id)
+    if (prevStatus !== 'failed' && task.status === 'failed') {
+      const msg = task.error_message || '任务失败'
+      showToast(`${task.filename}: ${msg}`)
+    }
+    prevTaskStatuses.set(task.id, task.status)
+  }
+}
+
 let unlisten: (() => void) | null = null
 onMounted(async () => {
   await loadTasks()
-  unlisten = await listen('tools-tasks-changed', () => void loadTasks())
+  // Initialize status tracking
+  for (const task of tasks.value) {
+    prevTaskStatuses.set(task.id, task.status)
+  }
+  unlisten = await listen('tools-tasks-changed', () => {
+    void loadTasks().then(checkForNewFailures)
+  })
 })
 onBeforeUnmount(() => { unlisten?.() })
 </script>
@@ -179,6 +212,23 @@ onBeforeUnmount(() => { unlisten?.() })
     <footer class="status-bar glass">
       <span class="status-text">{{ statusSummary }}</span>
     </footer>
+
+    <!-- Toast notifications -->
+    <Teleport to="body">
+      <div class="toast-container">
+        <TransitionGroup name="toast">
+          <div v-for="toast in toasts" :key="toast.id" :class="['toast', toast.type]">
+            <svg v-if="toast.type === 'error'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+            <span class="toast-msg">{{ toast.message }}</span>
+          </div>
+        </TransitionGroup>
+      </div>
+    </Teleport>
   </main>
 </template>
 
@@ -235,4 +285,31 @@ onBeforeUnmount(() => { unlisten?.() })
 
 .status-bar { flex: 0 0 auto; display: flex; align-items: center; padding: 0 14px; border-radius: var(--radius-lg); min-height: 32px; }
 .status-text { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+
+.toast-container {
+  position: fixed; top: 12px; right: 12px; z-index: 9999;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.toast {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+  border-radius: var(--radius-md); font-size: var(--font-size-xs);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-md); pointer-events: auto; max-width: 360px;
+}
+.toast svg { width: 16px; height: 16px; flex-shrink: 0; }
+.toast.error {
+  background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--color-status-failed);
+}
+.toast.success {
+  background: rgba(34, 197, 94, 0.15); border: 1px solid rgba(34, 197, 94, 0.3);
+  color: var(--color-status-completed);
+}
+.toast-msg { line-height: 1.4; word-break: break-word; }
+
+.toast-enter-active { transition: all 0.25s ease; }
+.toast-leave-active { transition: all 0.2s ease; }
+.toast-enter-from { opacity: 0; transform: translateX(20px); }
+.toast-leave-to { opacity: 0; transform: translateX(20px); }
+.toast-move { transition: transform 0.25s ease; }
 </style>
