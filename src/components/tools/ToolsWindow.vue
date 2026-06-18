@@ -58,14 +58,6 @@ async function selectFiles() {
   } finally { busy.value = false }
 }
 
-async function selectFolder() {
-  const selected = await open({ directory: true })
-  if (!selected) return
-  const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
-  await invoke<number[]>('add_tool_tasks', { files: [selected], params: params.value, ...extra })
-  await loadTasks()
-}
-
 async function loadTasks() {
   try { tasks.value = await invoke<ToolTask[]>('list_tool_tasks') }
   catch { tasks.value = [] }
@@ -145,10 +137,6 @@ onBeforeUnmount(() => { unlisten?.() })
       <button class="btn" type="button" @click="selectFiles" :disabled="busy">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
         <span>选择文件</span>
-      </button>
-      <button class="btn" type="button" @click="selectFolder" :disabled="busy">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-        <span>文件夹</span>
       </button>
       <div class="action-divider"></div>
       <button class="btn primary" type="button" @click="startAll" :disabled="busy || !hasPending">
