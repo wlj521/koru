@@ -68,7 +68,8 @@ async function startAll() {
   if (ids.length === 0) return
   busy.value = true
   try {
-    await invoke('start_tools', { taskIds: ids, params: params.value })
+    const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
+    await invoke('start_tools', { taskIds: ids, params: params.value, ...extra })
     await loadTasks()
   } finally { busy.value = false }
 }
@@ -203,7 +204,7 @@ onBeforeUnmount(() => { unlisten?.() })
 
     <section class="task-list glass">
       <FileList :tasks="tasks"
-        @start="id => invoke('start_tools', { taskIds: [id], params }).then(loadTasks)"
+        @start="id => invoke('start_tools', { taskIds: [id], params, ...(currentMode === 'convert' ? { targetFormat } : {}) }).then(loadTasks)"
         @cancel="cancelTask"
         @delete="deleteTask"
         @files-dropped="onFilesDropped" />

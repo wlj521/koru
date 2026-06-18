@@ -209,7 +209,7 @@ pub(crate) async fn add_tool_tasks(
     Ok(ids)
 }
 
-fn compute_output_ext(params: &ToolParams, input_ext: &str) -> String {
+fn compute_output_ext(params: &ToolParams, target_format: Option<&str>, input_ext: &str) -> String {
     if params.mode == "extract_audio" {
         match params.audio_codec.as_deref() {
             Some("libmp3lame") => "mp3".into(),
@@ -220,9 +220,7 @@ fn compute_output_ext(params: &ToolParams, input_ext: &str) -> String {
             _ => "mp3".into(),
         }
     } else if params.mode == "convert" {
-        // For convert mode, keep the original input extension
-        // (target_format is set at add_tool_tasks time and stored in output_path)
-        input_ext.into()
+        target_format.unwrap_or(input_ext).into()
     } else {
         input_ext.into()
     }
@@ -232,6 +230,7 @@ fn compute_output_ext(params: &ToolParams, input_ext: &str) -> String {
 pub(crate) async fn start_tools(
     task_ids: Vec<i64>,
     params: Option<ToolParams>,
+    target_format: Option<String>,
     state: tauri::State<'_, ToolState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
@@ -260,7 +259,7 @@ pub(crate) async fn start_tools(
         // Regenerate output path based on current params
         let input = std::path::Path::new(&task.input_path);
         let input_ext = input.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let output_ext = compute_output_ext(&params, &input_ext);
+        let output_ext = compute_output_ext(&params, target_format.as_deref(), &input_ext);
 
         let output_dir = input.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into());
         let mut stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
