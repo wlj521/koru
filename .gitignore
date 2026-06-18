@@ -34,8 +34,5 @@ src-tauri/nsis/browser-integration.nsh
 *.swp
 *.swo
 
-# Codex
-.codex-run/
-.codegraph/
-.reasonix/
-reasonix.toml
+# superpowers
+.docs/
