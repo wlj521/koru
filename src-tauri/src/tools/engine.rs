@@ -182,6 +182,10 @@ impl ToolEngine {
         // Use pre-probed duration; fall back to parsing from ffmpeg stderr
         let mut known_duration = total_duration;
 
+        // Capture last few stderr lines for error reporting
+        let mut stderr_lines: Vec<String> = Vec::new();
+        const MAX_STDERR_LINES: usize = 5;
+
         let mut buf = Vec::with_capacity(4096);
         let mut tmp = [0u8; 4096];
         loop {
@@ -202,6 +206,14 @@ impl ToolEngine {
                 let trimmed = line.trim();
                 if trimmed.is_empty() {
                     continue;
+                }
+
+                // Keep last N lines for error reporting (skip progress lines)
+                if !trimmed.contains("time=") {
+                    if stderr_lines.len() >= MAX_STDERR_LINES {
+                        stderr_lines.remove(0);
+                    }
+                    stderr_lines.push(trimmed.to_string());
                 }
 
                 // Fallback: parse "Duration: HH:MM:SS.ss" from ffmpeg startup output
@@ -239,7 +251,13 @@ impl ToolEngine {
             .map_err(|e| format!("ffmpeg wait: {e}"))?;
 
         if !status.success() {
-            return Err(format!("ffmpeg failed (exit {:?})", status.code()));
+            // Append captured stderr to error message for debugging
+            let stderr_detail = if stderr_lines.is_empty() {
+                String::new()
+            } else {
+                format!("\n{}", stderr_lines.join("\n"))
+            };
+            return Err(format!("ffmpeg failed (exit {:?}){}", status.code(), stderr_detail));
         }
         Ok(())
     }
