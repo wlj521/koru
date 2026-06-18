@@ -6,7 +6,6 @@ import { listen } from '@tauri-apps/api/event'
 import { defaultParams, CONVERT_FORMATS } from './types'
 import type { ToolParams, ToolTask } from './types'
 import ModeTabs from './ModeTabs.vue'
-import AudioTab from './AudioTab.vue'
 import FileList from './FileList.vue'
 
 const params = ref<ToolParams>(defaultParams())
