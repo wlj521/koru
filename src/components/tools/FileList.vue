@@ -53,7 +53,7 @@ function statusLabel(task: ToolTask) {
   if (s === 'pending') return '等待中'
   if (s === 'processing') return m === 'convert' ? '转换中' : '提取中'
   if (s === 'completed') return m === 'convert' ? '已转换' : '已提取'
-  if (s === 'failed') return task.error_message || '失败'
+  if (s === 'failed') return '失败'
   return s
 }
 
