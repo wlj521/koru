@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import type { ToolTask } from './types'
 
 defineProps<{ tasks: ToolTask[] }>()
@@ -6,7 +8,29 @@ const emit = defineEmits<{
   start: [taskId: number]
   cancel: [taskId: number]
   delete: [task: ToolTask]
+  'files-dropped': [paths: string[]]
 }>()
+
+const isDragOver = ref(false)
+let unlistenDrag: (() => void) | null = null
+
+onMounted(async () => {
+  const webview = getCurrentWebview()
+  unlistenDrag = await webview.onDragDropEvent((event) => {
+    if (event.payload.type === 'drop') {
+      isDragOver.value = false
+      emit('files-dropped', event.payload.paths)
+    } else if (event.payload.type === 'enter') {
+      isDragOver.value = true
+    } else if (event.payload.type === 'leave') {
+      isDragOver.value = false
+    }
+  })
+})
+
+onBeforeUnmount(() => {
+  unlistenDrag?.()
+})
 
 function formatSize(bytes: number) {
   if (!bytes || bytes <= 0) return '-'
@@ -43,6 +67,13 @@ function badgeClass(status: string) {
 
 <template>
   <div class="file-list">
+    <div v-if="isDragOver" class="drop-overlay">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>松开以添加文件</span>
+    </div>
     <div v-if="tasks.length === 0" class="empty-state">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -83,7 +114,16 @@ function badgeClass(status: string) {
 </template>
 
 <style scoped>
-.file-list { flex: 1; min-height: 0; overflow: auto; }
+.file-list { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.drop-overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; background: rgba(99, 102, 241, 0.08);
+  border: 2px dashed var(--color-primary); border-radius: var(--radius-lg);
+  color: var(--color-primary); font-size: var(--font-size-sm); font-weight: 500;
+  z-index: 10; pointer-events: none;
+}
+.drop-overlay svg { width: 36px; height: 36px; opacity: 0.7; }
 .empty-state {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   height: 100%; gap: 12px; color: var(--color-text-muted); font-size: var(--font-size-sm);

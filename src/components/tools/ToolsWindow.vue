@@ -94,6 +94,25 @@ async function clearDone() {
 const hasPending = computed(() => pendingCount.value > 0)
 const hasDone = computed(() => tasks.value.some(t => t.status === 'completed' || t.status === 'failed'))
 
+const SUPPORTED_EXTENSIONS = new Set([
+  'mp4', 'mkv', 'avi', 'mov', 'webm', 'flv', 'wmv', 'ts', 'm4v',
+  'mp3', 'wav', 'flac', 'aac', 'ogg',
+])
+
+async function onFilesDropped(paths: string[]) {
+  const filtered = paths.filter(p => {
+    const ext = p.split('.').pop()?.toLowerCase() || ''
+    return SUPPORTED_EXTENSIONS.has(ext)
+  })
+  if (filtered.length === 0) return
+  busy.value = true
+  try {
+    const extra = currentMode.value === 'convert' ? { targetFormat: targetFormat.value } : {}
+    await invoke<number[]>('add_tool_tasks', { files: filtered, params: params.value, ...extra })
+    await loadTasks()
+  } finally { busy.value = false }
+}
+
 let unlisten: (() => void) | null = null
 onMounted(async () => {
   await loadTasks()
@@ -153,7 +172,8 @@ onBeforeUnmount(() => { unlisten?.() })
       <FileList :tasks="tasks"
         @start="id => invoke('start_tools', { taskIds: [id], params }).then(loadTasks)"
         @cancel="cancelTask"
-        @delete="deleteTask" />
+        @delete="deleteTask"
+        @files-dropped="onFilesDropped" />
     </section>
 
     <footer class="status-bar glass">
