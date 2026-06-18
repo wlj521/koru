@@ -53,7 +53,7 @@ function statusLabel(task: ToolTask) {
   if (s === 'pending') return '等待中'
   if (s === 'processing') return m === 'convert' ? '转换中' : '提取中'
   if (s === 'completed') return m === 'convert' ? '已转换' : '已提取'
-  if (s === 'failed') return task.error_message?.slice(0, 20) || '失败'
+  if (s === 'failed') return task.error_message || '失败'
   return s
 }
 
@@ -96,7 +96,7 @@ function badgeClass(status: string) {
           <div class="progress-bar"><span :class="progressClass(task)" :style="{ width: `${task.progress}%` }"></span></div>
           <span class="progress-text">{{ Math.round(task.progress) }}%</span>
         </span>
-        <span class="col-status"><span class="status-badge" :class="badgeClass(task.status)">{{ statusLabel(task) }}</span></span>
+        <span class="col-status"><span class="status-badge" :class="badgeClass(task.status)" :title="task.error_message || ''">{{ statusLabel(task) }}</span></span>
         <span class="col-action">
           <button v-if="task.status==='pending'" class="icon-btn success" title="开始" @click="emit('start', task.id)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
