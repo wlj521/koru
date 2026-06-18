@@ -201,6 +201,16 @@ impl ToolStore {
         Ok(())
     }
 
+    pub fn update_output_path(&self, task_id: i64, output_path: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE tool_tasks SET output_path = ?1 WHERE id = ?2 AND status = 'pending'",
+                params![output_path, task_id],
+            )
+            .map_err(|e| format!("update output path: {e}"))?;
+        Ok(())
+    }
+
     pub fn delete_done_tasks(&self) -> Result<u64, String> {
         let affected = self
             .conn

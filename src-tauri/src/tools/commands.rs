@@ -209,6 +209,25 @@ pub(crate) async fn add_tool_tasks(
     Ok(ids)
 }
 
+fn compute_output_ext(params: &ToolParams, input_ext: &str) -> String {
+    if params.mode == "extract_audio" {
+        match params.audio_codec.as_deref() {
+            Some("libmp3lame") => "mp3".into(),
+            Some("aac") => "m4a".into(),
+            Some("libopus") => "opus".into(),
+            Some("libvorbis") => "ogg".into(),
+            Some("flac") => "flac".into(),
+            _ => "mp3".into(),
+        }
+    } else if params.mode == "convert" {
+        // For convert mode, keep the original input extension
+        // (target_format is set at add_tool_tasks time and stored in output_path)
+        input_ext.into()
+    } else {
+        input_ext.into()
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn start_tools(
     task_ids: Vec<i64>,
@@ -238,11 +257,32 @@ pub(crate) async fn start_tools(
             audio_channels: None,
         });
 
+        // Regenerate output path based on current params
+        let input = std::path::Path::new(&task.input_path);
+        let input_ext = input.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let output_ext = compute_output_ext(&params, &input_ext);
+
+        let output_dir = input.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into());
+        let mut stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let output_path = loop {
+            let name = format!("output_{stem}.{output_ext}");
+            let candidate = std::path::Path::new(&output_dir).join(name);
+            if !candidate.exists() {
+                break candidate.to_string_lossy().into_owned();
+            }
+            stem.push('_');
+        };
+
+        // Update output path in DB if it changed
+        if output_path != task.output_path {
+            state.store.safe_lock().update_output_path(task.id, &output_path)?;
+        }
+
         start_tool_task(
             &state,
             task.id,
             task.input_path,
-            task.output_path,
+            output_path,
             params,
             app.clone(),
         )?;
