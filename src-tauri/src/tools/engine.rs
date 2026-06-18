@@ -141,6 +141,14 @@ impl ToolEngine {
     where
         F: Fn(f64),
     {
+        // Pre-check: verify input has required streams
+        if params.mode == "extract_audio" {
+            let probe = self.probe(input).await?;
+            if probe.audio_codec.is_none() {
+                return Err("输入文件没有音频流，无法提取音频".into());
+            }
+        }
+
         let args = self.build_args(input, output, params)?;
         let mut child = self
             .new_command()
