@@ -270,6 +270,12 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .arg(merge_format)
         .arg("-o")
         .arg(destination)
+        // 让 yt-dlp 在下载完成后打印最终落盘路径(扩展名可能被 yt-dlp 改变,如 .mp4 → .mkv),
+        // 用以精确定位输出文件,替代不可靠的目录扫描启发式。
+        // --print 会隐含 --quiet(压制进度行),必须紧跟 --no-quiet 恢复进度输出。
+        .arg("--print")
+        .arg("after_move:%(filepath)s")
+        .arg("--no-quiet")
         .arg(&page_url);
     if let Some(proxy) = configured_proxy_url() {
         cmd.arg("--proxy").arg(proxy);
@@ -332,6 +338,9 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     let state_for_thread = state.clone();
     let stderr_log = Arc::new(Mutex::new(String::new()));
     let stderr_log_clone = stderr_log.clone();
+    // 捕获 yt-dlp --print after_move 输出的最终文件路径(精确,优先于启发式查找)
+    let final_output: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let final_output_clone = final_output.clone();
     let mut stdout_thread  = stdout.map(|stdout| {
         std::thread::spawn(move || {
             let mut reader = CarriageReturnReader::new(stdout);
@@ -350,6 +359,19 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                     Ok(_) => {
                         let line = String::from_utf8_lossy(&reader.buf).to_string();
                         let trimmed = line.trim();
+                        // 捕获 yt-dlp --print after_move 的最终文件路径:
+                        // 该行是纯路径(yt-dlp 所有进度行都以 '[' 开头),且看起来像绝对路径
+                        if !trimmed.starts_with('[')
+                            && !trimmed.is_empty()
+                            && (trimmed.starts_with('\\')
+                                || trimmed.starts_with('/')
+                                || trimmed.len() > 1 && trimmed.as_bytes()[1] == b':')
+                        {
+                            let candidate = PathBuf::from(trimmed);
+                            if candidate.is_file() {
+                                *final_output_clone.safe_lock() = Some(candidate);
+                            }
+                        }
                         if trimmed.contains("ERROR") || trimmed.contains("error") {
                             stderr_log_clone.safe_lock().push_str(&line);
                             stderr_log_clone.safe_lock().push('\n');
@@ -530,10 +552,24 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         let _ = handle.join();
     }
 
-    // yt-dlp 输出文件可能扩展名有变化，用 fallback 查找
-    let (final_size, actual_path) = resolve_output_file_size(destination)
-        .await
-        .map_err(|e| format!("read yt-dlp output file: {e}"))?;
+    // 优先用 yt-dlp 自己报告的最终路径(--print after_move),精确且不会误判目录里的无关文件;
+    // 拿不到时再退回按同 stem 文件查找的 fallback。
+    // 注意:guard 必须在 .await 前 drop(tauri::async_runtime::spawn 要求 future 是 Send)。
+    let reported_path = final_output.safe_lock().take();
+    let (final_size, actual_path) = match reported_path {
+        Some(reported) => {
+            let meta = tokio::fs::metadata(&reported)
+                .await
+                .map_err(|e| format!("read yt-dlp reported output {}: {e}", reported.display()))?;
+            let actual = if reported != destination { Some(reported) } else { None };
+            (meta.len(), actual)
+        }
+        None => {
+            resolve_output_file_size(destination)
+                .await
+                .map_err(|e| format!("read yt-dlp output file: {e}"))?
+        }
+    };
     // 如果 yt-dlp 改变了文件扩展名（如 .mp4 → .mkv），更新数据库中的 filename
     if let Some(ref actual) = actual_path {
         if let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) {

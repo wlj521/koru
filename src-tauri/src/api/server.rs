@@ -1,8 +1,9 @@
 use axum::{
+    body::Body,
     extract::{State, Query},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::sse::{Event, Sse},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -81,8 +82,11 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     let port_path = std::env::temp_dir().join("koru-port.txt");
     let _ = std::fs::write(&port_path, port.to_string());
 
+    let server_addr = addr.clone();
     tokio::spawn(async move {
-        axum::serve(listener, app).await.unwrap();
+        if let Err(e) = axum::serve(listener, app).await {
+            eprintln!("[api] server on {server_addr} stopped: {e}");
+        }
     });
 
     addr
@@ -252,15 +256,22 @@ async fn sse_handler(
     )
 }
 
-/// GET /serve?path=<file_path> — serve a local file (used by player for audio)
-async fn serve_file(Query(params): Query<std::collections::HashMap<String, String>>) -> impl IntoResponse {
+/// GET /serve?path=<file_path> — stream a local file (used by player for audio/video)
+///
+/// 流式响应 + HTTP Range 支持,避免把整个文件读入内存,并允许播放器 seek。
+async fn serve_file(
+    Query(params): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
     let Some(path) = params.get("path") else {
         return (StatusCode::BAD_REQUEST, "missing path parameter").into_response();
     };
     let path = std::path::PathBuf::from(path);
-    if !path.exists() || !path.is_file() {
-        return (StatusCode::NOT_FOUND, "file not found").into_response();
-    }
+    let metadata = match tokio::fs::metadata(&path).await {
+        Ok(meta) if meta.is_file() => meta,
+        _ => return (StatusCode::NOT_FOUND, "file not found").into_response(),
+    };
+
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let mime = match ext.as_str() {
         "mp3" => "audio/mpeg",
@@ -273,14 +284,72 @@ async fn serve_file(Query(params): Query<std::collections::HashMap<String, Strin
         "mkv" => "video/x-matroska",
         "webm" => "video/webm",
         _ => "application/octet-stream",
-    };
-    match tokio::fs::read(&path).await {
-        Ok(bytes) => (
-            [(header::CONTENT_TYPE, mime.to_string()), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_string())],
-            bytes,
-        ).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("read error: {e}")).into_response(),
     }
+    .to_string();
+
+    let total = metadata.len();
+
+    // 解析 Range: bytes=start-end(端点可省略)
+    let (start, end, partial) = match headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+        .and_then(parse_range_header)
+    {
+        Some((s, e)) => (s, e, true),
+        None => (0, total.saturating_sub(1), false),
+    };
+
+    if start > end || start >= total {
+        // 越界 → 416
+        return (
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            [(header::CONTENT_RANGE, format!("bytes */{total}"))],
+        )
+            .into_response();
+    }
+    let end = end.min(total - 1);
+    let length = end - start + 1;
+
+    let file = match tokio::fs::File::open(&path).await {
+        Ok(file) => file,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("open file: {e}")).into_response(),
+    };
+    let mut file = file;
+    if start > 0 {
+        use tokio::io::AsyncSeekExt;
+        if let Err(e) = file.seek(std::io::SeekFrom::Start(start)).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("seek file: {e}")).into_response();
+        }
+    }
+
+    let stream = tokio_util::io::ReaderStream::new(file);
+    let body = Body::from_stream(stream);
+
+    let status = if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, mime.try_into().unwrap());
+    headers.insert(header::ACCEPT_RANGES, "bytes".try_into().unwrap());
+    headers.insert(header::CONTENT_LENGTH, length.to_string().try_into().unwrap());
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".try_into().unwrap());
+    if partial {
+        headers.insert(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{end}/{total}").try_into().unwrap(),
+        );
+    }
+    response
+}
+
+/// 解析 `start-end` 或 `start-`,返回 (start, end)。end 缺省时返回 u64::MAX,由调用方裁剪。
+fn parse_range_header(spec: &str) -> Option<(u64, u64)> {
+    let (start_str, end_str) = spec.split_once('-')?;
+    let start: u64 = start_str.trim().parse().ok()?;
+    // end 可省略(如 "bytes=0-"),缺省时返回 MAX,由调用方裁剪到文件大小
+    let end: u64 = end_str.trim().parse().unwrap_or(u64::MAX);
+    Some((start, end))
 }
 
 /// Broadcast file_types_changed to all connected SSE clients (called from lib.rs)
