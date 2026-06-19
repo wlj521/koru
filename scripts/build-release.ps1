@@ -28,8 +28,7 @@ if (-not (Test-Path "extension\node_modules")) {
 # Clean old bundle output before build
 Remove-Item "src-tauri\target\release\bundle" -Recurse -Force -ErrorAction SilentlyContinue
 
-pnpm tauri --version 2>$null
-if ($LASTEXITCODE -ne 0) {
+if (-not (Test-Path "node_modules\.bin\tauri" -ErrorAction SilentlyContinue)) {
     Write-Error "@tauri-apps/cli not installed. Run: pnpm install"
     exit 1
 }
