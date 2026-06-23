@@ -29,7 +29,7 @@
   "bundle": {
     "active": true,
     "targets": "nsis",
-    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "../ffmpeg/ffmpeg.exe", "../ffmpeg/yt-dlp.exe", "icons/*"],
+    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "resources/koru-bg.mp4", "../ffmpeg/ffmpeg.exe", "../ffmpeg/yt-dlp.exe", "icons/*"],
     "icon": ["icons/tarui-desktop-32.png", "icons/tarui-desktop-128.png", "icons/icon.ico"],
     "windows": {
       "nsis": {
