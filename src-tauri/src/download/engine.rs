@@ -643,33 +643,39 @@ pub(crate) async fn resolve_output_file_size(destination: &Path) -> Result<(u64,
     if let Ok(meta) = tokio::fs::metadata(destination).await {
         return Ok((meta.len(), None));
     }
+    // Fallback:yt-dlp 可能改变了输出扩展名(如 .mp4 → .mkv)。
+    // 只匹配与 destination 同 stem 的文件,避免把目录里的无关文件误判为输出。
     if let Some(parent) = destination.parent() {
+        let target_stem = destination.file_stem().and_then(|s| s.to_str()).map(|s| s.to_lowercase());
         let mut dir = tokio::fs::read_dir(parent).await.map_err(|e| format!("read output dir: {e}"))?;
         let mut latest: Option<(std::time::SystemTime, u64, std::path::PathBuf)> = None;
         while let Ok(Some(entry)) = dir.next_entry().await {
+            let path = entry.path();
+            // 只考虑与目标同 stem 的文件,且不能是 destination 本身
+            if target_stem.as_deref()
+                != path.file_stem().and_then(|s| s.to_str()).map(|s| s.to_lowercase()).as_deref()
+            {
+                continue;
+            }
+            if path == destination {
+                continue;
+            }
             if let Ok(meta) = entry.metadata().await {
-                if meta.is_file() {
+                if meta.is_file() && meta.len() > 0 {
                     if let Ok(modified) = meta.modified() {
-                        let elapsed = modified.elapsed().ok();
-                        if elapsed.map(|d| d.as_secs() < 60).unwrap_or(false) {
-                            let size = meta.len();
-                            if size > 0 {
-                                match &latest {
-                                    None => latest = Some((modified, size, entry.path())),
-                                    Some((prev_time, _, _)) if modified > *prev_time => {
-                                        latest = Some((modified, size, entry.path()));
-                                    }
-                                    _ => {}
-                                }
+                        match &latest {
+                            None => latest = Some((modified, meta.len(), path)),
+                            Some((prev_time, _, _)) if modified > *prev_time => {
+                                latest = Some((modified, meta.len(), path));
                             }
+                            _ => {}
                         }
                     }
                 }
             }
         }
         if let Some((_, size, path)) = latest {
-            let actual = if path != destination { Some(path) } else { None };
-            return Ok((size, actual));
+            return Ok((size, Some(path)));
         }
     }
     tokio::fs::metadata(destination).await

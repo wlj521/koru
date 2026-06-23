@@ -24,6 +24,7 @@ uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
 tower-http = { version = "0.6", features = ["cors"] }
 futures-util = "0.3"
+tokio-util = { version = "0.7", features = ["io"] }
 async-stream = "0.3"
 dirs-next = "2"
 regex = "1"
