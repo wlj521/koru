@@ -59,6 +59,8 @@ pub(crate) fn infer_platform_from_url(url: &str) -> Option<String> {
         Some("douyin".to_string())
     } else if lower.contains("youtube.com") || lower.contains("googlevideo.com") {
         Some("youtube".to_string())
+    } else if lower.contains("kuaishou.com") || lower.contains("gifshow.com") {
+        Some("kuaishou".to_string())
     } else {
         None
     }

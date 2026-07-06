@@ -36,6 +36,7 @@ const buildConfigs = [
       'src/platforms/youtube-main.ts',
       'src/platforms/bilibili-main.ts',
       'src/platforms/douyin-main.ts',
+      'src/platforms/kuaishou-main.ts',
       'src/platforms/xiaohongshu-main.ts',
       'src/platforms/generic-main.ts',
     ],

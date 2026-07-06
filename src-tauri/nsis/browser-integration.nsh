@@ -1,4 +1,4 @@
-!include "D:\project\person\koru\src-tauri\nsis\defines.nsh"
+!include "D:\code\web-project\koru\src-tauri\nsis\defines.nsh"
 ; Browser integration hooks for Tauri NSIS installer
 
 

@@ -18,6 +18,7 @@ export function detectPlatform(): string {
   if (host.includes('bilibili.com')) return 'bilibili'
   if (host.includes('douyin.com')) return 'douyin'
   if (host.includes('xiaohongshu.com')) return 'xiaohongshu'
+  if (host.includes('kuaishou.com') || host.includes('gifshow.com')) return 'kuaishou'
   return 'generic'
 }
 
@@ -446,7 +447,7 @@ function isGenericFilename(filename?: string) {
   const lower = (filename || '').toLowerCase()
   return !lower
     || /^video(\.\w+)?$/.test(lower)
-    || /^(douyin|bilibili|xiaohongshu|youtube|video)_\d+\.\w+$/.test(lower)
+    || /^(douyin|bilibili|xiaohongshu|youtube|kuaishou|video)_\d+\.\w+$/.test(lower)
     || /\.(m4s|m4a)(\?|$)/.test(lower)
     || (filename || '').includes('抖音-记录美好生活')
 }
@@ -459,6 +460,9 @@ function isLikelyPlatformMediaUrl(url: string, platform: string) {
   if (platform === 'douyin') return lower.includes('douyinvod.com') || lower.includes('douyin.com/obj/')
   if (platform === 'xiaohongshu') {
     return lower.includes('sns-video') || (lower.includes('xhscdn') && lower.includes('video'))
+  }
+  if (platform === 'kuaishou') {
+    return lower.includes('kuaishouzt.com') || lower.includes('gifshow.com') || lower.includes('kuaishou.com')
   }
   return false
 }
