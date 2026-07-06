@@ -220,12 +220,16 @@ fn default_media_referer(url: &str, platform: Option<&str>) -> Option<&'static s
         "bilibili" => Some("https://www.bilibili.com/"),
         "xiaohongshu" => Some("https://www.xiaohongshu.com/"),
         "douyin" => Some("https://www.douyin.com/"),
+        "tiktok" => Some("https://www.tiktok.com/"),
         "youtube" => Some("https://www.youtube.com/"),
         _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com/"),
         _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
             Some("https://www.xiaohongshu.com/")
         }
         _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com/"),
+        _ if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") => {
+            Some("https://www.tiktok.com/")
+        }
         _ => None,
     }
 }
@@ -236,12 +240,16 @@ fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static st
         "bilibili" => Some("https://www.bilibili.com"),
         "xiaohongshu" => Some("https://www.xiaohongshu.com"),
         "douyin" => Some("https://www.douyin.com"),
+        "tiktok" => Some("https://www.tiktok.com"),
         "youtube" => Some("https://www.youtube.com"),
         _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com"),
         _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
             Some("https://www.xiaohongshu.com")
         }
         _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com"),
+        _ if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") => {
+            Some("https://www.tiktok.com")
+        }
         _ => None,
     }
 }

@@ -82,6 +82,8 @@ pub(crate) async fn run_download_task(
     } else if crate::download::hls::is_hls_task(&task) {
         // m3u8 / HLS：交给 ffmpeg 拉分片并合并成 mp4（支持 master playlist 与 AES-128）
         crate::download::hls::download_hls_with_ffmpeg(&state, &task, &destination, cancel).await?
+    } else if matches!(task.platform.as_deref(), Some("tiktok")) {
+        crate::download::ytdlp::download_tiktok_with_yt_dlp(&state, &task, &destination, cancel).await?
     } else {
         download_direct_file(&state, &task, &destination, cancel).await?
     };

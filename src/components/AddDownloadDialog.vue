@@ -65,6 +65,7 @@ function detectPlatform(rawUrl: string) {
   if (lower.includes('douyin.com')) return 'douyin'
   if (lower.includes('xiaohongshu.com')) return 'xiaohongshu'
   if (lower.includes('kuaishou.com') || lower.includes('gifshow.com')) return 'kuaishou'
+  if (lower.includes('tiktok.com')) return 'tiktok'
   return 'generic'
 }
 

@@ -33,6 +33,7 @@ src-tauri/nsis/browser-integration.nsh
 .vscode/
 *.swp
 *.swo
+.playwright-mcp/
 
 # superpowers
 .docs/

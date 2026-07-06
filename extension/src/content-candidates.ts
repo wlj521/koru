@@ -19,6 +19,7 @@ export function detectPlatform(): string {
   if (host.includes('douyin.com')) return 'douyin'
   if (host.includes('xiaohongshu.com')) return 'xiaohongshu'
   if (host.includes('kuaishou.com') || host.includes('gifshow.com')) return 'kuaishou'
+  if (host.includes('tiktok.com')) return 'tiktok'
   return 'generic'
 }
 
@@ -116,6 +117,18 @@ function detectBilibili(): Candidate[] {
   return uniqueCandidates(items)
 }
 
+function detectTikTok(): Candidate[] {
+  const items: Candidate[] = []
+  const video = document.querySelector<HTMLVideoElement>('video')
+  const filename = filenameFromPage('tiktok')
+
+  if (video?.src && !video.src.startsWith('blob:')) {
+    items.push({ url: video.src, filename, mimeType: 'video/mp4', source: 'tiktok' })
+  }
+
+  return uniqueCandidates(items)
+}
+
 function detectDouyin(): Candidate[] {
   const items: Candidate[] = []
   const video = document.querySelector<HTMLVideoElement>('video')
@@ -147,6 +160,7 @@ export function detectCandidates(): Candidate[] {
     case 'youtube': return detectYouTube()
     case 'bilibili': return detectBilibili()
     case 'douyin': return detectDouyin()
+    case 'tiktok': return detectTikTok()
     case 'xiaohongshu': return detectXiaohongshu()
     default: return detectGeneric()
   }
@@ -447,7 +461,7 @@ function isGenericFilename(filename?: string) {
   const lower = (filename || '').toLowerCase()
   return !lower
     || /^video(\.\w+)?$/.test(lower)
-    || /^(douyin|bilibili|xiaohongshu|youtube|kuaishou|video)_\d+\.\w+$/.test(lower)
+    || /^(douyin|bilibili|xiaohongshu|youtube|kuaishou|tiktok|video)_\d+\.\w+$/.test(lower)
     || /\.(m4s|m4a)(\?|$)/.test(lower)
     || (filename || '').includes('抖音-记录美好生活')
 }
@@ -463,6 +477,9 @@ function isLikelyPlatformMediaUrl(url: string, platform: string) {
   }
   if (platform === 'kuaishou') {
     return lower.includes('kuaishouzt.com') || lower.includes('gifshow.com') || lower.includes('kuaishou.com')
+  }
+  if (platform === 'tiktok') {
+    return lower.includes('tiktokcdn') || lower.includes('tiktok.com')
   }
   return false
 }

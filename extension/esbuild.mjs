@@ -37,6 +37,7 @@ const buildConfigs = [
       'src/platforms/bilibili-main.ts',
       'src/platforms/douyin-main.ts',
       'src/platforms/kuaishou-main.ts',
+      'src/platforms/tiktok-main.ts',
       'src/platforms/xiaohongshu-main.ts',
       'src/platforms/generic-main.ts',
     ],

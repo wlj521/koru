@@ -20,6 +20,7 @@ export function detectSource(url: string) {
   if (lower.includes('douyin.com') || lower.includes('douyinvod.com')) return 'douyin'
   if (lower.includes('xiaohongshu.com') || lower.includes('xhscdn') || lower.includes('sns-video')) return 'xiaohongshu'
   if (lower.includes('kuaishou.com') || lower.includes('kuaishouzt.com') || lower.includes('gifshow.com')) return 'kuaishou'
+  if (lower.includes('tiktok.com') || lower.includes('tiktokcdn')) return 'tiktok'
   return 'video'
 }
 
@@ -158,6 +159,7 @@ export function isMediaRequest(url: string) {
     || lower.includes('douyinvod.com')
     || lower.includes('googlevideo.com')
     || lower.includes('kuaishouzt.com')
+    || lower.includes('tiktokcdn')
     || isXhsVideoRequest(url)
     // 动漫站常见的 m3u8 路径伪装（URL 不带 .m3u8 后缀时兜底）
     || /\/m3u8?(\/|\.php)/i.test(lower)

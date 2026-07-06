@@ -585,6 +585,186 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     Ok(DownloadResult::Completed(final_size))
 }
 
+/// TikTok 下载：TikTok CDN URL 需要 ttwid 等 cookie，直接 HTTP 下载会 403，
+/// 交给 yt-dlp 处理（它会自动获取 cookie 和刷新 URL）。
+pub(crate) async fn download_tiktok_with_yt_dlp(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let page_url = task
+        .referer
+        .as_deref()
+        .filter(|v| v.contains("tiktok.com"))
+        .map(str::to_string)
+        .or_else(|| {
+            if task.url.contains("tiktok.com") {
+                Some(task.url.clone())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| {
+            "TikTok page URL is missing; refresh the video page and start the download again"
+                .to_string()
+        })?;
+    let yt_dlp = find_yt_dlp_binary().ok_or_else(|| {
+        "yt-dlp not found; install yt-dlp or put yt-dlp.exe next to the app".to_string()
+    })?;
+
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    let merge_format = destination
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4");
+
+    let mut cmd = std::process::Command::new(&yt_dlp);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000);
+    cmd.env("PYTHONUNBUFFERED", "1");
+    cmd
+        .arg("--no-playlist")
+        .arg("--no-warnings")
+        .arg("--newline")
+        .arg("--retries")
+        .arg("10")
+        .arg("--ffmpeg-location")
+        .arg(state.ffmpeg.binary())
+        .arg("-f")
+        .arg("bv*+ba/b")
+        .arg("--merge-output-format")
+        .arg(merge_format)
+        .arg("-o")
+        .arg(destination)
+        .arg("--print")
+        .arg("after_move:%(filepath)s")
+        .arg("--no-quiet")
+        .arg(&page_url);
+    if let Some(proxy) = configured_proxy_url() {
+        cmd.arg("--proxy").arg(proxy);
+    }
+
+    let mut child = cmd
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("start yt-dlp: {e}"))?;
+
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    // stderr: 只打印日志
+    let _stderr_thread = stderr.map(|stderr| {
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines() {
+                if let Ok(line) = line {
+                    eprintln!("[tiktok-ytdlp] {}", line);
+                }
+            }
+        })
+    });
+
+    // stdout: 解析进度和最终文件路径
+    let task_id = task.id;
+    let state_clone = state.clone();
+    let final_output: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let final_output_clone = final_output.clone();
+    let _stdout_thread = stdout.map(|stdout| {
+        std::thread::spawn(move || {
+            let mut reader = CarriageReturnReader::new(stdout);
+            loop {
+                match reader.read_line_crlf() {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let trimmed = String::from_utf8_lossy(&reader.buf).trim().to_string();
+                        // 捕获最终文件路径
+                        if !trimmed.starts_with('[')
+                            && !trimmed.is_empty()
+                            && (trimmed.starts_with('\\')
+                                || trimmed.starts_with('/')
+                                || trimmed.len() > 1 && trimmed.as_bytes()[1] == b':')
+                        {
+                            let candidate = PathBuf::from(&trimmed);
+                            if candidate.is_file() {
+                                *final_output_clone.safe_lock() = Some(candidate);
+                            }
+                        }
+                        // 解析下载进度
+                        if let Some(YtDlpProgressLine::DownloadProgress { downloaded, .. }) =
+                            parse_yt_dlp_line(&trimmed)
+                        {
+                            let _ = state_clone
+                                .store
+                                .lock()
+                                .unwrap()
+                                .update_progress(task_id, downloaded);
+                        }
+                    }
+                }
+            }
+        })
+    });
+
+    // 等待进程完成（可取消）
+    let exit_code = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            return Err("download cancelled".to_string());
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) => {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            Err(e) => return Err(format!("wait for yt-dlp: {e}")),
+        }
+    };
+
+    if exit_code != Some(0) {
+        return Err(format!("yt-dlp exited with code {:?}", exit_code));
+    }
+
+    let actual_path = {
+        let locked = final_output.safe_lock();
+        locked.clone()
+    };
+    let final_size = if let Some(ref path) = actual_path {
+        tokio::fs::metadata(path)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0)
+    } else {
+        tokio::fs::metadata(destination)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(0)
+    };
+    if let Some(ref actual) = actual_path {
+        if let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) {
+            let _ = state.store.safe_lock().update_filename(task.id, actual_name);
+        }
+    }
+    state
+        .store
+        .lock()
+        .unwrap()
+        .update_progress(task.id, final_size)?;
+
+    Ok(DownloadResult::Completed(final_size))
+}
+
 pub(crate) async fn list_youtube_subtitles(
     page_url: &str,
     request_headers: Option<&str>,

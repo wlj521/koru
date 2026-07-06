@@ -61,6 +61,8 @@ pub(crate) fn infer_platform_from_url(url: &str) -> Option<String> {
         Some("youtube".to_string())
     } else if lower.contains("kuaishou.com") || lower.contains("gifshow.com") {
         Some("kuaishou".to_string())
+    } else if lower.contains("tiktok.com") || lower.contains("tiktokcdn") {
+        Some("tiktok".to_string())
     } else {
         None
     }
