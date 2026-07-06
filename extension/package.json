@@ -8,7 +8,7 @@
     "watch": "node esbuild.mjs --watch"
   },
   "devDependencies": {
-    "@types/chrome": "^0.1.42",
+    "@types/chrome": "^0.2.2",
     "esbuild": "^0.28.0",
     "typescript": "^6.0.3"
   }

@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util
 rusqlite = { version = "0.39", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
-tower-http = { version = "0.6", features = ["cors"] }
+tower-http = { version = "0.7", features = ["cors"] }
 futures-util = "0.3"
 tokio-util = { version = "0.7", features = ["io"] }
 async-stream = "0.3"
@@ -32,4 +32,4 @@ raw-window-handle = "0.6"
 urlencoding = "2"
 
 [target.'cfg(windows)'.dependencies]
-winreg = "0.52"
+winreg = "0.56"
