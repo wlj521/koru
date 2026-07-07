@@ -416,6 +416,8 @@
       <span class="platform-tag liquid-glass rounded-full">YouTube</span>
       <span class="platform-tag liquid-glass rounded-full">Bilibili</span>
       <span class="platform-tag liquid-glass rounded-full">抖音</span>
+      <span class="platform-tag liquid-glass rounded-full">TikTok</span>
+      <span class="platform-tag liquid-glass rounded-full">快手</span>
       <span class="platform-tag liquid-glass rounded-full">小红书</span>
       <span class="platform-tag liquid-glass rounded-full">央视网</span>
     </div>
@@ -492,6 +494,22 @@
         </div>
         <h3>多窗口架构</h3>
         <p>每个下载任务都有独立的进度窗口，完成时弹出通知窗口。支持关闭窗口后最小化到系统托盘继续运行。</p>
+      </div>
+
+      <div class="card liquid-glass">
+        <div class="card-icon liquid-glass-strong purple">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </div>
+        <h3>内置音频播放器</h3>
+        <p>下载的音频文件可直接在 Koru 内播放，支持 ID3 封面显示、LRC 歌词同步滚动、播放列表管理和多种播放模式。</p>
+      </div>
+
+      <div class="card liquid-glass">
+        <div class="card-icon liquid-glass-strong cyan">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <h3>HLS 高速下载</h3>
+        <p>自适应并发下载引擎，8 路并行拉取 HLS 分片，自动重试和断点续传，比传统顺序下载快数倍。</p>
       </div>
     </div>
   </div>
@@ -833,7 +851,89 @@
     <p class="section-desc">
       安装浏览器扩展后，无需复制链接——在网页上直接点击「下载此视频」按钮即可抓取视频。
     </p>
-    
+
+    <!-- Browser Extension Floating Button Mockup -->
+    <div class="mockup-container liquid-glass reveal" style="margin: 32px 0;">
+      <div class="mockup-titlebar">
+        <div class="mockup-dots">
+          <span class="mockup-dot close"></span>
+          <span class="mockup-dot minimize"></span>
+          <span class="mockup-dot maximize"></span>
+        </div>
+        <div style="flex:1; display:flex; align-items:center; gap:8px; padding:0 12px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <div style="flex:1; height:24px; background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; display:flex; align-items:center; padding:0 10px;">
+            <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">youtube.com/watch?v=xxxxx</span>
+          </div>
+        </div>
+      </div>
+      <div style="position:relative; padding:0;">
+        <!-- Mock video area — transparent to show background -->
+        <div style="width:100%; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; position:relative;">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="color:rgba(255,255,255,0.2);"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <!-- Floating download button — top right of video -->
+          <div style="position:absolute; top:12px; right:12px;">
+            <div style="height:32px; padding:0 14px; background:#232326; border:1px solid #4a4a52; border-radius:8px; display:inline-flex; align-items:center; gap:8px; box-shadow:0 2px 8px rgba(0,0,0,0.3), 0 8px 24px rgba(0,0,0,0.2); cursor:pointer; font:500 13px/32px 'DM Sans','Microsoft YaHei UI','Segoe UI',sans-serif; color:#fff;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              下载此视频
+            </div>
+          </div>
+          <!-- Quality dropdown — below button, right-aligned -->
+          <div style="position:absolute; top:52px; right:12px; min-width:320px; background:#fff; border:1px solid #e0e0e0; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.08), 0 12px 32px rgba(0,0,0,0.12); padding:6px; font-family:'DM Sans','Microsoft YaHei UI','Segoe UI',sans-serif;">
+            <!-- Option: 4K -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer; transition:background 0.15s;">
+              <span style="min-width:40px; height:22px; padding:0 8px; border-radius:5px; background:#d94526; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">4K</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo</div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">1.2 GB / 15000 kbps / MP4 / 视频+音频</div>
+              </div>
+            </div>
+            <!-- Option: 1080P 推荐 -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer; background:#f0fdf4;">
+              <span style="min-width:40px; height:22px; padding:0 6px; border-radius:5px; background:#16a34a; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; white-space:nowrap;">1080P</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo <span style="font-size:10px; color:#16a34a; font-weight:600; margin-left:4px;">推荐</span></div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">256 MB / 5000 kbps / MP4 / 视频+音频</div>
+              </div>
+            </div>
+            <!-- Option: 720P -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer;">
+              <span style="min-width:40px; height:22px; padding:0 8px; border-radius:5px; background:#6366f1; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">720P</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo</div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">128 MB / 2500 kbps / MP4 / 视频+音频</div>
+              </div>
+            </div>
+            <!-- Option: 480P -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer;">
+              <span style="min-width:40px; height:22px; padding:0 8px; border-radius:5px; background:#0d9488; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">480P</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo</div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">56 MB / 800 kbps / MP4 / 视频+音频</div>
+              </div>
+            </div>
+            <div style="height:1px; background:#e0e0e0; margin:2px 6px;"></div>
+            <!-- Option: 音频 -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer;">
+              <span style="min-width:40px; height:22px; padding:0 6px; border-radius:5px; background:#d97706; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">音频</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo</div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">12 MB / 128 kbps / M4A</div>
+              </div>
+            </div>
+            <!-- Option: M3U8 -->
+            <div style="padding:8px 10px; border-radius:8px; display:flex; align-items:center; gap:10px; cursor:pointer;">
+              <span style="min-width:40px; height:22px; padding:0 8px; border-radius:5px; background:#2563eb; color:#fff; font-size:11px; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">M3U8</span>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:500; color:#1a1a1a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">4K 风景宣传片 — Koru Demo</div>
+                <div style="font-size:11px; color:#888; margin-top:1px;">HLS 流 · 自适应码率</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="extension-flow reveal">
       <div class="ext-node liquid-glass">
         <div class="ext-node-icon card-icon blue">
@@ -871,35 +971,52 @@
       <h3 style="font-family:var(--font-display); font-size:1.5rem; font-weight:700; margin-bottom: 20px;">支持的平台</h3>
     </div>
 
-    <div class="reveal" style="display:flex; flex-wrap:wrap; justify-content:center; gap:20px;">
-      <div class="card liquid-glass" style="flex:0 1 190px;">
+    <div class="reveal" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:20px;">
+      <div class="card liquid-glass">
         <div class="card-icon liquid-glass-strong red" style="font-size:20px;">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.603-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
         </div>
         <h3>YouTube</h3>
         <p>深度集成，支持 4K/1080P/720P/480P 多清晰度选择，视频+音频流分开下载并自动合并，处理 SPA 页面导航。</p>
       </div>
-      <div class="card liquid-glass" style="flex:0 1 190px;">
+      <div class="card liquid-glass" >
         <div class="card-icon liquid-glass-strong blue" style="font-size:20px;">B</div>
         <h3>Bilibili</h3>
         <p>支持 DASH 格式多轨流提取，识别 AV1/HEVC 编码格式，自动匹配最佳视频+音频组合。</p>
       </div>
-      <div class="card liquid-glass" style="flex:0 1 190px;">
+      <div class="card liquid-glass" >
         <div class="card-icon liquid-glass-strong purple" style="font-size:20px;">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.03 2.96-.03 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.03-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg>
         </div>
         <h3>抖音</h3>
         <p>自动识别信息流中的视频，提取多种编码格式（H.264/H.265），自动获取视频标题作为文件名。</p>
       </div>
-      <div class="card liquid-glass" style="flex:0 1 190px;">
+      <div class="card liquid-glass" >
         <div class="card-icon liquid-glass-strong amber" style="font-size:20px;">📕</div>
         <h3>小红书</h3>
         <p>检测笔记中的视频内容，支持多种编码格式，处理懒加载和动态 DOM 变化。</p>
       </div>
-      <div class="card liquid-glass" style="flex:0 1 190px;">
+      <div class="card liquid-glass" >
         <div class="card-icon liquid-glass-strong cyan" style="font-size:20px;">📺</div>
         <h3>央视网</h3>
         <p>支持央视网及 CCTV 各频道视频下载，自动解析 h5e/enc 加密链接，获取真实 HLS 播放地址。</p>
+      </div>
+      <div class="card liquid-glass" >
+        <div class="card-icon liquid-glass-strong green" style="font-size:20px;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+        </div>
+        <h3>TikTok</h3>
+        <p>支持 TikTok 国际版视频下载，自动检测多种编码格式（H.264/H.265），支持多清晰度选择。</p>
+      </div>
+      <div class="card liquid-glass" >
+        <div class="card-icon liquid-glass-strong amber" style="font-size:20px;">🎬</div>
+        <h3>快手</h3>
+        <p>通过 GraphQL API 拦截快手视频，自动提取多种编码格式，支持 H.264 和 H.265 两种编码。</p>
+      </div>
+      <div class="card liquid-glass" >
+        <div class="card-icon liquid-glass-strong purple" style="font-size:20px;">🔍</div>
+        <h3>通用 m3u8 嗅探</h3>
+        <p>自动嗅探网页中的 HLS 流，适用于动漫、影视聚合等站点，无需手动复制链接。</p>
       </div>
     </div>
   </div>
@@ -1294,18 +1411,26 @@
     <div class="card-grid reveal" style="grid-template-columns: repeat(2, 1fr);">
       <div class="card liquid-glass">
         <div class="card-icon liquid-glass-strong blue">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
         </div>
-        <h3>右键菜单下载</h3>
-        <p>在任意网页链接上右键点击 →「Koru 下载」，直接发送到 Koru 下载。适合下载非视频网站的普通文件，如文档、压缩包等。</p>
+        <h3>工具窗口</h3>
+        <p>点击工具栏「工具」按钮打开独立工具窗口，支持<strong>格式转换</strong>（MP4/MKV/MOV 互转，流拷贝不重编码）和<strong>音频提取</strong>（MP3/AAC/Opus/FLAC，可选码率和声道）。支持拖拽添加文件、批量处理、实时进度显示。</p>
       </div>
 
       <div class="card liquid-glass">
         <div class="card-icon liquid-glass-strong purple">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         </div>
-        <h3>音频单独下载</h3>
-        <p>支持 YouTube、Bilibili、抖音 三个平台，可单独选择纯音频流下载，自动匹配最佳音质。</p>
+        <h3>内置音频播放器</h3>
+        <p>独立播放器窗口，支持 ID3 封面显示、LRC 歌词同步滚动、播放列表管理、多种播放模式（单曲循环/列表循环/随机），以及 0.5x–2.0x 倍速控制。快捷键：空格播放/暂停、方向键快进快退。</p>
+      </div>
+
+      <div class="card liquid-glass">
+        <div class="card-icon liquid-glass-strong cyan">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <h3>HLS 并发下载引擎</h3>
+        <p>自适应 8 路并行下载 HLS 分片，自动选择最高画质、重试失败片段、断点续传。支持 Master Playlist 自动解析和 TS 文件完整性校验。</p>
       </div>
 
       <div class="card liquid-glass">
@@ -1318,26 +1443,75 @@
 
       <div class="card liquid-glass">
         <div class="card-icon liquid-glass-strong amber">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+        </div>
+        <h3>右键菜单下载</h3>
+        <p>在任意网页链接上右键点击 →「Koru 下载」，直接发送到 Koru 下载。适合下载非视频网站的普通文件，如文档、压缩包等。</p>
+      </div>
+
+      <div class="card liquid-glass">
+        <div class="card-icon liquid-glass-strong red">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
         </div>
         <h3>自定义拦截规则</h3>
         <p>在选项菜单 →「下载拦截」中管理要拦截的文件扩展名。不在列表中的文件类型将走浏览器正常下载流程。</p>
       </div>
+    </div>
 
-      <div class="card liquid-glass">
-        <div class="card-icon liquid-glass-strong cyan">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
+    <!-- Right-Click Menu Mockup -->
+    <div class="mockup-container liquid-glass reveal" style="margin: 40px 0;">
+      <div class="mockup-titlebar">
+        <div class="mockup-dots">
+          <span class="mockup-dot close"></span>
+          <span class="mockup-dot minimize"></span>
+          <span class="mockup-dot maximize"></span>
         </div>
-        <h3>视频格式转换</h3>
-        <p>支持 MP4、MKV、MOV 格式互转，采用流拷贝方式不重新编码，速度极快。可批量添加文件或整个文件夹。</p>
+        <div style="flex:1; display:flex; align-items:center; gap:8px; padding:0 12px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <div style="flex:1; height:24px; background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; display:flex; align-items:center; padding:0 10px;">
+            <span style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">example.com/resource</span>
+          </div>
+        </div>
       </div>
-
-      <div class="card liquid-glass">
-        <div class="card-icon liquid-glass-strong green">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <div style="position:relative; padding:20px; min-height:260px;">
+        <!-- Mock webpage content — transparent -->
+        <div style="padding:16px 20px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:8px; margin-bottom:12px;">
+          <div style="height:10px; width:55%; background:rgba(255,255,255,0.12); border-radius:4px; margin-bottom:8px;"></div>
+          <div style="height:8px; width:75%; background:rgba(255,255,255,0.06); border-radius:4px; margin-bottom:6px;"></div>
+          <div style="height:8px; width:65%; background:rgba(255,255,255,0.06); border-radius:4px;"></div>
         </div>
-        <h3>音频提取</h3>
-          <p>从视频中提取音频，支持 MP3、AAC、Opus、FLAC 四种编码格式，可自定义码率（128k–320k）和声道。</p>
+        <div style="display:flex; gap:12px; margin-bottom:12px;">
+          <div style="flex:1; height:56px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:8px; display:flex; align-items:center; justify-content:center;">
+            <span style="font-size:11px; color:rgba(255,255,255,0.5);">📄 article.pdf</span>
+          </div>
+          <div style="flex:1; height:56px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:8px; display:flex; align-items:center; justify-content:center;">
+            <span style="font-size:11px; color:rgba(255,255,255,0.5);">📦 data.zip</span>
+          </div>
+          <div style="flex:1; height:56px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:8px; display:flex; align-items:center; justify-content:center;">
+            <span style="font-size:11px; color:rgba(255,255,255,0.5);">🎬 video.mp4</span>
+          </div>
+        </div>
+        <!-- Right-click context menu — positioned over the link area -->
+        <div style="position:absolute; bottom:36px; right:50px; width:210px; background:#fff; border:1px solid #e0e0e0; border-radius:10px; padding:5px 0; box-shadow:0 4px 12px rgba(0,0,0,0.08), 0 12px 32px rgba(0,0,0,0.12); font-family:'DM Sans','Microsoft YaHei UI','Segoe UI',sans-serif; z-index:10;">
+          <div style="padding:7px 14px; font-size:12px; color:#555; display:flex; align-items:center; gap:8px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            在新标签页中打开
+          </div>
+          <div style="padding:7px 14px; font-size:12px; color:#555; display:flex; align-items:center; gap:8px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            复制链接地址
+          </div>
+          <div style="height:1px; background:#e0e0e0; margin:2px 6px;"></div>
+          <div style="padding:7px 14px; font-size:12px; color:#2563eb; display:flex; align-items:center; gap:8px; background:#f0f5ff;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <strong>Koru 下载</strong>
+          </div>
+          <div style="height:1px; background:#e0e0e0; margin:2px 6px;"></div>
+          <div style="padding:7px 14px; font-size:12px; color:#555; display:flex; align-items:center; gap:8px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            复制
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1412,6 +1586,17 @@
         <div class="step-content">
           <h3>数据存储在哪里？</h3>
           <p>所有下载任务数据保存在 SQLite 数据库中（位于 <code style="font-family:var(--font-mono); font-size:12px; padding:2px 6px; background:var(--bg-elevated); border-radius:3px;">%APPDATA%\Koru\tasks.db</code>），分类和主题设置保存在浏览器本地存储中。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-indicator">
+          <div class="step-number liquid-glass" style="font-size:13px;">Q</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-content">
+          <h3>如何使用音频播放器？</h3>
+          <p>下载音频文件后，在主界面的下载列表中右键点击该任务，选择「播放」即可打开独立播放器窗口。播放器支持 ID3 封面显示、LRC 歌词同步、播放列表管理。</p>
         </div>
       </div>
     </div>
