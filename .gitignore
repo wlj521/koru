@@ -37,3 +37,6 @@ src-tauri/nsis/browser-integration.nsh
 
 # superpowers
 .docs/
+
+# Codex
+.codex-run/
