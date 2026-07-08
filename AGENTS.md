@@ -10,6 +10,12 @@ This file provides guidance to AI coding agents when working with code in this r
 4. **目标驱动执行** — 定义可验证的成功标准（写测试 → 通过），循环验证直到确认。
 5. **禁止未经允许提交和推送** — 未经用户明确允许，不可以 `git commit` 或 `git push`。修改代码后等用户确认再提交。
 
+## Code Style
+
+- **Rust**: `snake_case`（clippy 默认），遵循 `rustfmt` 格式
+- **Vue/TypeScript**: 组件用 PascalCase，变量/函数用 camelCase，保持与现有代码风格一致
+- 所有代码修改后，应确保 `cargo clippy` 和 `npx vue-tsc --noEmit` 无新增 warning
+
 ## Project Overview
 
 技术栈：**Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3**。
@@ -44,7 +50,7 @@ src-tauri/          # Rust 后端 (Tauri lib + main)
     lib.rs          # Tauri 入口 + IPC 命令注册 + bilibili DASH 解析
     main.rs         # 启动入口 + 托盘 + HTTP 服务
 src/                # Vue 3 前端
-  components/       # 11 个 UI 组件
+  components/       # UI 组件
   stores/           # Pinia download store
   App.vue           # 三分区布局: 分类树 / 下载列表 / 详情面板
   router.ts         # Vue Router (createMemoryHistory)
@@ -70,9 +76,7 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 ### IPC Commands (Tauri → Rust)
 
-`fetch_file_info`, `list_tasks`, `create_task`, `delete_task`, `check_ffmpeg`,
-`browser_integration_info`, `prepare_browser_integration`, `reveal_browser_extension_dir`,
-`open_browser_extensions`, `check_extension_update`
+所有 IPC 命令定义在 `src-tauri/src/lib.rs` 中，通过 `#[tauri::command]` 注册。具体参数和返回类型参见源码。
 
 ### Runtime Paths
 
@@ -83,14 +87,10 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 - Tauri dev server: `http://localhost:1420`
 - Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
 
-## Extension Sync
+## Extension Workflow
 
-Chrome 扩展修改后，需要同步到本地安装目录：
-`C:\Users\51237\AppData\Local\Koru\Extension`
-
-## Extension Auto-Update
-
-启动时自动检测 `resources/extension/manifest.json` 的版本号与 `%LOCALAPPDATA%\Koru\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示。
+- **同步**：Chrome 扩展修改后，需同步到 `%LOCALAPPDATA%\Koru\Extension\`
+- **自动更新**：启动时检测 `resources/extension/manifest.json` 版本号与 `%LOCALAPPDATA%\Koru\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示
 
 ## Build & Release
 
@@ -98,20 +98,10 @@ Chrome 扩展修改后，需要同步到本地安装目录：
 - 安装包支持中文：NSIS（`SimpChinese` + `English`）、MSI（`zh-CN`）
 - 产品名 `Koru`（无空格），安装目录为 `%LOCALAPPDATA%\Koru`
 
-## Rust Gotchas
+## Known Issues
 
-- **rusqlite 0.39**: `u64` has no `ToSql`/`FromSql`. Cast to `i64` for DB ops: `total_size as i64`, `row.get::<_, i64>(4)? as u64`
-- **reqwest 0.13**: TLS feature is `"rustls"` (not `"rustls-tls"`)
-- **ureq 3**: Use `.header()` not `.set()` for request headers
-- **axum 0.8**: `Router::new().route()` API unchanged, but `into_make_service()` signature differs
-- Public API modules (extractors, download engine, ffmpeg) use `#![allow(dead_code)]` — they're wired up later
-
-## Frontend Gotchas
-
-- **vue-router 5**: Uses `createMemoryHistory()` (not `createWebHistory`) — Tauri doesn't need browser history
 - CSS variables in scoped `<style>` blocks may not resolve after Vue 3.5 upgrade. Use hardcoded values as workaround
-- `@tauri-apps/api` v2 imports from `@tauri-apps/api/core` (not `@tauri-apps/api`)
 
 ## No CI / No Linter
 
-No ESLint, Prettier, or GitHub Actions. VSCode settings in `.vscode/` configure Rust Analyzer + Volar.
+No ESLint, Prettier, or GitHub Actions. VSCode settings in `.vscode/` configure Rust Analyzer + Volar. Agent 改代码时应自行确保 `cargo clippy` 和 `npx vue-tsc --noEmit` 无新增 warning。
