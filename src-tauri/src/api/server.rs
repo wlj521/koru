@@ -108,6 +108,10 @@ async fn create_download(
     State(api): State<DesktopApiState>,
     Json(payload): Json<DownloadRequest>,
 ) -> impl IntoResponse {
+    // blob: URL 是浏览器内部地址，无法通过 HTTP 下载，直接拒绝
+    if payload.url.starts_with("blob:") {
+        return (StatusCode::BAD_REQUEST, "blob: URL cannot be downloaded").into_response();
+    }
     let has_bilibili_pair = matches!(payload.platform.as_deref(), Some("bilibili"))
         && payload
             .audio_url

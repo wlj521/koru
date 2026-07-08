@@ -16,8 +16,10 @@ pub(crate) struct HlsPlaylist {
     pub is_vod: bool,
     /// 所有分片时长之和（秒）
     pub total_duration: f64,
-    /// 是否为简单 TS 流（无加密、无 fMP4、无 discontinuity）
-    pub is_simple_ts: bool,
+    /// 是否有加密（#EXT-X-KEY 非 NONE）
+    pub has_encryption: bool,
+    /// 是否有 fMP4 分片（#EXT-X-MAP）
+    pub has_fmp4: bool,
 }
 
 /// 分片下载成功结果

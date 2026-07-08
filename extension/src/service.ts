@@ -187,7 +187,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
     if (isHostDisabled(sender.tab?.url)) return true
-    const rawCandidates = Array.isArray(msg.candidates) ? msg.candidates as Candidate[] : []
+    const rawCandidates = (Array.isArray(msg.candidates) ? msg.candidates as Candidate[] : [])
+      .filter((c: Candidate) => !c.url.startsWith('blob:'))
     if (rawCandidates.length === 0) {
       if (sender.tab?.id !== undefined) {
         tabCandidates.delete(sender.tab.id)
@@ -224,6 +225,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'DOWNLOAD_NOW') {
     if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) return true
+    if (msg.url?.startsWith('blob:')) return true  // blob: URL 无法下载，忽略
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
       const isMediaUrl = isYoutubeMediaRequest(download.url)

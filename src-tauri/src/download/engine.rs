@@ -85,6 +85,7 @@ pub(crate) async fn run_download_task(
     } else if matches!(task.platform.as_deref(), Some("tiktok")) {
         crate::download::ytdlp::download_tiktok_with_yt_dlp(&state, &task, &destination, cancel).await?
     } else {
+        // 通用兜底：直连 HTTP 下载（适用于扩展已提取到直链的场景）
         download_direct_file(&state, &task, &destination, cancel).await?
     };
 

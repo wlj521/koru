@@ -207,7 +207,9 @@ async function resume() {
 }
 
 async function cancel() {
-  await invoke('delete_task', { taskId })
+  try {
+    await invoke('delete_task', { taskId, deleteFiles: false })
+  } catch { /* ignore: task may already be gone */ }
   await currentWindow.close()
 }
 

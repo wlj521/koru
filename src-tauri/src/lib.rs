@@ -130,6 +130,9 @@ pub(crate) struct DownloadExtras {
 
 #[tauri::command]
 async fn fetch_file_info(url: String) -> Result<FileInfo, String> {
+    if url.starts_with("blob:") {
+        return Err("blob: URL cannot be downloaded".to_string());
+    }
     let client = media_http_client()?;
     get_file_info_with_headers(&client, &url, None, None, None).await
 }

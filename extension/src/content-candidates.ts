@@ -66,7 +66,7 @@ function detectGeneric(): Candidate[] {
   // 动漫站页面的 <a href=".mp4"> 几乎都是广告/下载按钮/其他剧集的噪声，
   // 不应作为候选——generic-main.ts 已专门通过 fetch/XHR 劫持精准捕获 m3u8。
   document.querySelectorAll<HTMLSourceElement>('video source').forEach(source => {
-    if (!source.src) return
+    if (!source.src || source.src.startsWith('blob:')) return
     items.push({
       url: source.src,
       filename: source.src.split('/').pop() || 'video.mp4',
@@ -76,7 +76,7 @@ function detectGeneric(): Candidate[] {
   })
 
   document.querySelectorAll<HTMLVideoElement>('video[src]').forEach(video => {
-    if (!video.src) return
+    if (!video.src || video.src.startsWith('blob:')) return
     items.push({
       url: video.src,
       filename: video.src.split('/').pop() || 'video.mp4',
@@ -253,6 +253,7 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
     return formats
       .filter(format => Boolean(format?.url))
       .filter(format => !isLikelyAudioUrl(format.url || ''))
+      .filter(format => !(format.url || '').startsWith('blob:'))
       .map(format => ({
         url: format.url!,
         filename: `${title}.mp4`,
@@ -276,7 +277,7 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
       }))
   }
 
-  if (detail.url && !isLikelyAudioUrl(detail.url)) {
+  if (detail.url && !isLikelyAudioUrl(detail.url) && !detail.url.startsWith('blob:')) {
     return [{
       url: detail.url,
       filename: `${title}.mp4`,
@@ -519,7 +520,7 @@ function candidateScore(candidate: Candidate, platform: string) {
   if (isLikelyAudioUrl(candidate.url)) score -= 1000
   if (candidate.height) score += Math.min(80, Math.floor(candidate.height / 20))
   if (candidate.bitrate) score += Math.min(60, Math.floor(candidate.bitrate / 100000))
-  if (lower.startsWith('blob:')) score -= 500
+  if (lower.startsWith('blob:')) score -= 200
 
   if (platform === 'bilibili') {
     if (/bilibili\.com\/(video|bangumi)\//.test(lower)) score += 140

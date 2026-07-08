@@ -57,8 +57,9 @@ pub(crate) async fn download_hls_with_ffmpeg(
         return Err("m3u8 解析失败：未找到任何分片".to_string());
     }
 
-    // 非简单 TS 流（加密/fMP4/discontinuity）→ 暂不支持并发下载
-    if !playlist.is_simple_ts {
+    // 非简单 TS 流（加密/fMP4）→ 暂不支持并发下载
+    // discontinuity（广告分界标记）不阻止下载，因为分片格式通常一致
+    if playlist.has_encryption || playlist.has_fmp4 {
         return Err("检测到加密或复杂 HLS 流，当前版本暂不支持此类型的并发下载".to_string());
     }
 
@@ -225,7 +226,8 @@ async fn parse_media_playlist(
 ) -> Result<types::HlsPlaylist, String> {
     let mut segments = Vec::new();
     let mut is_vod = false;
-    let mut is_simple_ts = true;
+    let mut has_encryption = false;
+    let mut has_fmp4 = false;
     let mut current_duration: Option<f64> = None;
 
     for line in text.lines() {
@@ -245,14 +247,12 @@ async fn parse_media_playlist(
         }
         // 检测复杂流标记
         if line.starts_with("#EXT-X-KEY") && !line.contains("METHOD=NONE") {
-            is_simple_ts = false;
+            has_encryption = true;
         }
-        if line.starts_with("#EXT-X-MAP")
-            || line.starts_with("#EXT-X-DISCONTINUITY")
-            || line.starts_with("#EXT-X-BYTERANGE")
-        {
-            is_simple_ts = false;
+        if line.starts_with("#EXT-X-MAP") {
+            has_fmp4 = true;
         }
+        // discontinuity 和 byterange 不再阻止下载（广告分界标记不影响分片拼接）
         if line.starts_with('#') {
             continue;
         }
@@ -269,7 +269,8 @@ async fn parse_media_playlist(
         segments,
         is_vod,
         total_duration,
-        is_simple_ts,
+        has_encryption,
+        has_fmp4,
     })
 }
 

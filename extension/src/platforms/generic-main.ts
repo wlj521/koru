@@ -1,22 +1,19 @@
-// 通用 m3u8 内容嗅探（MAIN-world 注入）。
+// 通用视频内容嗅探（MAIN-world 注入）。
 //
-// 动漫聚合站（233dm / 樱花 / agefans 等）的 m3u8 有几个特征让现有嗅探失效：
-//   1. URL 不带 `.m3u8` 后缀（伪装成 /m3u8/xxx、play.php?id=、token 拼接）；
-//   2. Content-Type 常是 application/octet-stream / text/plain / 空；
-//   3. 播放器在跨域 iframe 里，用 hls.js，<video>.src 是 blob:。
+// 功能：
+//   1. 劫持 fetch / XMLHttpRequest，检测 m3u8 (HLS) 和 mpd (DASH) 播放列表；
+//   2. 通过 URL 模式 + Content-Type 检测直链 MP4/WebM 视频；
+//   3. 拦截 URL.createObjectURL 检测 MediaSource 使用，触发页面脚本重扫描；
+//   4. DOM 扫描 <video>/<source> 标签和 <script> 中的媒体 URL。
 //
-// 本脚本劫持 fetch / XMLHttpRequest，对 GET 响应体判定 `#EXTM3U`，
-// 不依赖 URL 后缀与 Content-Type。命中后通过 postMessage 通知 content script
-// （见 shared.ts 的 dispatchDetail），content.ts 已有通用监听会把它转成候选。
-//
-// 只在「非 4 大平台」的页面注入（见 manifest 的 exclude_matches），
-// 避免与 bilibili/douyin/xiaohongshu/youtube 专属脚本重复劫持。
+// 只在「非 6 大平台」的页面注入（见 manifest 的 exclude_matches），
+// 避免与 bilibili/douyin/xiaohongshu/youtube/kuaishou/tiktok 专属脚本重复劫持。
 
 import { dispatchRepeated } from './shared.js'
 
-// 已上报过的 m3u8 URL，避免短时间内重复 dispatch（同一条 m3u8 会被多次请求）。
+// 已上报过的 URL，避免短时间内重复 dispatch。
 const seen = new Set<string>()
-const MAX_SEEN = 60
+const MAX_SEEN = 80
 
 function remember(url: string) {
   seen.add(url)
@@ -26,13 +23,12 @@ function remember(url: string) {
   }
 }
 
-// URL 预过滤：明显不是媒体（css/js/图片/字体/文档）的直接跳过，
-// 避免对每个响应都 .text() 读 body。
+// ===== URL 预过滤 =====
+
 function looksLikeNonMedia(url: string): boolean {
   return /\.(css|js|json|html?|txt|xml|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|map)(\?|$)/i.test(url)
 }
 
-// URL 预过滤：看起来「可能」是 m3u8（路径片段），优先读 body 确认。
 function looksLikePlaylistUrl(url: string): boolean {
   const lower = url.toLowerCase()
   return lower.includes('m3u8')
@@ -42,13 +38,25 @@ function looksLikePlaylistUrl(url: string): boolean {
     || lower.includes('index')
 }
 
-// 判定响应体是否为 m3u8 播放列表。
-// master / media playlist 都以 `#EXTM3U` 开头，最稳。
+function looksLikeVideoUrl(url: string): boolean {
+  const lower = url.toLowerCase()
+  return /\.(mp4|webm|m4v)(\?|$)/i.test(lower)
+    || lower.includes('.mpd')
+}
+
+// ===== Body 内容检测 =====
+
 function isM3u8Body(text: string): boolean {
   const head = text.slice(0, 512).trimStart()
   if (head.startsWith('#EXTM3U')) return true
-  // 兜底：前 4KB 内出现 `#EXT-X-` 标签（如 #EXT-X-TARGETDURATION）。
   if (head.length < 512 && /#EXT-X-/.test(text.slice(0, 4096))) return true
+  return false
+}
+
+function isDashBody(text: string): boolean {
+  const head = text.slice(0, 4096).trimStart()
+  if (head.startsWith('<MPD')) return true
+  if (head.startsWith('<?xml') && head.includes('<MPD')) return true
   return false
 }
 
@@ -57,35 +65,76 @@ function pageTitle(): string {
   return (og || document.title || '').trim()
 }
 
+// ===== Dispatch 函数 =====
+
 function dispatchM3u8(url: string, qualityLabel?: string) {
   if (seen.has(url)) return
   remember(url)
   dispatchRepeated({
     platform: 'generic',
     title: pageTitle(),
-    url, // 顶层 url，candidatesFromPlatformDetail 会兜底用它
-    formats: [
-      {
-        url,
-        mimeType: 'application/vnd.apple.mpegurl',
-        format: 'm3u8',
-        // 设 qualityLabel 让 menuCandidateOptions 的 player 格式过滤通过，
-        // 否则会被过滤掉、回退到含噪声的 menuItems。
-        qualityLabel: qualityLabel || 'm3u8',
-      },
-    ],
+    url,
+    formats: [{
+      url,
+      mimeType: 'application/vnd.apple.mpegurl',
+      format: 'm3u8',
+      qualityLabel: qualityLabel || 'm3u8',
+    }],
   })
 }
 
-// 尝试从 master playlist 文本里提取最高分辨率的子流标签（如 RESOLUTION=1280x720），
-// 用作 qualityLabel，让候选菜单能显示清晰度而非笼统的 "m3u8"。
+function dispatchDash(url: string, qualityLabel?: string) {
+  if (seen.has(url)) return
+  remember(url)
+  dispatchRepeated({
+    platform: 'generic',
+    title: pageTitle(),
+    url,
+    formats: [{
+      url,
+      mimeType: 'application/dash+xml',
+      format: 'mpd',
+      qualityLabel: qualityLabel || 'mpd',
+    }],
+  })
+}
+
+function dispatchVideoUrl(url: string, mimeType: string) {
+  if (seen.has(url)) return
+  remember(url)
+  const format = mimeType.includes('webm') ? 'webm' : 'mp4'
+  dispatchRepeated({
+    platform: 'generic',
+    title: pageTitle(),
+    url,
+    formats: [{
+      url,
+      mimeType,
+      format,
+      qualityLabel: format.toUpperCase(),
+    }],
+  })
+}
+
 function bestResolutionFromMaster(text: string): string | undefined {
   const matches = text.match(/RESOLUTION=\s*(\d+)x(\d+)/gi)
   if (!matches || matches.length === 0) return undefined
-  // 取分辨率最高的那条（按高度排序）。
   const heights = matches
     .map(m => {
       const mm = /RESOLUTION=\s*\d+x(\d+)/i.exec(m)
+      return mm ? Number(mm[1]) : 0
+    })
+    .filter(h => h > 0)
+    .sort((a, b) => b - a)
+  return heights[0] ? `${heights[0]}p` : undefined
+}
+
+function bestResolutionFromDash(text: string): string | undefined {
+  const matches = text.match(/width="(\d+)"\s+height="(\d+)"/g)
+  if (!matches || matches.length === 0) return undefined
+  const heights = matches
+    .map(m => {
+      const mm = /height="(\d+)"/i.exec(m)
       return mm ? Number(mm[1]) : 0
     })
     .filter(h => h > 0)
@@ -101,19 +150,33 @@ window.fetch = async function (...args: Parameters<typeof fetch>) {
   const url = input instanceof Request ? input.url : String(input)
   const response = await originalFetch.apply(this, args)
 
-  // 只关心 GET、且 URL 不明显是静态资源的响应。
   const method = (input instanceof Request ? input.method : (args[1]?.method)) || 'GET'
   if (String(method).toUpperCase() !== 'GET' || looksLikeNonMedia(url)) {
     return response
   }
 
   try {
-    // 克隆后读 body（原响应 body 只能消费一次，clone 不影响调用方）。
+    // URL 模式 + Content-Type 快速检测直链视频（无需读 body）
+    if (looksLikeVideoUrl(url)) {
+      const contentType = response.headers.get('content-type') || ''
+      if (contentType.includes('video/mp4') || contentType.includes('video/webm')) {
+        dispatchVideoUrl(url, contentType)
+        return response
+      }
+      if (contentType.includes('dash+xml')) {
+        dispatchDash(url)
+        return response
+      }
+    }
+
+    // Body 内容检测（m3u8 / mpd）
     const clone = response.clone()
     clone.text().then((text) => {
-      if (text.length <= 8 * 1024 * 1024 && isM3u8Body(text)) {
-        // master playlist 含 RESOLUTION= 时提取最高清晰度；media playlist 则无。
+      if (text.length > 8 * 1024 * 1024) return
+      if (isM3u8Body(text)) {
         dispatchM3u8(url, bestResolutionFromMaster(text))
+      } else if (isDashBody(text)) {
+        dispatchDash(url, bestResolutionFromDash(text))
       }
     }).catch(() => {})
   } catch {
@@ -139,55 +202,105 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
     if (!meta || meta.method !== 'GET') return
     if (looksLikeNonMedia(meta.url)) return
     const xhr = this as XMLHttpRequest
+
+    // URL 模式 + Content-Type 快速检测
+    if (looksLikeVideoUrl(meta.url)) {
+      const contentType = (xhr.getResponseHeader('content-type') || '').toLowerCase()
+      if (contentType.includes('video/mp4') || contentType.includes('video/webm')) {
+        dispatchVideoUrl(meta.url, contentType)
+        return
+      }
+      if (contentType.includes('dash+xml')) {
+        dispatchDash(meta.url)
+        return
+      }
+    }
+
+    // Body 内容检测
     if (xhr.responseType && xhr.responseType !== 'text') return
     const text = String(xhr.responseText || '')
-    if (text && text.length <= 8 * 1024 * 1024 && isM3u8Body(text)) {
-      dispatchM3u8(meta.url, bestResolutionFromMaster(text))
+    if (text && text.length <= 8 * 1024 * 1024) {
+      if (isM3u8Body(text)) {
+        dispatchM3u8(meta.url, bestResolutionFromMaster(text))
+      } else if (isDashBody(text)) {
+        dispatchDash(meta.url, bestResolutionFromDash(text))
+      }
     }
   })
   return (originalSend as any).apply(this, args)
 }
 
-// ===== 兜底：扫描页面里已有的 <video>/<source>/脚本中的 m3u8 直链 =====
-//
-// fetch/XHR 劫持已经能精确捕获播放器实际请求的 m3u8，这里只是最后兜底。
-// 关键：只取「正在播放」的那条，避免把"相关推荐""其他剧集"的 m3u8 全收进来造成噪声。
-//   1) 优先 <video>/<source> 标签上的 m3u8（最可能是当前播放器）；
-//   2) 若 1) 没命中，再扫脚本里的 m3u8，但只取前 3 个去重后的 URL（避免推荐列表几十条）。
+// ===== URL.createObjectURL 拦截（MediaSource 检测）=====
 
-function scanExistingM3u8() {
-  let foundFromDom = false
+try {
+  const originalCreateObjectURL = URL.createObjectURL
+  URL.createObjectURL = function (obj: any) {
+    const url = originalCreateObjectURL.call(this, obj)
+    try {
+      if (typeof MediaSource !== 'undefined' && obj instanceof MediaSource) {
+        // MediaSource 被使用，延迟重扫描页面中的 manifest URL
+        window.setTimeout(scanExistingManifests, 500)
+      }
+    } catch { /* ignore */ }
+    return url
+  }
+} catch { /* ignore: 某些环境不支持覆写 */ }
 
-  // 1. <video><source src="...m3u8"> 或 <video src="...m3u8">（最可能是当前播放器）
+// ===== DOM 扫描 =====
+
+function scanExistingManifests() {
+  // 1. <video>/<source> 标签上的直链 URL
   document.querySelectorAll<HTMLSourceElement>('video source').forEach(source => {
-    if (source.src && /\.m3u8(\?|$)/i.test(source.src)) {
+    if (!source.src) return
+    if (source.src.startsWith('blob:')) return
+    if (/\.m3u8(\?|$)/i.test(source.src)) {
       dispatchM3u8(source.src)
-      foundFromDom = true
+    } else if (/\.mpd(\?|$)/i.test(source.src)) {
+      dispatchDash(source.src)
+    } else if (/\.(mp4|webm|m4v)(\?|$)/i.test(source.src)) {
+      dispatchVideoUrl(source.src, 'video/mp4')
     }
   })
+
+  let foundFromDom = false
   document.querySelectorAll<HTMLVideoElement>('video[src]').forEach(video => {
-    if (video.src && !video.src.startsWith('blob:') && /\.m3u8(\?|$)/i.test(video.src)) {
+    if (!video.src || video.src.startsWith('blob:')) return
+    if (/\.m3u8(\?|$)/i.test(video.src)) {
       dispatchM3u8(video.src)
       foundFromDom = true
+    } else if (/\.mpd(\?|$)/i.test(video.src)) {
+      dispatchDash(video.src)
+      foundFromDom = true
+    } else if (/\.(mp4|webm|m4v)(\?|$)/i.test(video.src)) {
+      dispatchVideoUrl(video.src, 'video/mp4')
+      foundFromDom = true
     }
   })
 
-  // 2. 脚本兜底：仅当 DOM 标签没命中时才扫，且严格限量，避免推荐列表噪声。
+  // 2. 脚本兜底：仅当 DOM 标签没命中时才扫，且严格限量
   if (foundFromDom) return
   const html = document.documentElement.innerHTML || ''
   const seenHere = new Set<string>()
   const patterns = [
     /https?:\/\/[^\s"'<>]*\.m3u8[^\s"'<>]*/gi,
     /https?:\/\/[^\s"'<>]*\/m3u8\/[^\s"'<>]*/gi,
+    /https?:\/\/[^\s"'<>]*\.mpd[^\s"'<>]*/gi,
+    /https?:\/\/[^\s"'<>]*\.(mp4|webm|m4v)[^\s"'<>]*/gi,
   ]
   for (const pattern of patterns) {
     const matches = html.match(pattern) || []
     for (const url of matches) {
       if (seenHere.has(url)) continue
       seenHere.add(url)
-      dispatchM3u8(url)
-      // 最多收 3 个不同 URL：当前正片 + 可能的多清晰度变体，足够覆盖正常场景。
-      if (seenHere.size >= 3) return
+      if (/\.m3u8/i.test(url)) {
+        dispatchM3u8(url)
+      } else if (/\.mpd/i.test(url)) {
+        dispatchDash(url)
+      } else if (/\.(mp4|webm|m4v)/i.test(url)) {
+        dispatchVideoUrl(url, 'video/mp4')
+      }
+      // 最多收 5 个不同 URL
+      if (seenHere.size >= 5) return
     }
   }
 }
@@ -195,25 +308,23 @@ function scanExistingM3u8() {
 // document_start 注入时 DOM 还没就绪，延后扫描。
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    scanExistingM3u8()
-    // SPAs 常在 readyState 之后异步加载播放器，再扫一次。
-    window.setTimeout(scanExistingM3u8, 1500)
+    scanExistingManifests()
+    window.setTimeout(scanExistingManifests, 1500)
   }, { once: true })
 } else {
-  scanExistingM3u8()
+  scanExistingManifests()
 }
 
-// 持续监听 DOM 变化，捕捉异步插入的 m3u8（iframe 懒加载、SPA 路由切换）。
+// 持续监听 DOM 变化，捕捉异步插入的媒体元素。
 let scanTimer: number | null = null
 const observer = new MutationObserver(() => {
   if (scanTimer !== null) return
   scanTimer = window.setTimeout(() => {
     scanTimer = null
-    scanExistingM3u8()
+    scanExistingManifests()
   }, 800)
 })
 if (document.documentElement) {
   observer.observe(document.documentElement, { childList: true, subtree: true })
 }
-// 防止 observer 永不释放（页面长时间停留）。
 window.addEventListener('beforeunload', () => observer.disconnect())

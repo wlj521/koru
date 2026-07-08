@@ -668,10 +668,8 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
     let _stderr_thread = stderr.map(|stderr| {
         std::thread::spawn(move || {
             let reader = BufReader::new(stderr);
-            for line in reader.lines() {
-                if let Ok(line) = line {
-                    eprintln!("[tiktok-ytdlp] {}", line);
-                }
+            for line in reader.lines().map_while(Result::ok) {
+                eprintln!("[generic-ytdlp] {}", line);
             }
         })
     });
@@ -834,3 +832,4 @@ pub(crate) async fn list_youtube_subtitles(
 
     Ok(tracks)
 }
+
