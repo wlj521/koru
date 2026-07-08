@@ -1,0 +1,10 @@
+{
+  "nativeHostName": "com.koru.native",
+  "extensionIds": {
+    "sideload": [
+      "neiphjlhlemoegdnabobibnbkghhdpnl"
+    ],
+    "chromeWebStore": [],
+    "edgeAddons": []
+  }
+}

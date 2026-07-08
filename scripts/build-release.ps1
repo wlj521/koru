@@ -33,24 +33,31 @@ if (-not (Test-Path "node_modules\.bin\tauri" -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
-# Read version and constants for NSIS defines
+# Read version and browser integration config
 $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
 $resourceDir = (Resolve-Path "src-tauri/resources").Path
 $nativeHostExe = "koru-nmh.exe"
-$nativeHostName = "com.koru.native"
-$browserExtensionId = "neiphjlhlemoegdnabobibnbkghhdpnl"
-
-# Generate manifest.json for NSIS (needed at build time)
-$manifestDir = Join-Path $resourceDir "nmh"
-$manifestContent = @"
-{
-  "name": "$nativeHostName",
-  "description": "Koru Native Messaging Host",
-  "path": "",
-  "type": "stdio",
-  "allowed_origins": ["chrome-extension://$browserExtensionId/"]
+$browserConfig = Get-Content "config/browser-integration.json" -Raw | ConvertFrom-Json
+$nativeHostName = [string]$browserConfig.nativeHostName
+$extensionIds = @()
+foreach ($prop in $browserConfig.extensionIds.PSObject.Properties) {
+    $extensionIds += @($prop.Value)
 }
-"@
+$extensionIds = @($extensionIds | Where-Object { $_ } | Select-Object -Unique)
+if (-not $nativeHostName) { Write-Error "nativeHostName is missing in config/browser-integration.json"; exit 1 }
+if ($extensionIds.Count -eq 0) { Write-Error "At least one extension ID is required in config/browser-integration.json"; exit 1 }
+$allowedOrigins = @($extensionIds | ForEach-Object { "chrome-extension://$_/" })
+
+# Generate a resource manifest for package/debug inspection. NSIS writes the installed manifest at install time.
+$manifestDir = Join-Path $resourceDir "nmh"
+New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
+$manifestContent = [ordered]@{
+    name = $nativeHostName
+    description = "Koru Native Messaging Host"
+    path = ""
+    type = "stdio"
+    allowed_origins = $allowedOrigins
+} | ConvertTo-Json -Depth 5
 $manifestContent | Out-File -FilePath (Join-Path $manifestDir "$nativeHostName.json") -Encoding utf8 -Force
 
 # --- NSIS defines and hooks are handled by beforeBuildCommand (scripts/generate-nsis-defines.mjs) ---

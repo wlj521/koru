@@ -1,4 +1,4 @@
-; {{DEFINES_INCLUDE}} — replaced by generate-nsis-defines.mjs at build time
+; {{DEFINES_INCLUDE}} ? replaced by generate-nsis-defines.mjs at build time
 ; Browser integration hooks for Tauri NSIS installer
 
 
@@ -31,7 +31,7 @@ _ext_done:
   FileWrite $0 '  "description": "Koru Native Messaging Host",$\r$\n'
   FileWrite $0 '  "path": "$LOCALAPPDATA\\Koru\\NativeMessagingHosts\\${NATIVE_HOST_EXE}",$\r$\n'
   FileWrite $0 '  "type": "stdio",$\r$\n'
-  FileWrite $0 '  "allowed_origins": ["chrome-extension://${BROWSER_EXTENSION_ID}/"]$\r$\n'
+  FileWrite $0 '  "allowed_origins": [${BROWSER_EXTENSION_ALLOWED_ORIGINS}]$\r$\n'
   FileWrite $0 '}$\r$\n'
   FileClose $0
 

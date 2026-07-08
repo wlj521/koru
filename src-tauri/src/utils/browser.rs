@@ -9,14 +9,18 @@ use tauri::Manager;
 
 use crate::utils::path::{installed_extension_dir, native_host_install_path, native_manifest_path};
 
-pub(crate) const BROWSER_EXTENSION_ID: &str = "neiphjlhlemoegdnabobibnbkghhdpnl";
-pub(crate) const NATIVE_HOST_NAME: &str = "com.koru.native";
+mod browser_config {
+    include!("browser_config.generated.rs");
+}
+
+pub(crate) use browser_config::{BROWSER_EXTENSION_IDS, NATIVE_HOST_NAME, SIDELOAD_EXTENSION_ID};
 pub(crate) const NATIVE_HOST_EXE: &str = "koru-nmh.exe";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BrowserIntegrationInfo {
     pub extension_id: &'static str,
+    pub extension_ids: &'static [&'static str],
     pub extension_path: String,
     pub extension_installed: bool,
     pub native_host_path: String,
@@ -30,21 +34,25 @@ pub(crate) fn build_browser_integration_info(_app: &tauri::AppHandle) -> Browser
     let native_host_path = native_host_install_path();
     let native_manifest_path = native_manifest_path();
 
+    let chrome_registry_key = format!(
+        r"Software\Google\Chrome\NativeMessagingHosts\{}",
+        NATIVE_HOST_NAME
+    );
+    let edge_registry_key = format!(
+        r"Software\Microsoft\Edge\NativeMessagingHosts\{}",
+        NATIVE_HOST_NAME
+    );
+
     BrowserIntegrationInfo {
-        extension_id: BROWSER_EXTENSION_ID,
+        extension_id: SIDELOAD_EXTENSION_ID,
+        extension_ids: BROWSER_EXTENSION_IDS,
         extension_installed: extension_path.join("manifest.json").is_file()
             && extension_path.join("dist").is_dir(),
         extension_path: extension_path.to_string_lossy().to_string(),
         native_host_path: native_host_path.to_string_lossy().to_string(),
         native_manifest_path: native_manifest_path.to_string_lossy().to_string(),
-        chrome_registered: native_host_registry_matches(
-            r"Software\Google\Chrome\NativeMessagingHosts\com.koru.native",
-            &native_manifest_path,
-        ),
-        edge_registered: native_host_registry_matches(
-            r"Software\Microsoft\Edge\NativeMessagingHosts\com.koru.native",
-            &native_manifest_path,
-        ),
+        chrome_registered: native_host_registry_matches(&chrome_registry_key, &native_manifest_path),
+        edge_registered: native_host_registry_matches(&edge_registry_key, &native_manifest_path),
     }
 }
 
