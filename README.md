@@ -82,10 +82,8 @@ extension/          # Chrome 扩展 MV3
 
 ```bash
 # 一键生成激活码（自动用当前时间作为订单号）
+# 需先 cd 到项目根目录
 powershell -File gen-license.ps1
-
-# 手动指定订单号
-cd src-tauri && cargo run --bin license-gen -- issue --private ../license-private.key --order 订单号
 ```
 
 - 私钥文件：`license-private.key`（勿泄露）
