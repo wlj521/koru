@@ -76,6 +76,22 @@ extension/          # Chrome 扩展 MV3
     popup.ts/html   # 弹出面板
 ```
 
+## 授权码生成
+
+仅仓库所有者使用，用于给付费用户生成激活码。
+
+```bash
+# 一键生成激活码（自动用当前时间作为订单号）
+powershell -File gen-license.ps1
+
+# 手动指定订单号
+cd src-tauri && cargo run --bin license-gen -- issue --private ../license-private.key --order 订单号
+```
+
+- 私钥文件：`license-private.key`（勿泄露）
+- 激活码格式：`KORU1.xxx.yyy`，发给用户粘贴到设置 > 授权 即可激活
+- 安装包不包含私钥和发码工具
+
 ## 技术说明
 
 - 包管理器：pnpm
