@@ -1,18 +1,21 @@
 mod api;
-mod tools;
 mod download;
-mod media;
-mod system;
-mod task;
 mod file_types;
-mod utils;
-mod window;
+mod license;
+mod media;
 mod native_titlebar;
 mod player;
+mod system;
+mod task;
+mod tools;
+mod utils;
+mod window;
 
 // Re-exports for modules that previously accessed these via crate root
 pub(crate) use utils::url::{is_youtube_media_url, is_youtube_page_url};
-pub(crate) use window::{open_download_request_window, queue_pending_download, remove_pending_download};
+pub(crate) use window::{
+    open_download_request_window, queue_pending_download, remove_pending_download,
+};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,22 +26,27 @@ use serde::Serialize;
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::tools::commands::{ToolState, open_tools_window, add_tool_tasks, start_tools, cancel_tool, list_tool_tasks, cleanup_tool_tasks, delete_tool_task};
-use crate::player::commands::{open_player_window, list_audio_tasks};
-use crate::tools::store::ToolStore;
 use crate::download::engine::{choose_segment_count, spawn_download};
 use crate::download::http::{
     get_file_info_with_headers, media_http_client, serialize_request_headers,
 };
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
-use crate::utils::mutex::SafeLock;
+use crate::player::commands::{list_audio_tasks, open_player_window};
 use crate::task::store::{TaskRow, TaskStore};
-use crate::utils::browser::{
-    auto_update_extension, build_browser_integration_info, open_browser_extension_page,
-    open_path, reveal_path, BrowserIntegrationInfo,
+use crate::tools::commands::{
+    add_tool_tasks, cancel_tool, cleanup_tool_tasks, delete_tool_task, list_tool_tasks,
+    open_tools_window, start_tools, ToolState,
 };
-use crate::utils::filename::{infer_filename_from_url, normalize_download_filename, sanitize_filename};
+use crate::tools::store::ToolStore;
+use crate::utils::browser::{
+    auto_update_extension, build_browser_integration_info, open_browser_extension_page, open_path,
+    reveal_path, BrowserIntegrationInfo,
+};
+use crate::utils::filename::{
+    infer_filename_from_url, normalize_download_filename, sanitize_filename,
+};
+use crate::utils::mutex::SafeLock;
 use crate::utils::path::{
     default_download_dir_path, installed_extension_dir, remove_download_artifacts,
     resolve_destination, task_file_path,
@@ -60,7 +68,11 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    fn new(store: TaskStore, ffmpeg: Ffmpeg, file_types_tx: tokio::sync::broadcast::Sender<()>) -> Self {
+    fn new(
+        store: TaskStore,
+        ffmpeg: Ffmpeg,
+        file_types_tx: tokio::sync::broadcast::Sender<()>,
+    ) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
             ffmpeg,
@@ -143,9 +155,11 @@ async fn default_download_dir() -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn choose_download_dir(app_handle: tauri::AppHandle, initial_dir: Option<String>) -> Result<Option<String>, String> {
-    let mut builder = app_handle.dialog().file()
-        .set_title("选择保存文件夹");
+async fn choose_download_dir(
+    app_handle: tauri::AppHandle,
+    initial_dir: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut builder = app_handle.dialog().file().set_title("选择保存文件夹");
 
     if let Some(ref dir) = initial_dir {
         let path = PathBuf::from(dir);
@@ -443,7 +457,10 @@ async fn open_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Resu
 #[tauri::command]
 async fn open_user_guide(app: tauri::AppHandle) -> Result<(), String> {
     let guide_path = if cfg!(debug_assertions) {
-        let resource_dir = app.path().resource_dir().map_err(|e| format!("resource dir: {e}"))?;
+        let resource_dir = app
+            .path()
+            .resource_dir()
+            .map_err(|e| format!("resource dir: {e}"))?;
         resource_dir.join("resources/user-guide.html")
     } else {
         let exe_path = std::env::current_exe().map_err(|e| format!("exe path: {e}"))?;
@@ -501,9 +518,7 @@ async fn open_browser_extensions(browser: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn check_extension_update(state: tauri::State<'_, AppState>) -> Result<bool, String> {
-    Ok(state
-        .extension_updated
-        .swap(false, Ordering::Relaxed))
+    Ok(state.extension_updated.swap(false, Ordering::Relaxed))
 }
 
 #[tauri::command]
@@ -512,7 +527,10 @@ fn get_file_types() -> crate::file_types::FileTypesConfig {
 }
 
 #[tauri::command]
-fn save_file_types(config: crate::file_types::FileTypesConfig, state: tauri::State<'_, AppState>) -> Result<(), String> {
+fn save_file_types(
+    config: crate::file_types::FileTypesConfig,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
     crate::file_types::save_config(&config);
     api::server::notify_file_types_changed(&state.file_types_tx);
     Ok(())
@@ -548,7 +566,10 @@ async fn list_subtitles(
                 .send()
                 .await
                 .map_err(|e| format!("fetch bilibili page: {e}"))?;
-            let html = response.text().await.map_err(|e| format!("read page: {e}"))?;
+            let html = response
+                .text()
+                .await
+                .map_err(|e| format!("read page: {e}"))?;
             let playinfo = match download::platforms::extract_bilibili_playinfo(&html) {
                 Some(p) => p,
                 None => return Ok(Vec::new()),
@@ -557,6 +578,23 @@ async fn list_subtitles(
         }
         _ => Ok(Vec::new()),
     }
+}
+
+// ---------------------------------------------------------------------------
+// License IPC commands
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+async fn get_license_status(state: tauri::State<'_, AppState>) -> Result<license::LicenseStatus, String> {
+    license::get_license_status(&state.store.safe_lock())
+}
+
+#[tauri::command]
+async fn activate_license(
+    code: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<license::LicenseStatus, String> {
+    license::activate_license(&state.store.safe_lock(), &code)
 }
 
 // ---------------------------------------------------------------------------
@@ -575,15 +613,11 @@ pub(crate) async fn create_download_task(
     let platform = platform.or_else(|| infer_platform_from_url(&url));
     let url = normalize_media_url(&url);
     // --- CNTV 预处理：h5e/enc/enc2 → 反查普通 hls_url ---
-    let (url, cntv_title) = match crate::download::cntv::resolve_cntv_url(
-        &url,
-        extras.referer.as_deref(),
-    )
-    .await
-    {
-        Ok(resolved) => (resolved.url, resolved.title),
-        Err(e) => return Err(e),
-    };
+    let (url, cntv_title) =
+        match crate::download::cntv::resolve_cntv_url(&url, extras.referer.as_deref()).await {
+            Ok(resolved) => (resolved.url, resolved.title),
+            Err(e) => return Err(e),
+        };
     // --- CNTV 预处理结束 ---
     let extras = DownloadExtras {
         audio_url: extras.audio_url.map(|value| normalize_media_url(&value)),
@@ -633,6 +667,11 @@ pub(crate) async fn create_download_task(
     );
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
+
+    {
+        let store = state.store.safe_lock();
+        license::ensure_can_create_download(&store)?;
+    }
 
     let id = state.store.safe_lock().insert_task(&task::store::NewTask {
         url: &url,
@@ -752,6 +791,8 @@ pub fn run() {
             native_titlebar::apply_native_titlebar_theme,
             open_player_window,
             list_audio_tasks,
+            get_license_status,
+            activate_license,
         ])
         .setup(move |app| {
             let port = 17320u16;

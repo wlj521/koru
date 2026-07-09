@@ -51,7 +51,10 @@ pub(crate) fn build_browser_integration_info(_app: &tauri::AppHandle) -> Browser
         extension_path: extension_path.to_string_lossy().to_string(),
         native_host_path: native_host_path.to_string_lossy().to_string(),
         native_manifest_path: native_manifest_path.to_string_lossy().to_string(),
-        chrome_registered: native_host_registry_matches(&chrome_registry_key, &native_manifest_path),
+        chrome_registered: native_host_registry_matches(
+            &chrome_registry_key,
+            &native_manifest_path,
+        ),
         edge_registered: native_host_registry_matches(&edge_registry_key, &native_manifest_path),
     }
 }
@@ -63,7 +66,9 @@ pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
         .path()
         .resource_dir()
         .ok()
-        .and_then(|r: std::path::PathBuf| std::fs::read_to_string(r.join("extension").join("manifest.json")).ok())
+        .and_then(|r: std::path::PathBuf| {
+            std::fs::read_to_string(r.join("extension").join("manifest.json")).ok()
+        })
         .and_then(|s: String| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v: serde_json::Value| v.get("version")?.as_str().map(String::from));
 
@@ -78,9 +83,9 @@ pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
         .flatten();
 
     !matches!(
-            (bundled_version, installed_version),
-            (Some(bundled), Some(installed)) if bundled == installed
-        )
+        (bundled_version, installed_version),
+        (Some(bundled), Some(installed)) if bundled == installed
+    )
 }
 
 #[cfg(target_os = "windows")]

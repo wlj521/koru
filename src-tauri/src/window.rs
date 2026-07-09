@@ -38,7 +38,10 @@ pub(crate) fn open_download_request_window(
     )
 }
 
-pub(crate) fn open_download_progress_window(app: &tauri::AppHandle, task_id: i64) -> Result<(), String> {
+pub(crate) fn open_download_progress_window(
+    app: &tauri::AppHandle,
+    task_id: i64,
+) -> Result<(), String> {
     open_download_window(
         app,
         &format!("download-progress-{task_id}"),
@@ -49,7 +52,10 @@ pub(crate) fn open_download_progress_window(app: &tauri::AppHandle, task_id: i64
     )
 }
 
-pub(crate) fn open_download_completed_window(app: &tauri::AppHandle, task_id: i64) -> Result<(), String> {
+pub(crate) fn open_download_completed_window(
+    app: &tauri::AppHandle,
+    task_id: i64,
+) -> Result<(), String> {
     open_download_window(
         app,
         &format!("download-complete-{task_id}"),

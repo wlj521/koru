@@ -10,9 +10,9 @@ pub(crate) struct ToolStore {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct ToolParams {
-    pub mode: String, // "convert" | "extract_audio"
-    pub audio_codec: Option<String>, // extract_audio: aac/libmp3lame/libopus/flac/copy
-    pub audio_bitrate: Option<String>, // extract_audio: 128k/192k/256k/320k
+    pub mode: String,                   // "convert" | "extract_audio"
+    pub audio_codec: Option<String>,    // extract_audio: aac/libmp3lame/libopus/flac/copy
+    pub audio_bitrate: Option<String>,  // extract_audio: 128k/192k/256k/320k
     pub audio_sample_rate: Option<u32>, // extract_audio: 44100/48000
     pub audio_channels: Option<String>, // extract_audio: 原始/立体声/单声道
 }
@@ -71,8 +71,7 @@ impl ToolStore {
         params: Option<&ToolParams>,
         file_size: u64,
     ) -> Result<i64, String> {
-        let params_json = params
-            .map(|p| serde_json::to_string(p).unwrap_or_default());
+        let params_json = params.map(|p| serde_json::to_string(p).unwrap_or_default());
         self.conn
             .execute(
                 "INSERT INTO tool_tasks (input_path, output_path, filename, preset, params, file_size)
@@ -181,10 +180,7 @@ impl ToolStore {
 
     pub fn delete_task(&self, task_id: i64) -> Result<(), String> {
         self.conn
-            .execute(
-                "DELETE FROM tool_tasks WHERE id = ?1",
-                params![task_id],
-            )
+            .execute("DELETE FROM tool_tasks WHERE id = ?1", params![task_id])
             .map_err(|e| format!("delete: {e}"))?;
         Ok(())
     }
@@ -226,9 +222,11 @@ impl ToolStore {
 fn row_to_tool_task(row: &Row) -> rusqlite::Result<ToolTaskRow> {
     let params_json: Option<String> = row.get(5)?;
     let params: Option<ToolParams> = params_json.and_then(|json| {
-        serde_json::from_str(&json).map_err(|e| {
-            eprintln!("[compress] corrupted params json: {e}");
-        }).ok()
+        serde_json::from_str(&json)
+            .map_err(|e| {
+                eprintln!("[compress] corrupted params json: {e}");
+            })
+            .ok()
     });
 
     Ok(ToolTaskRow {

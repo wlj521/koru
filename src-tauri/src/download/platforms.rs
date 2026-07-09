@@ -11,9 +11,14 @@ use crate::utils::path::sidecar_path;
 use crate::AppState;
 
 pub(crate) async fn download_bilibili_stream_pair(
-    state: &AppState, task: &TaskRow, destination: &Path, cancel: Arc<AtomicBool>,
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
-    let audio_url = task.audio_url.as_deref()
+    let audio_url = task
+        .audio_url
+        .as_deref()
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "B站音频流缺失".to_string())?;
     let referer = task.referer.as_deref();
@@ -21,38 +26,73 @@ pub(crate) async fn download_bilibili_stream_pair(
     let audio_temp = sidecar_path(destination, "audio.m4s");
 
     let video_download = download_media_to_file(DownloadMediaArgs {
-        state, task, url: &task.url, destination: &video_temp, platform: Some("bilibili"),
-        referer, request_headers: task.request_headers.as_deref(), progress_offset: 0,
+        state,
+        task,
+        url: &task.url,
+        destination: &video_temp,
+        platform: Some("bilibili"),
+        referer,
+        request_headers: task.request_headers.as_deref(),
+        progress_offset: 0,
         cancel: Arc::clone(&cancel),
-    }).await?;
+    })
+    .await?;
     let DownloadResult::Completed(video_size) = video_download else {
         return Ok(DownloadResult::Paused);
     };
 
     let audio_download = download_media_to_file(DownloadMediaArgs {
-        state, task, url: audio_url, destination: &audio_temp, platform: Some("bilibili"),
-        referer, request_headers: task.audio_request_headers.as_deref().or(task.request_headers.as_deref()),
-        progress_offset: video_size, cancel,
-    }).await?;
-    if matches!(audio_download, DownloadResult::Paused) { return Ok(DownloadResult::Paused); }
-
-    if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination).await.map_err(|e| format!("replace existing output: {e}"))?;
+        state,
+        task,
+        url: audio_url,
+        destination: &audio_temp,
+        platform: Some("bilibili"),
+        referer,
+        request_headers: task
+            .audio_request_headers
+            .as_deref()
+            .or(task.request_headers.as_deref()),
+        progress_offset: video_size,
+        cancel,
+    })
+    .await?;
+    if matches!(audio_download, DownloadResult::Paused) {
+        return Ok(DownloadResult::Paused);
     }
 
-    state.ffmpeg.merge_audio_video(&audio_temp, &video_temp, destination).await?;
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    state
+        .ffmpeg
+        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .await?;
     let _ = tokio::fs::remove_file(&audio_temp).await;
     let _ = tokio::fs::remove_file(&video_temp).await;
 
-    let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.safe_lock().update_progress(task.id, final_size)?;
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_size)?;
     Ok(DownloadResult::Completed(final_size))
 }
 
 pub(crate) async fn download_youtube_stream_pair(
-    state: &AppState, task: &TaskRow, destination: &Path, cancel: Arc<AtomicBool>,
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
-    let audio_url = task.audio_url.as_deref()
+    let audio_url = task
+        .audio_url
+        .as_deref()
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "YouTube audio stream is missing".to_string())?;
     let referer = task.referer.as_deref();
@@ -61,9 +101,14 @@ pub(crate) async fn download_youtube_stream_pair(
     let video_temp_clone = video_temp.clone();
     let audio_temp_clone = audio_temp.clone();
 
-    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
-        phase: "downloading".to_string(), merge_phase: "waiting".to_string(), ..Default::default()
-    });
+    state.task_progress.safe_lock().insert(
+        task.id,
+        DownloadProgress {
+            phase: "downloading".to_string(),
+            merge_phase: "waiting".to_string(),
+            ..Default::default()
+        },
+    );
 
     let state_clone = state.clone();
     let task_id = task.id;
@@ -74,155 +119,298 @@ pub(crate) async fn download_youtube_stream_pair(
         let mut last_sqlite_total: u64 = 0;
         loop {
             interval.tick().await;
-            let video_size = tokio::fs::metadata(&video_temp_for_progress).await.map(|m| m.len()).unwrap_or(0);
-            let audio_size = tokio::fs::metadata(&audio_temp_for_progress).await.map(|m| m.len()).unwrap_or(0);
+            let video_size = tokio::fs::metadata(&video_temp_for_progress)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            let audio_size = tokio::fs::metadata(&audio_temp_for_progress)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
             let total = video_size + audio_size;
-            state_clone.task_progress.safe_lock().insert(task_id, DownloadProgress {
-                total_bytes: total, downloaded_bytes: total, speed: String::new(), eta: String::new(),
-                percent: 0.0, phase: "downloading".to_string(),
-                message: if audio_size > 0 { "视频 + 音频下载中".to_string() } else { "视频下载中".to_string() },
-                video_total: video_size, video_downloaded: video_size,
-                audio_total: audio_size, audio_downloaded: audio_size,
-                merge_phase: "waiting".to_string(),
-                total_segments: 0,
-                completed_segments: 0,
-                total_duration: 0.0,
-                finished_duration: 0.0,
-            });
-            let _ = state_clone.store.safe_lock().update_progress(task_id, total);
+            state_clone.task_progress.safe_lock().insert(
+                task_id,
+                DownloadProgress {
+                    total_bytes: total,
+                    downloaded_bytes: total,
+                    speed: String::new(),
+                    eta: String::new(),
+                    percent: 0.0,
+                    phase: "downloading".to_string(),
+                    message: if audio_size > 0 {
+                        "视频 + 音频下载中".to_string()
+                    } else {
+                        "视频下载中".to_string()
+                    },
+                    video_total: video_size,
+                    video_downloaded: video_size,
+                    audio_total: audio_size,
+                    audio_downloaded: audio_size,
+                    merge_phase: "waiting".to_string(),
+                    total_segments: 0,
+                    completed_segments: 0,
+                    total_duration: 0.0,
+                    finished_duration: 0.0,
+                },
+            );
+            let _ = state_clone
+                .store
+                .safe_lock()
+                .update_progress(task_id, total);
             // 同步更新 SQLite total_size，防止音频完成后进度回退
             if total > last_sqlite_total {
                 last_sqlite_total = total;
-                let _ = state_clone.store.safe_lock().update_total_size(task_id, total);
+                let _ = state_clone
+                    .store
+                    .safe_lock()
+                    .update_total_size(task_id, total);
             }
         }
     });
 
     let video_handle = tokio::spawn({
-        let state = state.clone(); let task_clone = task.clone(); let cancel = Arc::clone(&cancel);
-        let url = task.url.clone(); let referer = referer.map(|s| s.to_string());
+        let state = state.clone();
+        let task_clone = task.clone();
+        let cancel = Arc::clone(&cancel);
+        let url = task.url.clone();
+        let referer = referer.map(|s| s.to_string());
         let headers = task.request_headers.clone();
         async move {
             download_media_to_file(DownloadMediaArgs {
-                state: &state, task: &task_clone, url: &url, destination: &video_temp_clone,
-                platform: Some("youtube"), referer: referer.as_deref(),
-                request_headers: headers.as_deref(), progress_offset: 0, cancel,
-            }).await
+                state: &state,
+                task: &task_clone,
+                url: &url,
+                destination: &video_temp_clone,
+                platform: Some("youtube"),
+                referer: referer.as_deref(),
+                request_headers: headers.as_deref(),
+                progress_offset: 0,
+                cancel,
+            })
+            .await
         }
     });
 
     let audio_handle = tokio::spawn({
-        let state = state.clone(); let task_clone = task.clone(); let cancel = Arc::clone(&cancel);
-        let audio_url = audio_url.to_string(); let referer = referer.map(|s| s.to_string());
-        let headers = task.audio_request_headers.as_deref().or(task.request_headers.as_deref()).map(|s| s.to_string());
+        let state = state.clone();
+        let task_clone = task.clone();
+        let cancel = Arc::clone(&cancel);
+        let audio_url = audio_url.to_string();
+        let referer = referer.map(|s| s.to_string());
+        let headers = task
+            .audio_request_headers
+            .as_deref()
+            .or(task.request_headers.as_deref())
+            .map(|s| s.to_string());
         async move {
             download_media_to_file(DownloadMediaArgs {
-                state: &state, task: &task_clone, url: &audio_url, destination: &audio_temp_clone,
-                platform: Some("youtube"), referer: referer.as_deref(),
-                request_headers: headers.as_deref(), progress_offset: 0, cancel,
-            }).await
+                state: &state,
+                task: &task_clone,
+                url: &audio_url,
+                destination: &audio_temp_clone,
+                platform: Some("youtube"),
+                referer: referer.as_deref(),
+                request_headers: headers.as_deref(),
+                progress_offset: 0,
+                cancel,
+            })
+            .await
         }
     });
 
-    let video_result = video_handle.await.map_err(|e| format!("video download task failed: {e}"))?;
-    let audio_result = audio_handle.await.map_err(|e| format!("audio download task failed: {e}"))?;
+    let video_result = video_handle
+        .await
+        .map_err(|e| format!("video download task failed: {e}"))?;
+    let audio_result = audio_handle
+        .await
+        .map_err(|e| format!("audio download task failed: {e}"))?;
     progress_handle.abort();
 
     let video_result = video_result.map_err(|e| format!("video download failed: {e}"))?;
     let audio_result = audio_result.map_err(|e| format!("audio download failed: {e}"))?;
 
-    if matches!(video_result, DownloadResult::Paused) || matches!(audio_result, DownloadResult::Paused) {
+    if matches!(video_result, DownloadResult::Paused)
+        || matches!(audio_result, DownloadResult::Paused)
+    {
         return Ok(DownloadResult::Paused);
     }
 
-    let video_size = match video_result { DownloadResult::Completed(size) => size, _ => return Err("video download failed".to_string()) };
-    let audio_size = match audio_result { DownloadResult::Completed(size) => size, _ => return Err("audio download failed".to_string()) };
+    let video_size = match video_result {
+        DownloadResult::Completed(size) => size,
+        _ => return Err("video download failed".to_string()),
+    };
+    let audio_size = match audio_result {
+        DownloadResult::Completed(size) => size,
+        _ => return Err("audio download failed".to_string()),
+    };
 
     let premerge_size = video_size + audio_size;
-    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
-        total_bytes: premerge_size, downloaded_bytes: premerge_size, phase: "merging".to_string(),
-        merge_phase: "merging".to_string(), message: "正在合并音视频...".to_string(), ..Default::default()
-    });
+    state.task_progress.safe_lock().insert(
+        task.id,
+        DownloadProgress {
+            total_bytes: premerge_size,
+            downloaded_bytes: premerge_size,
+            phase: "merging".to_string(),
+            merge_phase: "merging".to_string(),
+            message: "正在合并音视频...".to_string(),
+            ..Default::default()
+        },
+    );
     // 合并前同步 total_size，防止进度回退
-    let _ = state.store.safe_lock().update_total_size(task.id, premerge_size);
+    let _ = state
+        .store
+        .safe_lock()
+        .update_total_size(task.id, premerge_size);
 
     if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination).await.map_err(|e| format!("replace existing output: {e}"))?;
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
     }
 
-    state.ffmpeg.merge_audio_video(&audio_temp, &video_temp, destination).await?;
+    state
+        .ffmpeg
+        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .await?;
     let _ = tokio::fs::remove_file(&audio_temp).await;
     let _ = tokio::fs::remove_file(&video_temp).await;
 
-    let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.safe_lock().update_progress(task.id, final_size)?;
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_size)?;
 
-    state.task_progress.safe_lock().insert(task.id, DownloadProgress {
-        total_bytes: final_size, downloaded_bytes: final_size, percent: 100.0,
-        phase: "completed".to_string(), merge_phase: "done".to_string(), message: "下载完成".to_string(),
-        video_downloaded: video_size, ..Default::default()
-    });
+    state.task_progress.safe_lock().insert(
+        task.id,
+        DownloadProgress {
+            total_bytes: final_size,
+            downloaded_bytes: final_size,
+            percent: 100.0,
+            phase: "completed".to_string(),
+            merge_phase: "done".to_string(),
+            message: "下载完成".to_string(),
+            video_downloaded: video_size,
+            ..Default::default()
+        },
+    );
 
     Ok(DownloadResult::Completed(final_size))
 }
 
 pub(crate) async fn download_bilibili_dash(
-    state: &AppState, task: &TaskRow, destination: &Path, cancel: Arc<AtomicBool>,
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
 ) -> Result<DownloadResult, String> {
     let url = crate::utils::url::normalize_media_url(&task.url);
     if let Some(parent) = destination.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(|e| format!("create download directory: {e}"))?;
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
     }
 
     let client = crate::download::http::media_http_client()?;
     let response = crate::download::http::apply_media_headers(
-        client.get(&url), &url, Some("bilibili"), Some(&url), task.request_headers.as_deref(),
-    ).send().await.map_err(|e| format!("fetch bilibili page: {e}"))?;
+        client.get(&url),
+        &url,
+        Some("bilibili"),
+        Some(&url),
+        task.request_headers.as_deref(),
+    )
+    .send()
+    .await
+    .map_err(|e| format!("fetch bilibili page: {e}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("fetch bilibili page got HTTP {}", response.status()));
+        return Err(format!(
+            "fetch bilibili page got HTTP {}",
+            response.status()
+        ));
     }
 
-    let html = response.text().await.map_err(|e| format!("read bilibili page: {e}"))?;
-    let playinfo = extract_bilibili_playinfo(&html).ok_or_else(|| "B站页面里没有找到 DASH 播放信息".to_string())?;
+    let html = response
+        .text()
+        .await
+        .map_err(|e| format!("read bilibili page: {e}"))?;
+    let playinfo = extract_bilibili_playinfo(&html)
+        .ok_or_else(|| "B站页面里没有找到 DASH 播放信息".to_string())?;
     let (videos, audios) = parse_bilibili_dash(&playinfo);
-    let video = select_best_bilibili_video(&videos).cloned().ok_or_else(|| "B站播放信息里没有可下载的视频流".to_string())?;
+    let video = select_best_bilibili_video(&videos)
+        .cloned()
+        .ok_or_else(|| "B站播放信息里没有可下载的视频流".to_string())?;
     let audio = select_best_bilibili_audio(&audios).cloned();
 
     let video_temp = sidecar_path(destination, "video.m4s");
     let audio_temp = sidecar_path(destination, "audio.m4s");
 
     let video_download = download_media_to_file(DownloadMediaArgs {
-        state, task, url: &video.url, destination: &video_temp, platform: Some("bilibili"),
-        referer: Some(&task.url), request_headers: task.request_headers.as_deref(),
-        progress_offset: 0, cancel: Arc::clone(&cancel),
-    }).await?;
-    let DownloadResult::Completed(video_size) = video_download else { return Ok(DownloadResult::Paused); };
+        state,
+        task,
+        url: &video.url,
+        destination: &video_temp,
+        platform: Some("bilibili"),
+        referer: Some(&task.url),
+        request_headers: task.request_headers.as_deref(),
+        progress_offset: 0,
+        cancel: Arc::clone(&cancel),
+    })
+    .await?;
+    let DownloadResult::Completed(video_size) = video_download else {
+        return Ok(DownloadResult::Paused);
+    };
 
     let has_audio = audio.is_some();
     if let Some(audio) = audio {
         let audio_download = download_media_to_file(DownloadMediaArgs {
-            state, task, url: &audio.url, destination: &audio_temp, platform: Some("bilibili"),
-            referer: Some(&task.url), request_headers: task.audio_request_headers.as_deref().or(task.request_headers.as_deref()),
-            progress_offset: video_size, cancel,
-        }).await?;
-        if matches!(audio_download, DownloadResult::Paused) { return Ok(DownloadResult::Paused); }
+            state,
+            task,
+            url: &audio.url,
+            destination: &audio_temp,
+            platform: Some("bilibili"),
+            referer: Some(&task.url),
+            request_headers: task
+                .audio_request_headers
+                .as_deref()
+                .or(task.request_headers.as_deref()),
+            progress_offset: video_size,
+            cancel,
+        })
+        .await?;
+        if matches!(audio_download, DownloadResult::Paused) {
+            return Ok(DownloadResult::Paused);
+        }
     }
 
     if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination).await.map_err(|e| format!("replace existing output: {e}"))?;
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
     }
 
     if has_audio {
-        state.ffmpeg.merge_audio_video(&audio_temp, &video_temp, destination).await?;
+        state
+            .ffmpeg
+            .merge_audio_video(&audio_temp, &video_temp, destination)
+            .await?;
         let _ = tokio::fs::remove_file(&audio_temp).await;
     } else {
         state.ffmpeg.remux_to_mp4(&video_temp, destination).await?;
     }
     let _ = tokio::fs::remove_file(&video_temp).await;
 
-    let final_size = tokio::fs::metadata(destination).await.map(|meta| meta.len()).unwrap_or(video_size);
-    state.store.safe_lock().update_progress(task.id, final_size)?;
+    let final_size = tokio::fs::metadata(destination)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(video_size);
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_size)?;
     Ok(DownloadResult::Completed(final_size))
 }
 
@@ -237,44 +425,70 @@ struct DashStream {
 }
 
 pub(crate) fn extract_bilibili_playinfo(html: &str) -> Option<String> {
-    let re = regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
+    let re =
+        regex::Regex::new(r#"(?s)window\.__playinfo__\s*=\s*(\{.*?\})\s*;?\s*</script>"#).ok()?;
     let captures = re.captures(html)?;
-    Some(captures.get(1)?.as_str().trim().trim_end_matches(';').to_string())
+    Some(
+        captures
+            .get(1)?
+            .as_str()
+            .trim()
+            .trim_end_matches(';')
+            .to_string(),
+    )
 }
 
 fn parse_bilibili_dash(api_response: &str) -> (Vec<DashStream>, Vec<DashStream>) {
-    let json: serde_json::Value = serde_json::from_str(api_response).ok().unwrap_or(serde_json::Value::Null);
+    let json: serde_json::Value = serde_json::from_str(api_response)
+        .ok()
+        .unwrap_or(serde_json::Value::Null);
     let dash = &json["data"]["dash"];
 
-    let videos: Vec<DashStream> = dash["video"].as_array().map(|arr| {
-        arr.iter().filter_map(|v| {
-            v["id"].as_u64()?; // filter out entries without id
-            Some(DashStream {
-                url: v["baseUrl"].as_str()?.to_string(),
-                height: v["height"].as_u64().unwrap_or(0),
-                codecid: v["codecid"].as_u64().unwrap_or(0),
-                bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
-            })
-        }).collect()
-    }).unwrap_or_default();
+    let videos: Vec<DashStream> = dash["video"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    v["id"].as_u64()?; // filter out entries without id
+                    Some(DashStream {
+                        url: v["baseUrl"].as_str()?.to_string(),
+                        height: v["height"].as_u64().unwrap_or(0),
+                        codecid: v["codecid"].as_u64().unwrap_or(0),
+                        bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
 
-    let audios: Vec<DashStream> = dash["audio"].as_array().map(|arr| {
-        arr.iter().filter_map(|v| {
-            v["id"].as_u64()?; // filter out entries without id
-            Some(DashStream {
-                url: v["baseUrl"].as_str()?.to_string(),
-                height: 0, codecid: v["codecid"].as_u64().unwrap_or(0),
-                bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
-            })
-        }).collect()
-    }).unwrap_or_default();
+    let audios: Vec<DashStream> = dash["audio"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    v["id"].as_u64()?; // filter out entries without id
+                    Some(DashStream {
+                        url: v["baseUrl"].as_str()?.to_string(),
+                        height: 0,
+                        codecid: v["codecid"].as_u64().unwrap_or(0),
+                        bandwidth: v["bandwidth"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
 
     (videos, audios)
 }
 
 fn select_best_bilibili_video(videos: &[DashStream]) -> Option<&DashStream> {
     fn codec_priority(codecid: u64) -> u32 {
-        match codecid { 13 => 3, 12 => 2, 7 => 1, _ => 0 }
+        match codecid {
+            13 => 3,
+            12 => 2,
+            7 => 1,
+            _ => 0,
+        }
     }
     let mut sorted: Vec<&DashStream> = videos.iter().collect();
     sorted.sort_by(|a, b| {
@@ -289,9 +503,12 @@ fn select_best_bilibili_audio(audios: &[DashStream]) -> Option<&DashStream> {
     audios.iter().max_by_key(|a| a.bandwidth)
 }
 
-pub(crate) fn extract_bilibili_subtitles(playinfo_json: &str) -> Vec<crate::download::types::SubtitleTrack> {
+pub(crate) fn extract_bilibili_subtitles(
+    playinfo_json: &str,
+) -> Vec<crate::download::types::SubtitleTrack> {
     use crate::download::types::SubtitleTrack;
-    let json: serde_json::Value = serde_json::from_str(playinfo_json).unwrap_or(serde_json::Value::Null);
+    let json: serde_json::Value =
+        serde_json::from_str(playinfo_json).unwrap_or(serde_json::Value::Null);
     let subtitles = match json["data"]["subtitle"]["subtitles"].as_array() {
         Some(arr) => arr,
         None => return Vec::new(),

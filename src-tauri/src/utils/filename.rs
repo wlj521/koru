@@ -86,9 +86,15 @@ pub(crate) fn normalize_download_filename(
 }
 
 fn existing_video_extension(lower_name: &str) -> Option<&'static str> {
-    if lower_name.ends_with(".mkv") { return Some("mkv"); }
-    if lower_name.ends_with(".mp4") { return Some("mp4"); }
-    if lower_name.ends_with(".webm") { return Some("webm"); }
+    if lower_name.ends_with(".mkv") {
+        return Some("mkv");
+    }
+    if lower_name.ends_with(".mp4") {
+        return Some("mp4");
+    }
+    if lower_name.ends_with(".webm") {
+        return Some("webm");
+    }
     None
 }
 

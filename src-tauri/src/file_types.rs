@@ -1,12 +1,10 @@
 use std::path::PathBuf;
 
 const DEFAULT_FILE_TYPES: &[&str] = &[
-    "3gp", "7z", "aac", "ace", "aif", "apk", "arj", "asf", "avi",
-    "bin", "bz2", "exe", "gz", "gzip", "img", "iso", "lzh",
-    "m4a", "m4v", "mkv", "mov", "mp3", "mp4", "mpa", "mpe", "mpeg",
-    "mpg", "msi", "msu", "ogg", "ogv", "pdf", "plj", "pps", "ppt",
-    "qt", "r0*", "r1*", "ra", "rar", "rm", "rmvb", "sea", "sit",
-    "sitx", "tar", "tif", "tiff", "wav", "wma", "wmv", "z", "zip",
+    "3gp", "7z", "aac", "ace", "aif", "apk", "arj", "asf", "avi", "bin", "bz2", "exe", "gz",
+    "gzip", "img", "iso", "lzh", "m4a", "m4v", "mkv", "mov", "mp3", "mp4", "mpa", "mpe", "mpeg",
+    "mpg", "msi", "msu", "ogg", "ogv", "pdf", "plj", "pps", "ppt", "qt", "r0*", "r1*", "ra", "rar",
+    "rm", "rmvb", "sea", "sit", "sitx", "tar", "tif", "tiff", "wav", "wma", "wmv", "z", "zip",
 ];
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

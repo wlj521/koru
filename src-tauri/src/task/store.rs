@@ -34,6 +34,15 @@ impl TaskStore {
         Ok(store)
     }
 
+    #[cfg(test)]
+    pub fn open_in_memory() -> Result<Self, String> {
+        let conn =
+            Connection::open_in_memory().map_err(|error| format!("open memory db: {error}"))?;
+        let store = Self { conn };
+        store.migrate()?;
+        Ok(store)
+    }
+
     pub fn migrate(&self) -> Result<(), String> {
         self.conn
             .execute_batch(
@@ -98,6 +107,41 @@ impl TaskStore {
                 .map_err(|e| format!("add column {column}: {e}"))?;
         }
 
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
+        let result = self.conn.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |row| row.get::<_, String>(0),
+        );
+
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(error) => Err(format!("get setting {key}: {error}")),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map_err(|error| format!("set setting {key}: {error}"))?;
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    pub fn delete_setting(&self, key: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM settings WHERE key = ?1", params![key])
+            .map_err(|error| format!("delete setting {key}: {error}"))?;
         Ok(())
     }
 
@@ -223,10 +267,12 @@ impl TaskStore {
             if path.extension().is_some() {
                 if let Some(parent) = path.parent() {
                     let new_path = parent.join(filename).to_string_lossy().to_string();
-                    self.conn.execute(
-                        "UPDATE tasks SET filename = ?1, save_path = ?2 WHERE id = ?3",
-                        params![filename, new_path, task_id],
-                    ).map_err(|e| format!("update filename: {e}"))?;
+                    self.conn
+                        .execute(
+                            "UPDATE tasks SET filename = ?1, save_path = ?2 WHERE id = ?3",
+                            params![filename, new_path, task_id],
+                        )
+                        .map_err(|e| format!("update filename: {e}"))?;
                     return Ok(());
                 }
             }
@@ -337,7 +383,8 @@ fn row_to_task(row: &Row) -> rusqlite::Result<TaskRow> {
         mime_type: row.get(8)?,
         platform: row.get(9)?,
         created_at: row.get::<_, String>(10)?.replace(' ', "T") + "Z",
-        completed_at: row.get::<_, Option<String>>(11)?
+        completed_at: row
+            .get::<_, Option<String>>(11)?
             .map(|v| v.replace(' ', "T") + "Z"),
         error_message: row.get(12)?,
         audio_url: row.get(13)?,
@@ -370,5 +417,31 @@ impl std::str::FromStr for TaskStatus {
             "failed" => Ok(TaskStatus::Failed),
             _ => Err(format!("unknown status: {s}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TaskStore;
+
+    #[test]
+    fn settings_helpers_round_trip_values() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+
+        assert_eq!(store.get_setting("license_code").unwrap(), None);
+        store.set_setting("license_code", "KORU1.test.sig").unwrap();
+        assert_eq!(
+            store.get_setting("license_code").unwrap(),
+            Some("KORU1.test.sig".to_string())
+        );
+        store
+            .set_setting("license_code", "KORU1.changed.sig")
+            .unwrap();
+        assert_eq!(
+            store.get_setting("license_code").unwrap(),
+            Some("KORU1.changed.sig".to_string())
+        );
+        store.delete_setting("license_code").unwrap();
+        assert_eq!(store.get_setting("license_code").unwrap(), None);
     }
 }

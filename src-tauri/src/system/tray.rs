@@ -9,7 +9,11 @@ use crate::{pause_all_downloads, AppState};
 
 fn load_tray_icon<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'static>> {
     let resource_dir = app.path().resource_dir().ok()?;
-    for name in &["tarui-desktop-48.png", "tarui-desktop-32.png", "tarui-desktop-16.png"] {
+    for name in &[
+        "tarui-desktop-48.png",
+        "tarui-desktop-32.png",
+        "tarui-desktop-16.png",
+    ] {
         let path = resource_dir.join("icons").join(name);
         if let Ok(icon) = Image::from_path(&path) {
             return Some(icon);
@@ -25,12 +29,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[
-            &show as &dyn IsMenuItem<R>,
-            &pause_all,
-            &separator,
-            &quit,
-        ],
+        &[&show as &dyn IsMenuItem<R>, &pause_all, &separator, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("koru-tray")
@@ -62,7 +61,8 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
             button: MouseButton::Left,
             button_state: MouseButtonState::Down,
             ..
-        } = event {
+        } = event
+        {
             let app = tray.app_handle();
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.show();

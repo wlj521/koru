@@ -1,6 +1,6 @@
 use axum::{
     body::Body,
-    extract::{State, Query},
+    extract::{Query, State},
     http::{header, HeaderMap, StatusCode},
     response::sse::{Event, Sse},
     response::{IntoResponse, Response},
@@ -184,18 +184,16 @@ struct ProgressItem {
     downloaded_size: u64,
     status: String,
     // Real-time progress fields (from in-memory yt-dlp parsing)
-    phase: String,         // "downloading_video", "downloading_audio", "merging", "completed", "failed"
-    percent: f64,          // 0.0 ~ 100.0
-    speed: String,         // e.g. "5.6MiB/s"
-    eta: String,           // e.g. "00:08"
-    message: String,       // last yt-dlp output line
+    phase: String, // "downloading_video", "downloading_audio", "merging", "completed", "failed"
+    percent: f64,  // 0.0 ~ 100.0
+    speed: String, // e.g. "5.6MiB/s"
+    eta: String,   // e.g. "00:08"
+    message: String, // last yt-dlp output line
 }
 
 /// GET /tasks — returns all tasks with download progress info
 /// The browser extension polls this to show download progress
-async fn list_tasks(
-    State(api): State<DesktopApiState>,
-) -> impl IntoResponse {
+async fn list_tasks(State(api): State<DesktopApiState>) -> impl IntoResponse {
     let tasks = api
         .state
         .store
@@ -215,19 +213,21 @@ async fn list_tasks(
                 id: task.id,
                 filename: task.filename.clone(),
                 total_size: live.map(|p| p.total_bytes).unwrap_or(task.total_size),
-                downloaded_size: task.downloaded_size.max(
-                    live.map(|p| p.downloaded_bytes).unwrap_or(0)
-                ),
+                downloaded_size: task
+                    .downloaded_size
+                    .max(live.map(|p| p.downloaded_bytes).unwrap_or(0)),
                 status: format!("{:?}", task.status).to_lowercase(),
-                phase: live.map(|p| p.phase.clone()).unwrap_or_else(|| {
-                    match task.status {
+                phase: live
+                    .map(|p| p.phase.clone())
+                    .unwrap_or_else(|| match task.status {
                         crate::download::types::TaskStatus::Completed => "completed".to_string(),
-                        crate::download::types::TaskStatus::Downloading => "downloading_video".to_string(),
+                        crate::download::types::TaskStatus::Downloading => {
+                            "downloading_video".to_string()
+                        }
                         crate::download::types::TaskStatus::Failed => "failed".to_string(),
                         crate::download::types::TaskStatus::Paused => "paused".to_string(),
                         crate::download::types::TaskStatus::Pending => "pending".to_string(),
-                    }
-                }),
+                    }),
                 percent: live.map(|p| p.percent).unwrap_or(0.0),
                 speed: live.map(|p| p.speed.clone()).unwrap_or_default(),
                 eta: live.map(|p| p.eta.clone()).unwrap_or_default(),
@@ -276,7 +276,11 @@ async fn serve_file(
         _ => return (StatusCode::NOT_FOUND, "file not found").into_response(),
     };
 
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
     let mime = match ext.as_str() {
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
@@ -317,7 +321,9 @@ async fn serve_file(
 
     let file = match tokio::fs::File::open(&path).await {
         Ok(file) => file,
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("open file: {e}")).into_response(),
+        Err(e) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("open file: {e}")).into_response()
+        }
     };
     let mut file = file;
     if start > 0 {
@@ -330,13 +336,20 @@ async fn serve_file(
     let stream = tokio_util::io::ReaderStream::new(file);
     let body = Body::from_stream(stream);
 
-    let status = if partial { StatusCode::PARTIAL_CONTENT } else { StatusCode::OK };
+    let status = if partial {
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
     let mut response = Response::new(body);
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, mime.try_into().unwrap());
     headers.insert(header::ACCEPT_RANGES, "bytes".try_into().unwrap());
-    headers.insert(header::CONTENT_LENGTH, length.to_string().try_into().unwrap());
+    headers.insert(
+        header::CONTENT_LENGTH,
+        length.to_string().try_into().unwrap(),
+    );
     headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".try_into().unwrap());
     if partial {
         headers.insert(

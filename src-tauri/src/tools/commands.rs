@@ -4,9 +4,9 @@ use std::time::Instant;
 
 use tauri::{Emitter, Manager};
 
+use crate::media::ffmpeg::Ffmpeg;
 use crate::tools::engine::ToolEngine;
 use crate::tools::store::{ToolParams, ToolStore, ToolTaskRow};
-use crate::media::ffmpeg::Ffmpeg;
 use crate::utils::mutex::SafeLock;
 
 #[derive(Clone)]
@@ -47,7 +47,10 @@ fn start_tool_task(
         .safe_lock()
         .insert(task_id, Arc::clone(&cancel));
 
-    state.store.safe_lock().update_status(task_id, "processing")?;
+    state
+        .store
+        .safe_lock()
+        .update_status(task_id, "processing")?;
     state.store.safe_lock().update_progress(task_id, 0.0)?;
 
     // Emit immediately so UI shows the task as compressing with 0%
@@ -76,17 +79,24 @@ fn start_tool_task(
             let app_cb = app_clone.clone();
             let cancel_flag = Arc::clone(&cancel);
             engine
-                .process_with_progress(&input, &output, &params, source_duration, Some(move |progress| {
-                    let _ = store_clone.safe_lock().update_progress(tid, progress);
-                    let pct = progress as u32;
-                    let old_pct = last_pct.fetch_max(pct, Ordering::Relaxed);
-                    let pct_changed = old_pct < pct;
-                    let mut last = last_emit.safe_lock();
-                    if pct_changed || last.elapsed().as_secs() >= 2 {
-                        *last = Instant::now();
-                        let _ = app_cb.emit("tools-tasks-changed", ());
-                    }
-                }), Some(cancel_flag))
+                .process_with_progress(
+                    &input,
+                    &output,
+                    &params,
+                    source_duration,
+                    Some(move |progress| {
+                        let _ = store_clone.safe_lock().update_progress(tid, progress);
+                        let pct = progress as u32;
+                        let old_pct = last_pct.fetch_max(pct, Ordering::Relaxed);
+                        let pct_changed = old_pct < pct;
+                        let mut last = last_emit.safe_lock();
+                        if pct_changed || last.elapsed().as_secs() >= 2 {
+                            *last = Instant::now();
+                            let _ = app_cb.emit("tools-tasks-changed", ());
+                        }
+                    }),
+                    Some(cancel_flag),
+                )
                 .await
         } else {
             Err(format!("input file not found: {input_path}"))
@@ -118,19 +128,16 @@ pub(crate) async fn open_tools_window(app: tauri::AppHandle) -> Result<(), Strin
         return Ok(());
     }
 
-    let window = tauri::WebviewWindowBuilder::new(
-        &app,
-        label,
-        tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title("Koru 工具")
-    .inner_size(950.0, 560.0)
-    .min_inner_size(700.0, 400.0)
-    .resizable(true)
-    .center()
-    .focused(true)
-    .build()
-    .map_err(|e| format!("open compress window: {e}"))?;
+    let window =
+        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App("index.html".into()))
+            .title("Koru 工具")
+            .inner_size(950.0, 560.0)
+            .min_inner_size(700.0, 400.0)
+            .resizable(true)
+            .center()
+            .focused(true)
+            .build()
+            .map_err(|e| format!("open compress window: {e}"))?;
 
     if let Ok(resource_dir) = app.path().resource_dir() {
         let icon_path = resource_dir.join("icons/tarui-desktop-64.png");
@@ -165,8 +172,14 @@ pub(crate) async fn add_tool_tasks(
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_else(|| ".".into());
 
-        let mut stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = input.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut stem = input
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let ext = input
+            .extension()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
 
         // Determine output extension based on mode
         let output_ext = if params.mode == "extract_audio" {
@@ -258,11 +271,20 @@ pub(crate) async fn start_tools(
 
         // Regenerate output path based on current params
         let input = std::path::Path::new(&task.input_path);
-        let input_ext = input.extension().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let input_ext = input
+            .extension()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let output_ext = compute_output_ext(&params, target_format.as_deref(), &input_ext);
 
-        let output_dir = input.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into());
-        let mut stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let output_dir = input
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| ".".into());
+        let mut stem = input
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let output_path = loop {
             let name = format!("output_{stem}.{output_ext}");
             let candidate = std::path::Path::new(&output_dir).join(name);
@@ -274,7 +296,10 @@ pub(crate) async fn start_tools(
 
         // Update output path in DB if it changed
         if output_path != task.output_path {
-            state.store.safe_lock().update_output_path(task.id, &output_path)?;
+            state
+                .store
+                .safe_lock()
+                .update_output_path(task.id, &output_path)?;
         }
 
         start_tool_task(

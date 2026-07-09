@@ -1,16 +1,16 @@
-use std::path::{Path, PathBuf};
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
+use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
 
+use super::types::*;
 use crate::download::http::apply_media_headers;
 use crate::download::types::DownloadProgress;
 use crate::utils::mutex::SafeLock;
 use crate::AppState;
-use super::types::*;
 
 // ===== EXTINF 解析 =====
 
@@ -46,13 +46,23 @@ pub(crate) async fn estimate_total_bytes(
     let mut got: u64 = 0;
     for seg in segments.iter().take(sample_count) {
         // HEAD 很多 CDN 不支持，用带 Range:0-0 的 GET 只取首字节（轻量）。
-        let resp = apply_media_headers(client.get(&seg.url), &seg.url, platform, referer, request_headers)
-            .header("Range", "bytes=0-0")
-            .send()
-            .await;
+        let resp = apply_media_headers(
+            client.get(&seg.url),
+            &seg.url,
+            platform,
+            referer,
+            request_headers,
+        )
+        .header("Range", "bytes=0-0")
+        .send()
+        .await;
         if let Ok(r) = resp {
             // Content-Range: bytes 0-0/12345 → 取 / 后的总长。
-            if let Some(cr) = r.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+            if let Some(cr) = r
+                .headers()
+                .get("content-range")
+                .and_then(|v| v.to_str().ok())
+            {
                 if let Some(total_str) = cr.split('/').nth(1) {
                     if let Ok(n) = total_str.trim().parse::<u64>() {
                         total += n;
@@ -62,7 +72,11 @@ pub(crate) async fn estimate_total_bytes(
                 }
             }
             // 退而求其次：Content-Length（无 Range 支持时是全文件大小）。
-            if let Some(cl) = r.headers().get("content-length").and_then(|v| v.to_str().ok()) {
+            if let Some(cl) = r
+                .headers()
+                .get("content-length")
+                .and_then(|v| v.to_str().ok())
+            {
                 if let Ok(n) = cl.trim().parse::<u64>() {
                     total += n;
                     got += 1;
@@ -113,13 +127,23 @@ pub(crate) async fn download_one_segment(
         }
     }
 
-    let resp = apply_media_headers(client.get(seg_url), seg_url, platform, referer, request_headers)
-        .send()
-        .await
-        .map_err(|e| {
-            let msg = format!("请求失败: {e}");
-            SegmentErr { index, kind: classify_error(&msg), message: msg }
-        })?;
+    let resp = apply_media_headers(
+        client.get(seg_url),
+        seg_url,
+        platform,
+        referer,
+        request_headers,
+    )
+    .send()
+    .await
+    .map_err(|e| {
+        let msg = format!("请求失败: {e}");
+        SegmentErr {
+            index,
+            kind: classify_error(&msg),
+            message: msg,
+        }
+    })?;
 
     let status = resp.status();
     if !status.is_success() {
@@ -128,10 +152,15 @@ pub(crate) async fn download_one_segment(
             429 | 503 => ErrorKind::RateLimit,
             _ => ErrorKind::Other,
         };
-        return Err(SegmentErr { index, kind, message: format!("HTTP {}", status) });
+        return Err(SegmentErr {
+            index,
+            kind,
+            message: format!("HTTP {}", status),
+        });
     }
 
-    let content_type = resp.headers()
+    let content_type = resp
+        .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
@@ -145,7 +174,8 @@ pub(crate) async fn download_one_segment(
     }
 
     let result = async {
-        let mut file = tokio::fs::File::create(&tmp_path).await
+        let mut file = tokio::fs::File::create(&tmp_path)
+            .await
             .map_err(|e| format!("创建临时文件: {e}"))?;
         let mut stream = resp.bytes_stream();
         let mut written = 0u64;
@@ -155,7 +185,9 @@ pub(crate) async fn download_one_segment(
                 return Err("__paused__".to_string());
             }
             let c = chunk.map_err(|e| format!("读取数据: {e}"))?;
-            file.write_all(&c).await.map_err(|e| format!("写入数据: {e}"))?;
+            file.write_all(&c)
+                .await
+                .map_err(|e| format!("写入数据: {e}"))?;
             written += c.len() as u64;
         }
         file.flush().await.map_err(|e| format!("flush: {e}"))?;
@@ -166,21 +198,32 @@ pub(crate) async fn download_one_segment(
             return Err("分片内容不是有效 TS".to_string());
         }
 
-        tokio::fs::rename(&tmp_path, &part_path).await
+        tokio::fs::rename(&tmp_path, &part_path)
+            .await
             .map_err(|e| format!("rename: {e}"))?;
 
         Ok::<u64, String>(written)
-    }.await;
+    }
+    .await;
 
     match result {
-        Ok(written) => Ok(SegmentOk { index, bytes: written }),
+        Ok(written) => Ok(SegmentOk {
+            index,
+            bytes: written,
+        }),
         Err(e) if e == "__paused__" => Err(SegmentErr {
-            index, kind: ErrorKind::Other, message: e,
+            index,
+            kind: ErrorKind::Other,
+            message: e,
         }),
         Err(e) => {
             let _ = tokio::fs::remove_file(&tmp_path).await;
             let kind = classify_error(&e);
-            Err(SegmentErr { index, kind, message: e })
+            Err(SegmentErr {
+                index,
+                kind,
+                message: e,
+            })
         }
     }
 }
@@ -256,10 +299,18 @@ pub(crate) async fn download_segments_concurrent(
 
             running.push(tokio::spawn(async move {
                 download_one_segment(
-                    &state, task_id, &client, &seg_url, &seg_dir, idx,
-                    platform.as_deref(), referer.as_deref(), request_headers.as_deref(),
+                    &state,
+                    task_id,
+                    &client,
+                    &seg_url,
+                    &seg_dir,
+                    idx,
+                    platform.as_deref(),
+                    referer.as_deref(),
+                    request_headers.as_deref(),
                     &cancel,
-                ).await
+                )
+                .await
             }));
         }
 
@@ -286,12 +337,24 @@ pub(crate) async fn download_segments_concurrent(
                     if seg_err.kind == ErrorKind::Forbidden && !refreshed_403 {
                         refreshed_403 = true;
                         if let Ok(new_playlist) = super::resolve_playlist(
-                            client, playlist_url, platform, referer, request_headers, cancel,
-                        ).await {
+                            client,
+                            playlist_url,
+                            platform,
+                            referer,
+                            request_headers,
+                            cancel,
+                        )
+                        .await
+                        {
                             if new_playlist.segments.len() == playlist.segments.len() {
-                                for (i, completed_flag) in completed.iter_mut().enumerate().take(playlist.segments.len()) {
+                                for (i, completed_flag) in completed
+                                    .iter_mut()
+                                    .enumerate()
+                                    .take(playlist.segments.len())
+                                {
                                     if !*completed_flag {
-                                        playlist.segments[i].url = new_playlist.segments[i].url.clone();
+                                        playlist.segments[i].url =
+                                            new_playlist.segments[i].url.clone();
                                     }
                                 }
                             }
@@ -320,9 +383,14 @@ pub(crate) async fn download_segments_concurrent(
 
             if last_report.elapsed() >= Duration::from_millis(350) {
                 report_segment_progress(
-                    state, task_id, downloaded_bytes,
-                    playlist.segments.len() as u32, completed_segments,
-                    playlist.is_vod, playlist.total_duration, finished_duration,
+                    state,
+                    task_id,
+                    downloaded_bytes,
+                    playlist.segments.len() as u32,
+                    completed_segments,
+                    playlist.is_vod,
+                    playlist.total_duration,
+                    finished_duration,
                 );
                 last_report = Instant::now();
             }
@@ -331,7 +399,8 @@ pub(crate) async fn download_segments_concurrent(
 
         if running.is_empty() && !pending.is_empty() {
             let now = Instant::now();
-            let next_retry = pending.iter()
+            let next_retry = pending
+                .iter()
                 .map(|&idx| retry_after[idx])
                 .min()
                 .unwrap_or(now);
@@ -347,9 +416,14 @@ pub(crate) async fn download_segments_concurrent(
     }
 
     report_segment_progress(
-        state, task_id, downloaded_bytes,
-        playlist.segments.len() as u32, completed_segments,
-        playlist.is_vod, playlist.total_duration, finished_duration,
+        state,
+        task_id,
+        downloaded_bytes,
+        playlist.segments.len() as u32,
+        completed_segments,
+        playlist.is_vod,
+        playlist.total_duration,
+        finished_duration,
     );
     Ok(downloaded_bytes)
 }
@@ -371,7 +445,8 @@ pub(crate) fn report_segment_progress(
         let pct = (finished_duration / total_duration * 100.0).min(99.0);
         let msg = format!(
             "分片 {} / {} | 视频 {} / {}",
-            completed_segments, total_segments,
+            completed_segments,
+            total_segments,
             format_hls_duration(finished_duration),
             format_hls_duration(total_duration),
         );
@@ -382,7 +457,10 @@ pub(crate) fn report_segment_progress(
         (0.0, "下载中...".to_string())
     };
 
-    let _ = state.store.safe_lock().update_progress(task_id, downloaded_bytes);
+    let _ = state
+        .store
+        .safe_lock()
+        .update_progress(task_id, downloaded_bytes);
     state.task_progress.safe_lock().insert(
         task_id,
         DownloadProgress {
@@ -412,7 +490,14 @@ pub(crate) fn format_hls_duration(seconds: f64) -> String {
     }
 }
 
-pub(crate) fn set_phase(state: &AppState, task_id: i64, phase: &str, message: &str, percent: f64, downloaded_bytes: u64) {
+pub(crate) fn set_phase(
+    state: &AppState,
+    task_id: i64,
+    phase: &str,
+    message: &str,
+    percent: f64,
+    downloaded_bytes: u64,
+) {
     state.task_progress.safe_lock().insert(
         task_id,
         DownloadProgress {
@@ -424,7 +509,10 @@ pub(crate) fn set_phase(state: &AppState, task_id: i64, phase: &str, message: &s
             ..Default::default()
         },
     );
-    let _ = state.store.safe_lock().update_progress(task_id, downloaded_bytes);
+    let _ = state
+        .store
+        .safe_lock()
+        .update_progress(task_id, downloaded_bytes);
 }
 
 #[cfg(test)]
@@ -434,7 +522,10 @@ mod tests {
     #[test]
     fn test_parse_extinf_duration() {
         assert_eq!(parse_extinf_duration("#EXTINF:6.256,"), Some(6.256));
-        assert_eq!(parse_extinf_duration("#EXTINF:4.171, subtitle"), Some(4.171));
+        assert_eq!(
+            parse_extinf_duration("#EXTINF:4.171, subtitle"),
+            Some(4.171)
+        );
         assert_eq!(parse_extinf_duration("#EXTINF:0,"), Some(0.0));
         assert_eq!(parse_extinf_duration("#EXTINF:abc,"), None);
         assert_eq!(parse_extinf_duration("#EXT-X-VERSION:3"), None);
@@ -448,8 +539,14 @@ mod tests {
         assert_eq!(classify_error("broken pipe"), ErrorKind::Eof);
         assert_eq!(classify_error("TLS handshake failed"), ErrorKind::Tls);
         assert_eq!(classify_error("certificate verify failed"), ErrorKind::Tls);
-        assert_eq!(classify_error("HTTP 429 Too Many Requests"), ErrorKind::RateLimit);
-        assert_eq!(classify_error("HTTP 503 Service Unavailable"), ErrorKind::RateLimit);
+        assert_eq!(
+            classify_error("HTTP 429 Too Many Requests"),
+            ErrorKind::RateLimit
+        );
+        assert_eq!(
+            classify_error("HTTP 503 Service Unavailable"),
+            ErrorKind::RateLimit
+        );
         assert_eq!(classify_error("HTTP 403 Forbidden"), ErrorKind::Forbidden);
         assert_eq!(classify_error("request timeout"), ErrorKind::Transient);
         assert_eq!(classify_error("connection refused"), ErrorKind::Transient);

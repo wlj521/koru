@@ -83,7 +83,8 @@ impl Ffmpeg {
         let ffprobe_bin = {
             let p = std::path::Path::new(&self.bin);
             let parent = p.parent().unwrap_or(std::path::Path::new("."));
-            let fname = p.file_name()
+            let fname = p
+                .file_name()
                 .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
                 .unwrap_or_else(|| "ffprobe.exe".into());
             let candidate = parent.join(&fname);
@@ -97,10 +98,14 @@ impl Ffmpeg {
         };
         let result = Command::new(&ffprobe_bin)
             .args([
-                "-v", "quiet",
-                "-select_streams", "v:0",
-                "-show_entries", "stream=codec_type",
-                "-of", "csv=p=0",
+                "-v",
+                "quiet",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
                 &input.to_string_lossy(),
             ])
             .stdout(Stdio::piped())
@@ -122,7 +127,8 @@ impl Ffmpeg {
         video: &Path,
         output: &Path,
     ) -> Result<(), String> {
-        let output_result = self.new_command()
+        let output_result = self
+            .new_command()
             .args([
                 "-y",
                 "-hide_banner",
@@ -155,7 +161,8 @@ impl Ffmpeg {
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let mut child = self.new_command()
+        let mut child = self
+            .new_command()
             .args([
                 "-y",
                 "-hide_banner",
@@ -187,7 +194,8 @@ impl Ffmpeg {
     }
 
     pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = self.new_command()
+        let status = self
+            .new_command()
             .args([
                 "-y",
                 "-i",

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, RANGE, REFERER, USER_AGENT};
 
-use crate::download::types::{BROWSER_USER_AGENT, FileInfo};
+use crate::download::types::{FileInfo, BROWSER_USER_AGENT};
 use crate::utils::proxy::configured_proxy_url;
 use crate::utils::url::{is_bilibili_media_url, is_youtube_media_url};
 

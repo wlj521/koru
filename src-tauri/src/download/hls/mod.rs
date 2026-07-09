@@ -6,8 +6,8 @@
 //!
 //! 支持：master playlist（自动选最高带宽子流）、相对/绝对分片 URL、AES-128 加密分片。
 
-pub(crate) mod types;
 pub(crate) mod concurrent;
+pub(crate) mod types;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,7 +52,15 @@ pub(crate) async fn download_hls_with_ffmpeg(
     let request_headers = task.request_headers.as_deref();
 
     // 1) 取 playlist（自动穿透 master → media）。
-    let mut playlist = resolve_playlist(&client, &base_url, platform, referer, request_headers, &cancel).await?;
+    let mut playlist = resolve_playlist(
+        &client,
+        &base_url,
+        platform,
+        referer,
+        request_headers,
+        &cancel,
+    )
+    .await?;
     if playlist.segments.is_empty() {
         return Err("m3u8 解析失败：未找到任何分片".to_string());
     }
@@ -63,17 +71,22 @@ pub(crate) async fn download_hls_with_ffmpeg(
         return Err("检测到加密或复杂 HLS 流，当前版本暂不支持此类型的并发下载".to_string());
     }
 
-    state
-        .store
-        .safe_lock()
-        .update_progress(task.id, 0)?;
+    state.store.safe_lock().update_progress(task.id, 0)?;
     // 预估总字节：下载前先取前几个分片的大小估算平均，再乘总数。
     // 这样前端的"文件大小"字段从一开始就有合理值，进度条能正常推进。
     let estimated_total = concurrent::estimate_total_bytes(
-        &client, &playlist.segments, platform, referer, request_headers,
-    ).await;
+        &client,
+        &playlist.segments,
+        platform,
+        referer,
+        request_headers,
+    )
+    .await;
     if estimated_total > 0 && estimated_total != task.total_size {
-        state.store.safe_lock().update_total_size(task.id, estimated_total)?;
+        state
+            .store
+            .safe_lock()
+            .update_total_size(task.id, estimated_total)?;
     }
 
     // 2) 并发下载分片到临时目录。
@@ -84,21 +97,50 @@ pub(crate) async fn download_hls_with_ffmpeg(
 
     let concurrency = types::HlsConcurrencyState::new(8, 20);
     let downloaded_bytes = concurrent::download_segments_concurrent(
-        state, task.id, &client, &mut playlist, &base_url, &seg_dir,
-        platform, referer, request_headers, &cancel, &concurrency,
-    ).await?;
+        state,
+        task.id,
+        &client,
+        &mut playlist,
+        &base_url,
+        &seg_dir,
+        platform,
+        referer,
+        request_headers,
+        &cancel,
+        &concurrency,
+    )
+    .await?;
 
     // 3) 合并分片 + 封装为 mp4。
     // 进度设为 99%（前端知道合并中），而不是 93% 卡住。
     // 纯拼接成 .ts，再 ffmpeg remux（-c copy，只换容器，极快）。
-    concurrent::set_phase(state, task.id, "merging", "正在合并分片...", 99.0, downloaded_bytes);
+    concurrent::set_phase(
+        state,
+        task.id,
+        "merging",
+        "正在合并分片...",
+        99.0,
+        downloaded_bytes,
+    );
     let merged_ts = sidecar_path(destination, "merged.ts");
 
     // 未加密流：纯拼接（无 ffmpeg 也能产出可播的 .ts）。
     concat_segments(&seg_dir, playlist.segments.len(), &merged_ts).await?;
     if state.ffmpeg.is_available() {
-        concurrent::set_phase(state, task.id, "merging", "正在封装为 MP4...", 99.0, downloaded_bytes);
-        if state.ffmpeg.remux_to_mp4(&merged_ts, destination).await.is_err() {
+        concurrent::set_phase(
+            state,
+            task.id,
+            "merging",
+            "正在封装为 MP4...",
+            99.0,
+            downloaded_bytes,
+        );
+        if state
+            .ffmpeg
+            .remux_to_mp4(&merged_ts, destination)
+            .await
+            .is_err()
+        {
             // remux 失败兜底：直接用 .ts。
             tokio::fs::rename(&merged_ts, destination)
                 .await
@@ -119,9 +161,15 @@ pub(crate) async fn download_hls_with_ffmpeg(
         .map(|m| m.len())
         .unwrap_or(downloaded_bytes);
     if final_bytes > 0 && final_bytes != task.total_size {
-        state.store.safe_lock().update_total_size(task.id, final_bytes)?;
+        state
+            .store
+            .safe_lock()
+            .update_total_size(task.id, final_bytes)?;
     }
-    state.store.safe_lock().update_progress(task.id, final_bytes)?;
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_bytes)?;
     state.task_progress.safe_lock().insert(
         task.id,
         DownloadProgress {
@@ -179,11 +227,29 @@ pub(crate) async fn resolve_playlist(
             return Err("__paused__".to_string());
         }
         let sub = fetch_playlist_text(client, &variant, platform, referer, request_headers).await?;
-        return parse_media_playlist(&sub, &variant, client, platform, referer, request_headers, cancel).await;
+        return parse_media_playlist(
+            &sub,
+            &variant,
+            client,
+            platform,
+            referer,
+            request_headers,
+            cancel,
+        )
+        .await;
     }
 
     // 本身就是 media playlist。
-    parse_media_playlist(&text, url, client, platform, referer, request_headers, cancel).await
+    parse_media_playlist(
+        &text,
+        url,
+        client,
+        platform,
+        referer,
+        request_headers,
+        cancel,
+    )
+    .await
 }
 
 /// 从 master playlist 选 BANDWIDTH 最高的子流 URL（已 resolve）。
@@ -283,10 +349,7 @@ fn resolve_url(base: &str, relative: &str) -> Option<String> {
     if relative.starts_with("//") {
         return Some(format!("{}:{}", base_url.scheme(), relative));
     }
-    base_url
-        .join(relative)
-        .ok()
-        .map(|u| u.to_string())
+    base_url.join(relative).ok().map(|u| u.to_string())
 }
 
 // ===== 拼接（未加密流）=====
@@ -305,6 +368,8 @@ async fn concat_segments(seg_dir: &Path, count: usize, output: &Path) -> Result<
             .await
             .map_err(|e| format!("拼接分片 {index}: {e}"))?;
     }
-    out.flush().await.map_err(|e| format!("flush 合并文件: {e}"))?;
+    out.flush()
+        .await
+        .map_err(|e| format!("flush 合并文件: {e}"))?;
     Ok(())
 }

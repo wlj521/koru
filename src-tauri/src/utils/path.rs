@@ -84,7 +84,13 @@ pub(crate) fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
 
 pub(crate) fn remove_download_artifacts(destination: &Path) {
     remove_single_download_artifact(destination);
-    for suffix in ["video.m4s", "audio.m4s", "video.stream", "audio.stream", "audio.mp3"] {
+    for suffix in [
+        "video.m4s",
+        "audio.m4s",
+        "video.stream",
+        "audio.stream",
+        "audio.mp3",
+    ] {
         let sidecar = sidecar_path(destination, suffix);
         remove_single_download_artifact(&sidecar);
     }

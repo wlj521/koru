@@ -46,7 +46,8 @@ impl ToolEngine {
         let ffprobe_bin = {
             let p = Path::new(&self.ffmpeg_bin);
             let parent = p.parent().unwrap_or(Path::new("."));
-            let fname = p.file_name()
+            let fname = p
+                .file_name()
                 .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
                 .unwrap_or_else(|| "ffprobe.exe".into());
             let candidate = parent.join(&fname);
@@ -62,8 +63,10 @@ impl ToolEngine {
 
         let output_result = Command::new(&ffprobe_bin)
             .args([
-                "-v", "quiet",
-                "-print_format", "json",
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
                 "-show_format",
                 "-show_streams",
                 &input.to_string_lossy(),
@@ -75,12 +78,15 @@ impl ToolEngine {
             .map_err(|e| format!("ffprobe exec: {e}"))?;
 
         if !output_result.status.success() {
-            return Err(format!("ffprobe failed (exit {:?})", output_result.status.code()));
+            return Err(format!(
+                "ffprobe failed (exit {:?})",
+                output_result.status.code()
+            ));
         }
 
         let json_str = String::from_utf8_lossy(&output_result.stdout);
-        let parsed: serde_json::Value = serde_json::from_str(&json_str)
-            .map_err(|e| format!("ffprobe parse: {e}"))?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(&json_str).map_err(|e| format!("ffprobe parse: {e}"))?;
 
         let format = &parsed["format"];
         let bitrate = format["bit_rate"]
@@ -107,7 +113,8 @@ impl ToolEngine {
                         .and_then(|s| s.parse::<u64>().ok())
                         .or_else(|| {
                             // Fallback: try tags/BSI for formats like MP3
-                            stream["tags"]["BPS-eng"].as_str()
+                            stream["tags"]["BPS-eng"]
+                                .as_str()
                                 .and_then(|s| s.parse::<u64>().ok())
                         });
                 }
@@ -175,7 +182,9 @@ impl ToolEngine {
                             }
                             #[cfg(not(target_os = "windows"))]
                             {
-                                unsafe { libc::kill(pid as i32, libc::SIGKILL); }
+                                unsafe {
+                                    libc::kill(pid as i32, libc::SIGKILL);
+                                }
                             }
                             break;
                         }
@@ -207,7 +216,8 @@ impl ToolEngine {
             // Process complete lines (ffmpeg uses \r between progress blocks, \n within)
             while let Some(pos) = buf.iter().position(|&b| b == b'\r' || b == b'\n') {
                 let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
-                let line: String = line_bytes.iter()
+                let line: String = line_bytes
+                    .iter()
                     .filter(|&&b| b >= 0x20 || b == b'\t')
                     .map(|&b| b as char)
                     .collect();
@@ -265,7 +275,11 @@ impl ToolEngine {
             } else {
                 format!("\n{}", stderr_lines.join("\n"))
             };
-            return Err(format!("ffmpeg failed (exit {:?}){}", status.code(), stderr_detail));
+            return Err(format!(
+                "ffmpeg failed (exit {:?}){}",
+                status.code(),
+                stderr_detail
+            ));
         }
         Ok(())
     }
@@ -310,8 +324,14 @@ impl ToolEngine {
                 }
                 // 声道
                 match params.audio_channels.as_deref() {
-                    Some("立体声") => { args.push("-ac".into()); args.push("2".into()); }
-                    Some("单声道") => { args.push("-ac".into()); args.push("1".into()); }
+                    Some("立体声") => {
+                        args.push("-ac".into());
+                        args.push("2".into());
+                    }
+                    Some("单声道") => {
+                        args.push("-ac".into());
+                        args.push("1".into());
+                    }
                     _ => {}
                 }
             }

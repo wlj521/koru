@@ -2,6 +2,7 @@
 name = "koru"
 version = "1.0.0"
 edition = "2021"
+default-run = "koru"
 
 [lib]
 name = "koru_lib"
@@ -20,6 +21,10 @@ serde_json = "1"
 reqwest = { version = "0.13", features = ["rustls", "stream"], default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "time", "process"] }
 rusqlite = { version = "0.39", features = ["bundled"] }
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+bs58 = "0.5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
 uuid = { version = "1", features = ["v4"] }
 axum = "0.8"
 tower-http = { version = "0.7", features = ["cors"] }

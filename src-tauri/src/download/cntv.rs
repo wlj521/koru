@@ -170,9 +170,7 @@ pub(crate) async fn resolve_cntv_url(
     // h5e / enc / enc2：即使域名不是 cntv.cn/cntv.com，也必须走反查
     if matches!(
         kind,
-        CntvStreamKind::H5eEncrypted
-            | CntvStreamKind::EncEncrypted
-            | CntvStreamKind::Enc2Encrypted
+        CntvStreamKind::H5eEncrypted | CntvStreamKind::EncEncrypted | CntvStreamKind::Enc2Encrypted
     ) {
         let pid = extract_cntv_pid(url)
             .ok_or_else(|| "央视网保护流无法提取 GUID，无法反查普通 HLS".to_string())?;
@@ -190,8 +188,7 @@ pub(crate) async fn resolve_cntv_url(
     }
 
     // CNTV 页面 URL → 提取 VIDEO pid 反查
-    let pid = extract_cntv_pid(url)
-        .ok_or_else(|| "央视网视频无法提取 PID".to_string())?;
+    let pid = extract_cntv_pid(url).ok_or_else(|| "央视网视频无法提取 PID".to_string())?;
     let client = media_http_client()?;
     let info = fetch_cntv_video_info(&client, &pid, referer).await?;
     select_cntv_hls_url(info)
@@ -204,11 +201,15 @@ mod tests {
     #[test]
     fn test_classify_cntv_stream_url() {
         assert_eq!(
-            classify_cntv_stream_url("https://newcntv.qcloudcdn.com/asp/hls/main/0303000a/3/default/abc/main.m3u8"),
+            classify_cntv_stream_url(
+                "https://newcntv.qcloudcdn.com/asp/hls/main/0303000a/3/default/abc/main.m3u8"
+            ),
             CntvStreamKind::PlainHls
         );
         assert_eq!(
-            classify_cntv_stream_url("https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/0303000a/3/default/abc/main.m3u8"),
+            classify_cntv_stream_url(
+                "https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/0303000a/3/default/abc/main.m3u8"
+            ),
             CntvStreamKind::H5eEncrypted
         );
         assert_eq!(
@@ -216,7 +217,9 @@ mod tests {
             CntvStreamKind::EncEncrypted
         );
         assert_eq!(
-            classify_cntv_stream_url("https://dhls2.cntv.qcloudcdn.com/asp/enc2/hls/main/abc/main.m3u8"),
+            classify_cntv_stream_url(
+                "https://dhls2.cntv.qcloudcdn.com/asp/enc2/hls/main/abc/main.m3u8"
+            ),
             CntvStreamKind::Enc2Encrypted
         );
         assert_eq!(
@@ -239,16 +242,23 @@ mod tests {
 
     #[test]
     fn test_is_cctv_or_cntv_url() {
-        assert!(is_cctv_or_cntv_url("https://v.cctv.com/2026/05/19/VIDEOabc.shtml"));
-        assert!(is_cctv_or_cntv_url("https://tv.cctv.com/2026/05/19/VIDEOabc.shtml"));
-        assert!(is_cctv_or_cntv_url("https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/abc/main.m3u8"));
+        assert!(is_cctv_or_cntv_url(
+            "https://v.cctv.com/2026/05/19/VIDEOabc.shtml"
+        ));
+        assert!(is_cctv_or_cntv_url(
+            "https://tv.cctv.com/2026/05/19/VIDEOabc.shtml"
+        ));
+        assert!(is_cctv_or_cntv_url(
+            "https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/abc/main.m3u8"
+        ));
         assert!(!is_cctv_or_cntv_url("https://example.com/video.mp4"));
         assert!(!is_cctv_or_cntv_url("https://youtube.com/watch?v=abc"));
     }
 
     #[test]
     fn test_extract_cntv_pid_video_page() {
-        let pid = extract_cntv_pid("https://v.cctv.com/2026/05/19/VIDEOae6Yl1o93yl9ZPfzuDf260519.shtml");
+        let pid =
+            extract_cntv_pid("https://v.cctv.com/2026/05/19/VIDEOae6Yl1o93yl9ZPfzuDf260519.shtml");
         assert_eq!(pid.as_deref(), Some("VIDEOae6Yl1o93yl9ZPfzuDf260519"));
     }
 
@@ -257,10 +267,7 @@ mod tests {
         let pid = extract_cntv_pid(
             "https://dh5wswx02.v.cntv.cn/asp/h5e/hls/main/0303000a/3/default/9d45f3a07d864772a9d28dd69d50da6f/main.m3u8?maxbr=2048",
         );
-        assert_eq!(
-            pid.as_deref(),
-            Some("9d45f3a07d864772a9d28dd69d50da6f")
-        );
+        assert_eq!(pid.as_deref(), Some("9d45f3a07d864772a9d28dd69d50da6f"));
     }
 
     #[test]
@@ -268,10 +275,7 @@ mod tests {
         let pid = extract_cntv_pid(
             "https://dhls2.cntv.qcloudcdn.com/asp/enc2/hls/main/0303000a/3/default/abcdef1234567890abcdef1234567890/main.m3u8",
         );
-        assert_eq!(
-            pid.as_deref(),
-            Some("abcdef1234567890abcdef1234567890")
-        );
+        assert_eq!(pid.as_deref(), Some("abcdef1234567890abcdef1234567890"));
     }
 
     #[test]

@@ -28,19 +28,15 @@ pub(crate) async fn open_player_window(
     let encoded = urlencoding::encode(&file_path);
     let url = format!("index.html?mode=player&file={encoded}");
 
-    let window = tauri::WebviewWindowBuilder::new(
-        &app,
-        label,
-        tauri::WebviewUrl::App(url.into()),
-    )
-    .title("Koru 播放器")
-    .inner_size(700.0, 440.0)
-    .min_inner_size(500.0, 340.0)
-    .resizable(true)
-    .center()
-    .focused(true)
-    .build()
-    .map_err(|e| format!("open player window: {e}"))?;
+    let window = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(url.into()))
+        .title("Koru 播放器")
+        .inner_size(700.0, 440.0)
+        .min_inner_size(500.0, 340.0)
+        .resizable(true)
+        .center()
+        .focused(true)
+        .build()
+        .map_err(|e| format!("open player window: {e}"))?;
 
     if let Ok(resource_dir) = app.path().resource_dir() {
         let icon_path = resource_dir.join("icons/tarui-desktop-64.png");
