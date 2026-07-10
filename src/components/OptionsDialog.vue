@@ -190,18 +190,16 @@ onMounted(async () => {
 
 <template>
   <Teleport to="body">
-    <div class="overlay" @click.self="emit('close')">
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="options-title">
-        <header class="dialog-header">
-          <div class="dialog-icon">
+    <div class="k-overlay" @click.self="emit('close')">
+      <section class="k-dialog k-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="options-title">
+        <header class="k-dialog__header">
+          <div class="k-dialog__icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3l7 4v5c0 4.3-2.8 7.8-7 9-4.2-1.2-7-4.7-7-9V7l7-4z"/>
               <path d="M9.5 12l1.7 1.7 3.5-4"/>
             </svg>
           </div>
-          <div>
-            <h2 id="options-title">设置</h2>
-          </div>
+          <h2 id="options-title" class="k-dialog__title">设置</h2>
         </header>
 
         <!-- Tabs -->
@@ -247,7 +245,7 @@ onMounted(async () => {
         </div>
 
         <!-- Tab: Browser Integration -->
-        <div v-if="activeTab === 'browser'" class="dialog-body">
+        <div v-if="activeTab === 'browser'" class="k-dialog__body">
           <p class="guide-text">
             安装程序已完成集成配置。在浏览器中打开扩展管理页面，开启「开发者模式」，
             点击「加载已解压的扩展程序」，选择下方目录即可。
@@ -257,7 +255,7 @@ onMounted(async () => {
             <label class="option-label" for="extension-path">加载已解压扩展时选择这个目录</label>
             <div class="option-input-row">
               <input id="extension-path" :value="info?.extensionPath || ''" readonly class="option-input" />
-              <button class="btn primary" type="button" @click="revealExtensionDir">
+              <button class="k-btn" type="button" @click="revealExtensionDir">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 7h5l2 2h11v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
                   <path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h4"/>
@@ -268,7 +266,7 @@ onMounted(async () => {
           </section>
 
           <div class="action-row">
-            <button class="btn btn-link" type="button" @click="openBrowserChrome">
+            <button class="k-btn" type="button" @click="openBrowserChrome">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
@@ -276,7 +274,7 @@ onMounted(async () => {
               </svg>
               打开 Chrome
             </button>
-            <button class="btn btn-link" type="button" @click="openBrowserEdge">
+            <button class="k-btn" type="button" @click="openBrowserEdge">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6"/>
@@ -288,7 +286,7 @@ onMounted(async () => {
         </div>
 
         <!-- Tab: Download Intercept -->
-        <div v-if="activeTab === 'intercept'" class="dialog-body">
+        <div v-if="activeTab === 'intercept'" class="k-dialog__body">
           <div class="intercept-header">
             <label class="toggle-label">
               <input type="checkbox" :checked="interceptEnabled" @change="toggleIntercept" />
@@ -334,12 +332,12 @@ onMounted(async () => {
               class="option-input"
               @keydown.enter="addFileType"
             />
-            <button class="btn" type="button" @click="addFileType">添加</button>
+            <button class="k-btn" type="button" @click="addFileType">添加</button>
           </div>
         </div>
 
         <!-- Tab: License -->
-        <div v-if="activeTab === 'license'" class="dialog-body">
+        <div v-if="activeTab === 'license'" class="k-dialog__body">
           <p class="guide-text">
             未激活版本可试用 7 天，或成功完成 50 次下载。任一额度用完后，需要激活 Koru 才能继续创建新的下载任务。
           </p>
@@ -386,17 +384,17 @@ onMounted(async () => {
               rows="4"
             />
             <div class="action-row">
-              <button class="btn primary" type="button" :disabled="!licenseCode.trim() || activatingLicense" @click="activateLicense">
+              <button class="k-btn k-btn--primary" type="button" :disabled="!licenseCode.trim() || activatingLicense" @click="activateLicense">
                 {{ activatingLicense ? '激活中...' : '激活' }}
               </button>
-              <button class="btn" type="button" @click="loadLicenseStatus">刷新状态</button>
+              <button class="k-btn" type="button" @click="loadLicenseStatus">刷新状态</button>
             </div>
             <p v-if="licenseMessage" class="license-message">{{ licenseMessage }}</p>
           </section>
         </div>
 
-        <footer class="dialog-footer">
-          <button class="btn btn-close" type="button" @click="emit('close')">关闭</button>
+        <footer class="k-dialog__footer">
+          <button class="k-btn" type="button" @click="emit('close')">关闭</button>
         </footer>
       </section>
     </div>
@@ -404,64 +402,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px;
-  background: var(--color-overlay);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.dialog {
-  width: min(580px, 100%);
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-dialog-bg);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
-}
-
-.dialog-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 20px 14px;
-  border-bottom: 1px solid var(--color-border);
-  flex-shrink: 0;
-}
-
-.dialog-icon {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--color-primary-soft);
-}
-
-.dialog-icon svg {
-  width: 20px;
-  height: 20px;
-}
-
-.dialog-header h2 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 14px;
-  line-height: 1.2;
-}
-
 /* ===== Tabs ===== */
 .tab-bar {
   display: flex;
@@ -500,17 +440,6 @@ onMounted(async () => {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-}
-
-/* ===== Dialog body ===== */
-.dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  overflow-y: auto;
-  flex: 1;
-  min-height: 0;
 }
 
 .guide-text {
@@ -760,79 +689,5 @@ onMounted(async () => {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;
-}
-
-/* ===== Footer ===== */
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding: 14px 20px 16px;
-  border-top: 1px solid var(--color-border);
-  flex-shrink: 0;
-}
-
-.btn {
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  background: var(--color-panel);
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
-  font-size: 12px;
-}
-
-.btn svg {
-  width: 15px;
-  height: 15px;
-}
-
-.btn:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.btn:disabled {
-  color: var(--color-text-disabled);
-  cursor: wait;
-}
-
-.primary {
-  color: var(--color-text-secondary);
-  border-color: var(--color-border);
-  background: var(--color-panel);
-}
-
-.primary:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.btn-link {
-  color: var(--color-text-secondary);
-  border-color: var(--color-border);
-  background: var(--color-panel);
-}
-
-.btn-link:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-accent-teal);
-  background: var(--color-primary-soft);
-}
-
-.btn-close {
-  color: var(--color-text-secondary);
-  border-color: var(--color-border);
-  background: var(--color-panel);
-}
-
-.btn-close:hover {
-  color: var(--color-text);
-  border-color: var(--color-primary);
 }
 </style>

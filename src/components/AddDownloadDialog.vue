@@ -195,38 +195,40 @@ onMounted(async () => {
 
 <template>
   <Teleport to="body">
-    <div class="overlay" @click.self="emit('close')">
-      <section v-if="step === 'url'" class="dialog url-dialog" role="dialog" aria-modal="true" aria-label="新建任务">
-        <form class="url-body" @submit.prevent="confirmUrl">
-          <h3 class="dialog-title">输入新任务地址</h3>
-          <label class="url-field">
-            <input v-model="url" class="text-input" placeholder="输入链接" autofocus />
-          </label>
-
-          <div v-if="error" class="dialog-error">{{ error }}</div>
-
-          <footer class="url-footer">
-            <button class="btn" type="button" @click="emit('close')">取消</button>
-            <button class="btn primary" type="submit" :disabled="!canConfirmUrl">{{ loading ? '获取中...' : '确定' }}</button>
-          </footer>
-        </form>
-      </section>
-
-      <section v-else class="dialog file-dialog" role="dialog" aria-modal="true" aria-labelledby="file-info-title">
-        <header class="dialog-titlebar">
-          <h2 id="file-info-title">下载文件信息</h2>
+    <div class="k-overlay" @click.self="emit('close')">
+      <section v-if="step === 'url'" class="k-dialog k-dialog--md" role="dialog" aria-modal="true" aria-label="新建任务">
+        <header class="k-dialog__header">
+          <h3 class="k-dialog__title">输入新任务地址</h3>
         </header>
 
-        <div class="file-info-body">
+        <div class="k-dialog__body">
+          <input v-model="url" class="k-input" placeholder="输入链接" autofocus @keyup.enter="confirmUrl" />
+          <div v-if="error" class="k-error">{{ error }}</div>
+        </div>
+
+        <footer class="k-dialog__footer">
+          <button class="k-btn" type="button" @click="emit('close')">取消</button>
+          <button class="k-btn k-btn--primary" type="button" :disabled="!canConfirmUrl" @click="confirmUrl">
+            {{ loading ? '获取中...' : '确定' }}
+          </button>
+        </footer>
+      </section>
+
+      <section v-else class="k-dialog k-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="file-info-title">
+        <header class="k-dialog__header">
+          <h2 id="file-info-title" class="k-dialog__title">下载文件信息</h2>
+        </header>
+
+        <div class="k-dialog__body">
           <div class="form-area">
             <label class="form-row">
               <span class="form-label">URL</span>
-              <input v-model="url" class="text-input" />
+              <input v-model="url" class="k-input" />
             </label>
 
             <div class="form-row compact">
               <span class="form-label">分类</span>
-              <select v-model="category" class="text-input select-input" @change="applyCategoryPath">
+              <select v-model="category" class="k-input select-input" @change="applyCategoryPath">
                 <option v-for="item in categories" :key="item" :value="item">{{ item }}</option>
               </select>
               <button class="square-btn" type="button" title="添加分类" @click="openCategoryDialog">+</button>
@@ -234,7 +236,7 @@ onMounted(async () => {
 
             <div class="form-row save-row">
               <span class="form-label">另存为</span>
-              <input v-model="saveAs" class="text-input" />
+              <input v-model="saveAs" class="k-input" />
               <button class="square-btn" type="button" title="浏览路径" :disabled="loading" @click="chooseFolder">...</button>
             </div>
 
@@ -245,204 +247,57 @@ onMounted(async () => {
 
             <input
               v-model="categoryPath"
-              class="text-input path-input"
+              class="k-input path-input"
               :disabled="!useCategoryPath"
               @input="syncSaveAsFromCategoryPath"
             />
-
           </div>
+
+          <div v-if="error" class="k-error">{{ error }}</div>
         </div>
 
-        <div v-if="error" class="dialog-error info-error">{{ error }}</div>
-
-        <footer class="file-footer">
-          <button class="btn" type="button" :disabled="loading" @click="createTask(false)">稍后下载(L)</button>
-          <button class="btn primary" type="button" :disabled="!canCreateTask" @click="createTask(true)">
+        <footer class="k-dialog__footer">
+          <button class="k-btn" type="button" :disabled="loading" @click="createTask(false)">稍后下载(L)</button>
+          <button class="k-btn k-btn--primary" type="button" :disabled="!canCreateTask" @click="createTask(true)">
             {{ loading ? '创建中...' : '开始下载(S)' }}
           </button>
-          <button class="btn" type="button" @click="emit('close')">取消</button>
+          <button class="k-btn" type="button" @click="emit('close')">取消</button>
         </footer>
       </section>
 
       <div v-if="addingCategory" class="category-layer" @click.stop>
-        <form class="category-dialog" role="dialog" aria-modal="true" aria-labelledby="category-title" @submit.prevent="confirmCategory">
-          <header class="category-header">
-            <h3 id="category-title">添加分类</h3>
+        <section class="k-dialog k-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="category-title">
+          <header class="k-dialog__header">
+            <h3 id="category-title" class="k-dialog__title">添加分类</h3>
           </header>
-          <label class="category-field">
-            <span>分类名称</span>
-            <input v-model="categoryDraft" class="text-input" autofocus />
-          </label>
-          <footer class="category-actions">
-            <button class="btn" type="button" @click="closeCategoryDialog">取消</button>
-            <button class="btn primary" type="submit" :disabled="!canAddCategory">添加</button>
+          <div class="k-dialog__body">
+            <label class="category-field">
+              <span class="k-label">分类名称</span>
+              <input v-model="categoryDraft" class="k-input" autofocus @keyup.enter="confirmCategory" />
+            </label>
+          </div>
+          <footer class="k-dialog__footer">
+            <button class="k-btn" type="button" @click="closeCategoryDialog">取消</button>
+            <button class="k-btn k-btn--primary" type="button" :disabled="!canAddCategory" @click="confirmCategory">添加</button>
           </footer>
-        </form>
+        </section>
       </div>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px;
-  background: var(--color-overlay);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.dialog {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-dialog-bg);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
-}
-
-.url-dialog {
-  width: min(560px, 100%);
-}
-
-.dialog-title {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--color-text);
-  margin: 0 0 12px 0;
-  padding: 0 4px 8px;
-}
-
-.file-dialog {
-  width: min(600px, 100%);
-}
-
-.dialog-titlebar {
-  height: 48px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 16px;
-  color: var(--color-text);
-  background: var(--color-dialog-header-bg);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.dialog-titlebar img {
-  width: 26px;
-  height: 26px;
-}
-
-.dialog-titlebar h2 {
-  font-size: 11px;
-  font-weight: 450;
-}
-
-.url-body {
-  padding: 8px;
-}
-
-.url-field {
-  display: grid;
-  gap: 0;
-}
-
-.url-field .text-input {
-  grid-column: 1 / -1;
-}
-
-.url-field span,
-.form-label {
-  color: var(--color-text);
-  font-size: 11px;
-  font-weight: 400;
-  text-align: left;
-}
-
-.text-input {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--color-input-border);
-  border-radius: 4px;
-  outline: none;
-  color: var(--color-text);
-  background: var(--color-input-bg);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.text-input:focus {
-  border-color: var(--color-input-focus-border);
-  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
-}
-
-.text-input:disabled {
-  opacity: 0.55;
-}
-
-.url-footer,
-.file-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.btn {
-  min-width: 90px;
-  height: 30px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-secondary);
-  background: var(--color-panel);
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 400;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.btn:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.btn:disabled {
-  opacity: 0.52;
-  cursor: not-allowed;
-}
-
-.btn.primary {
-  color: var(--color-text-secondary);
-  border-color: var(--color-border);
-  background: var(--color-panel);
-}
-
-.btn.primary:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.file-info-body {
-  gap: 18px;
-  padding: 18px;
-}
-
 .form-area {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--spacing-3);
 }
 
 .form-row {
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: var(--spacing-3);
 }
 
 .form-row.compact {
@@ -451,6 +306,13 @@ onMounted(async () => {
 
 .save-row {
   grid-template-columns: 70px minmax(0, 1fr) 46px;
+}
+
+.form-label {
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  text-align: left;
 }
 
 .select-input {
@@ -468,14 +330,13 @@ onMounted(async () => {
 }
 
 .square-btn {
-  height: 36px;
+  height: 34px;
   border: 1px solid var(--color-input-border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   background: var(--color-input-bg);
   cursor: pointer;
-  font-size: 11px;
-  font-weight: 400;
+  font-size: var(--font-size-sm);
 }
 
 .square-btn:hover {
@@ -486,10 +347,10 @@ onMounted(async () => {
   width: fit-content;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-2);
   margin-left: 80px;
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 
 .checkbox-row input {
@@ -503,73 +364,18 @@ onMounted(async () => {
   width: calc(100% - 80px);
 }
 
-.dialog-error {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-status-failed-border);
-  border-radius: 4px;
-  color: var(--color-status-failed);
-  background: var(--color-status-failed-bg);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.info-error {
-  margin: 0 18px;
-}
-
-.file-footer {
-  justify-content: center;
-  margin: 0;
-  padding: 0 18px 18px;
-}
-
 .category-layer {
   position: absolute;
   inset: 0;
   z-index: 3;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: var(--spacing-5);
   background: var(--color-overlay);
-}
-
-.category-dialog {
-  width: min(380px, 100%);
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-dialog-bg);
-  box-shadow: var(--shadow-md);
-}
-
-.category-header {
-  padding: 14px 16px 10px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.category-header h3 {
-  margin: 0;
-  color: var(--color-text);
-  font-size: 14px;
-  font-weight: 700;
 }
 
 .category-field {
   display: grid;
-  gap: 8px;
-  padding: 16px;
-}
-
-.category-field span {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-
-.category-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 0 16px 16px;
+  gap: var(--spacing-2);
 }
 </style>

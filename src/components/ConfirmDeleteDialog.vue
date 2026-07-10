@@ -26,27 +26,31 @@ function confirm() {
 
 <template>
   <Teleport to="body">
-    <div class="overlay" @click.self="emit('close')">
-      <section class="dialog" role="dialog" aria-modal="true" aria-label="确认删除">
-        <h3 class="dialog-title">确认删除</h3>
+    <div class="k-overlay" @click.self="emit('close')">
+      <section class="k-dialog k-dialog--sm" role="dialog" aria-modal="true" aria-label="确认删除">
+        <header class="k-dialog__header">
+          <h3 class="k-dialog__title">确认删除</h3>
+        </header>
 
-        <p v-if="isBatch" class="dialog-message">
-          确定要删除选中的 <strong>{{ count }}</strong> 个任务记录吗?
-        </p>
-        <p v-else class="dialog-message">
-          确定要删除该任务记录吗?
-        </p>
+        <div class="k-dialog__body">
+          <p v-if="isBatch" class="confirm-message">
+            确定要删除选中的 <strong>{{ count }}</strong> 个任务记录吗?
+          </p>
+          <p v-else class="confirm-message">
+            确定要删除该任务记录吗?
+          </p>
 
-        <p v-if="filename" class="dialog-filename" :title="filename">{{ filename }}</p>
+          <p v-if="filename" class="confirm-filename" :title="filename">{{ filename }}</p>
 
-        <label class="checkbox-row">
-          <input v-model="deleteFiles" type="checkbox" />
-          <span>同时删除磁盘上的文件</span>
-        </label>
+          <label class="confirm-check">
+            <input v-model="deleteFiles" type="checkbox" />
+            <span>同时删除磁盘上的文件</span>
+          </label>
+        </div>
 
-        <footer class="dialog-footer">
-          <button class="btn" type="button" @click="emit('close')">取消</button>
-          <button class="btn danger" type="button" @click="confirm">删除</button>
+        <footer class="k-dialog__footer">
+          <button class="k-btn" type="button" @click="emit('close')">取消</button>
+          <button class="k-btn k-btn--danger" type="button" @click="confirm">删除</button>
         </footer>
       </section>
     </div>
@@ -54,111 +58,45 @@ function confirm() {
 </template>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 22px;
-  background: var(--color-overlay);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-
-.dialog {
-  width: min(440px, 100%);
-  overflow: hidden;
-  padding: 20px 22px 18px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-dialog-bg);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
-}
-
-.dialog-title {
-  margin: 0 0 12px;
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.dialog-message {
+.confirm-message {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 
-.dialog-message strong {
+.confirm-message strong {
   color: var(--color-text);
   font-weight: 600;
 }
 
-.dialog-filename {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 4px;
+.confirm-filename {
+  margin: 0;
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   background: var(--color-panel);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   font-family: var(--font-mono);
   line-height: 1.4;
   word-break: break-all;
 }
 
-.checkbox-row {
+.confirm-check {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 14px;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-1);
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   cursor: pointer;
   user-select: none;
 }
 
-.checkbox-row input {
+.confirm-check input {
   width: 16px;
   height: 16px;
   accent-color: var(--color-primary);
   cursor: pointer;
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 20px;
-}
-
-.btn {
-  min-width: 84px;
-  height: 30px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  color: var(--color-text-secondary);
-  background: var(--color-panel);
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 400;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-.btn:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.btn.danger {
-  color: var(--color-error-light);
-  border-color: var(--color-error-btn-border);
-  background: var(--color-error-btn-bg);
-}
-
-.btn.danger:hover {
-  border-color: var(--color-error-btn-border-hover);
-  background: var(--color-error-btn-bg-hover);
 }
 </style>

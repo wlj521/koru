@@ -1,0 +1,212 @@
+/* ═══════════════════════════════════════════════════════
+   KORU — Unified modal dialog system
+   Shared shell for in-app modals (AddDownload / Options / ConfirmDelete…).
+   All values come from design tokens in variables.css so every dialog
+   stays visually consistent. Namespaced `k-` to avoid clashing with the
+   standalone webview windows (DownloadInfoWindow etc.).
+   ═══════════════════════════════════════════════════════ */
+
+/* ─── Overlay ─── */
+.k-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-5);
+  background: var(--color-overlay);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* ─── Dialog shell ─── */
+.k-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(80vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-dialog-bg);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
+  animation: slideUp 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.k-dialog--sm { width: min(440px, 100%); }
+.k-dialog--md { width: min(560px, 100%); }
+.k-dialog--lg { width: min(600px, 100%); }
+
+/* ─── Header ─── */
+.k-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex-shrink: 0;
+  padding: var(--spacing-4) var(--spacing-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.k-dialog__icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.k-dialog__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.k-dialog__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.k-dialog__subtitle {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+}
+
+/* ─── Body ─── */
+.k-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  flex: 1;
+  min-height: 0;
+  padding: var(--spacing-5);
+  overflow-y: auto;
+}
+
+/* ─── Footer ─── */
+.k-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+  flex-shrink: 0;
+  padding: var(--spacing-3) var(--spacing-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.k-dialog__footer--center { justify-content: center; }
+
+/* ─── Buttons ─── */
+.k-btn {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-width: 84px;
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  background: var(--color-panel);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.k-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.k-btn:hover:not(:disabled) {
+  color: var(--color-text);
+  border-color: var(--color-primary);
+}
+
+.k-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.k-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Primary — filled accent, matches ToolBar .tb-btn.primary */
+.k-btn--primary {
+  color: var(--color-primary-text);
+  background: var(--color-primary);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.k-btn--primary:hover:not(:disabled) {
+  color: var(--color-primary-text);
+  background: var(--color-primary-hover);
+  border-color: transparent;
+  box-shadow: var(--shadow-glow-primary);
+}
+
+/* Danger */
+.k-btn--danger {
+  color: var(--color-error-light);
+  border-color: var(--color-error-btn-border);
+  background: var(--color-error-btn-bg);
+}
+
+.k-btn--danger:hover:not(:disabled) {
+  color: var(--color-error-light);
+  border-color: var(--color-error-btn-border-hover);
+  background: var(--color-error-btn-bg-hover);
+}
+
+/* ─── Fields ─── */
+.k-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  color: var(--color-text);
+  background: var(--color-input-bg);
+  font-size: var(--font-size-sm);
+}
+
+.k-input:focus {
+  border-color: var(--color-input-focus-border);
+  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
+}
+
+.k-input:disabled {
+  opacity: 0.55;
+}
+
+.k-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  text-align: left;
+}
+
+/* Inline error banner */
+.k-error {
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-status-failed-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-status-failed);
+  background: var(--color-status-failed-bg);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
