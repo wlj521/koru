@@ -5,7 +5,10 @@
 //! 2. 扫描页面全局变量和 script 标签
 //! 3. 监听 video 元素 src 变化
 
-import { dispatchRepeated, scheduleAttempts } from './shared.js'
+import {
+  dispatchRepeated, scheduleAttempts,
+  safeNumber, normalizeMediaUrl, pushUniqueByUrl, isProbablyVideoUrl, watchVideoElements,
+} from './shared.js'
 
 // ===== Types =====
 
@@ -22,37 +25,14 @@ interface TikTokFormat {
 
 // ===== 工具函数 =====
 
-function normalizeUrl(url?: string): string {
-  if (!url || typeof url !== 'string') return ''
-  const decoded = url
-    .replace(/\\u002F/g, '/')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\\//g, '/')
-    .replace(/&amp;/g, '&')
-  if (decoded.startsWith('//')) return `https:${decoded}`
-  return /^https?:\/\//i.test(decoded) ? decoded : ''
-}
-
 function isVideoUrl(url: string): boolean {
-  if (!url) return false
-  const lower = url.toLowerCase()
-  if (/\.(jpe?g|png|webp|gif|avif|svg|css|js|json|html?|txt|xml|ico|woff2?|ttf|otf)(\?|$)/i.test(lower)) return false
-  if (/\.(mp4|m4v|m3u8|mpd|webm|m4a)(\?|$)/i.test(lower)) return true
-  // TikTok CDN domains (无扩展名的视频 URL)
-  if (/v\d+-webapp.*\.tiktok\.com\/video\//i.test(lower)) return true
-  if (/tiktokcdn|byteoversea|snssdk|douyinpic/i.test(lower)) return true
-  if (lower.includes('tiktok.com/video')) return true
-  return false
-}
-
-function pushUnique(formats: TikTokFormat[], format: TikTokFormat) {
-  if (!format.url || formats.some(f => f.url === format.url)) return
-  formats.push(format)
-}
-
-function safeNumber(value: unknown): number {
-  const parsed = Number(value || 0)
-  return Number.isFinite(parsed) ? parsed : 0
+  return isProbablyVideoUrl(
+    url,
+    /\.(mp4|m4v|m3u8|mpd|webm|m4a)(\?|$)/i,
+    lower => /v\d+-webapp.*\.tiktok\.com\/video\//i.test(lower)
+      || /tiktokcdn|byteoversea|snssdk|douyinpic/i.test(lower)
+      || lower.includes('tiktok.com/video'),
+  )
 }
 
 // ===== 标题提取 =====
@@ -99,7 +79,7 @@ function extractFormatsFromObj(obj: any, depth = 0, seen = new WeakSet()): TikTo
       const playAddr = info.PlayAddr || info.play_addr
       if (!playAddr) continue
       const urlList = playAddr.UrlList || playAddr.url_list || []
-      const url = normalizeUrl(urlList[0] || playAddr.src || '')
+      const url = normalizeMediaUrl(urlList[0] || playAddr.src || '')
       if (!url || !isVideoUrl(url)) continue
 
       const codec = (info.CodecType || info.codec_type || '').toLowerCase()
@@ -118,7 +98,7 @@ function extractFormatsFromObj(obj: any, depth = 0, seen = new WeakSet()): TikTo
       }
       if (height > 0) label += ` ${height}p`
 
-      pushUnique(formats, {
+      pushUniqueByUrl(formats, {
         url,
         qualityLabel: label,
         width,
@@ -135,9 +115,9 @@ function extractFormatsFromObj(obj: any, depth = 0, seen = new WeakSet()): TikTo
   if (formats.length === 0 && (obj.PlayAddrStruct || obj.play_addr)) {
     const addr = obj.PlayAddrStruct || obj.play_addr
     const urlList = addr.UrlList || addr.url_list || []
-    const url = normalizeUrl(urlList[0] || addr.src || '')
+    const url = normalizeMediaUrl(urlList[0] || addr.src || '')
     if (url && isVideoUrl(url)) {
-      pushUnique(formats, {
+      pushUniqueByUrl(formats, {
         url,
         qualityLabel: obj.definition || obj.ratio || obj.quality_label || '默认',
         width: safeNumber(addr.Width || addr.width || obj.width),
@@ -168,6 +148,10 @@ function extractFormatsFromObj(obj: any, depth = 0, seen = new WeakSet()): TikTo
 }
 
 // ===== fetch 劫持 + 批量数据缓存 =====
+
+// 只有正文包含这些标记时，extractFormatsFromObj/cacheItemList 才可能产出结果，
+// 因此用它作为 JSON.parse 前的廉价门禁（与 scanPageData 使用的标记集一致）。
+const TIKTOK_DATA_MARKERS = /bitrateInfo|PlayAddr|play_addr|itemList/i
 
 // 缓存 explore/item_list 等批量 API 响应中的视频数据，按视频 ID 索引
 const videoCache = new Map<string, { title: string; formats: TikTokFormat[] }>()
@@ -221,10 +205,15 @@ function setupFetchInterceptor() {
   window.fetch = async function (...args: Parameters<typeof fetch>) {
     const resp = await origFetch.apply(this, args)
     try {
-      const clone = resp.clone()
-      const text = await clone.text()
-      if (text.length > 100 && text.length < 10 * 1024 * 1024) {
-        try { processResponseData(JSON.parse(text), 'fetch') } catch { /* not JSON */ }
+      // 只处理可能是 JSON 的响应，且正文含视频标记时才解析——避免为每个
+      // 响应缓冲并 JSON.parse 全文（TikTok feed 有大量大 JSON API 响应）。
+      const contentType = resp.headers.get('content-type') || ''
+      if (!contentType || contentType.includes('json') || contentType.includes('text')) {
+        const clone = resp.clone()
+        const text = await clone.text()
+        if (text.length > 100 && text.length < 10 * 1024 * 1024 && TIKTOK_DATA_MARKERS.test(text)) {
+          try { processResponseData(JSON.parse(text), 'fetch') } catch { /* not JSON */ }
+        }
       }
     } catch { /* ignore */ }
     return resp
@@ -250,8 +239,10 @@ function setupFetchInterceptor() {
     real.addEventListener('readystatechange', () => {
       if (real.readyState !== 4) return
       try {
+        const contentType = real.getResponseHeader('content-type') || ''
+        if (contentType && !contentType.includes('json') && !contentType.includes('text')) return
         const text = real.responseText
-        if (text && text.length > 100 && text.length < 10 * 1024 * 1024) {
+        if (text && text.length > 100 && text.length < 10 * 1024 * 1024 && TIKTOK_DATA_MARKERS.test(text)) {
           processResponseData(JSON.parse(text), 'xhr')
         }
       } catch { /* ignore */ }
@@ -298,7 +289,7 @@ function scanPageData(): TikTokFormat[] {
     const text = el.textContent || ''
     const urlMatch = text.match(/https?:\/\/[^"'\s]*(?:tiktokcdn|byteoversea|snssdk|douyinpic)[^"'\s]*\.(?:mp4|m3u8)/i)
     if (urlMatch) {
-      const url = normalizeUrl(urlMatch[0])
+      const url = normalizeMediaUrl(urlMatch[0])
       if (url && isVideoUrl(url)) {
         return [{ url, qualityLabel: '默认', width: 0, height: 0, bitrate: 0, contentLength: 0, format: 'mp4', mimeType: 'video/mp4' }]
       }
@@ -311,38 +302,7 @@ function scanPageData(): TikTokFormat[] {
 // ===== Video 元素监听（兜底） =====
 
 function watchVideos() {
-  document.querySelectorAll<HTMLVideoElement>('video').forEach(watchOne)
-  const obs = new MutationObserver((muts) => {
-    for (const m of muts) {
-      for (const n of m.addedNodes) {
-        if (n instanceof HTMLVideoElement) watchOne(n)
-        if (n instanceof HTMLElement) n.querySelectorAll<HTMLVideoElement>('video').forEach(watchOne)
-      }
-    }
-  })
-  obs.observe(document.documentElement, { childList: true, subtree: true })
-  window.addEventListener('beforeunload', () => obs.disconnect())
-}
-
-function watchOne(video: HTMLVideoElement) {
-  const check = () => {
-    const src = video.currentSrc || video.src
-    if (!src || src.startsWith('blob:') || !isVideoUrl(src)) return
-    dispatchRepeated({
-      platform: 'tiktok',
-      title: extractTitle(),
-      url: src,
-      formats: [{
-        url: src,
-        qualityLabel: '默认',
-        width: 0, height: 0, bitrate: 0, contentLength: 0,
-        format: 'mp4', mimeType: 'video/mp4',
-      }],
-    })
-  }
-  check()
-  video.addEventListener('loadeddata', check)
-  video.addEventListener('play', check)
+  watchVideoElements({ platform: 'tiktok', isVideoUrl, title: extractTitle })
 }
 
 // ===== 启动 =====

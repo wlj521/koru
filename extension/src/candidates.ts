@@ -2,6 +2,7 @@ import {
   Candidate,
   tabCandidates, tabAudioCandidates,
   requestHeadersById, requestHeadersByUrl,
+  persistTabMaps,
 } from './types.js'
 import {
   isLikelyAudioUrl, isNonVideoMimeType, captureSourceRank,
@@ -377,6 +378,7 @@ export function rememberTabAudioCandidate(tabId: number, candidate: Candidate) {
   const next = mergeCandidates(tabAudioCandidates.get(tabId) || [], [candidate]).slice(-12)
   tabAudioCandidates.set(tabId, next)
   pairYoutubeCandidates(tabId)
+  persistTabMaps()
 }
 
 export function rememberTabCandidate(tabId: number, candidate: Candidate) {
@@ -384,6 +386,7 @@ export function rememberTabCandidate(tabId: number, candidate: Candidate) {
   tabCandidates.set(tabId, next)
   chrome.storage.local.set({ candidates: next })
   pairYoutubeCandidates(tabId)
+  persistTabMaps()
 }
 
 function pairYoutubeCandidates(tabId: number) {

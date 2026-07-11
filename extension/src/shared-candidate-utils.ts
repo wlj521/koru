@@ -71,6 +71,20 @@ export function youtubeQualityFromItag(itag: string) {
   return ITAG_QUALITY_MAP[itag] || ''
 }
 
+// yt-dlp format selector string builder. Shared by content-candidates.ts and
+// platforms/youtube-main.ts (identical logic).
+export function buildYoutubeFormatSelector(input: { height?: number | string; itag?: number | string }) {
+  const height = Number(input.height || 0)
+  const itag = String(input.itag || '').trim()
+  const bestVideoAtHeight = height > 0 ? `bv*[height<=${height}]` : 'bv*'
+  const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
+  const bestAudio = 'ba/b'
+  if (itag) {
+    return `${itag}+${bestAudio}/${itag}/${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
+  }
+  return `${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
+}
+
 export function sanitizeFilename(value: string) {
   const cleaned = value.trim().replace(/[<>:"/\\|?*]/g, '_')
   return cleaned.length > 0 ? cleaned : 'video.mp4'

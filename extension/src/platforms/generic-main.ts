@@ -44,6 +44,18 @@ function looksLikeVideoUrl(url: string): boolean {
     || lower.includes('.mpd')
 }
 
+// Content-Type 可能承载 m3u8/mpd 清单时才值得读 body。明确的 JSON/HTML/图片/
+// 视频二进制等一律跳过，避免为了嗅探而缓冲 API 响应正文。
+function contentTypeMaybeManifest(contentType: string): boolean {
+  if (!contentType) return true // 未知类型：保守允许嗅探
+  const ct = contentType.toLowerCase()
+  return ct.includes('mpegurl')
+    || ct.includes('dash+xml')
+    || ct.includes('octet-stream')
+    || ct.includes('/xml')
+    || ct.startsWith('text/plain')
+}
+
 // ===== Body 内容检测 =====
 
 function isM3u8Body(text: string): boolean {
@@ -169,16 +181,20 @@ window.fetch = async function (...args: Parameters<typeof fetch>) {
       }
     }
 
-    // Body 内容检测（m3u8 / mpd）
-    const clone = response.clone()
-    clone.text().then((text) => {
-      if (text.length > 8 * 1024 * 1024) return
-      if (isM3u8Body(text)) {
-        dispatchM3u8(url, bestResolutionFromMaster(text))
-      } else if (isDashBody(text)) {
-        dispatchDash(url, bestResolutionFromDash(text))
-      }
-    }).catch(() => {})
+    // Body 内容检测（m3u8 / mpd）——仅对疑似清单的响应读取 body，
+    // 避免克隆并缓冲 API JSON 等大响应正文。
+    const contentType = response.headers.get('content-type') || ''
+    if (looksLikePlaylistUrl(url) || contentTypeMaybeManifest(contentType)) {
+      const clone = response.clone()
+      clone.text().then((text) => {
+        if (text.length > 8 * 1024 * 1024) return
+        if (isM3u8Body(text)) {
+          dispatchM3u8(url, bestResolutionFromMaster(text))
+        } else if (isDashBody(text)) {
+          dispatchDash(url, bestResolutionFromDash(text))
+        }
+      }).catch(() => {})
+    }
   } catch {
     // ignore
   }
@@ -216,8 +232,10 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
       }
     }
 
-    // Body 内容检测
+    // Body 内容检测——仅对疑似清单读取，避免处理 API JSON 等大响应
     if (xhr.responseType && xhr.responseType !== 'text') return
+    const bodyContentType = xhr.getResponseHeader('content-type') || ''
+    if (!looksLikePlaylistUrl(meta.url) && !contentTypeMaybeManifest(bodyContentType)) return
     const text = String(xhr.responseText || '')
     if (text && text.length <= 8 * 1024 * 1024) {
       if (isM3u8Body(text)) {
@@ -248,7 +266,7 @@ try {
 
 // ===== DOM 扫描 =====
 
-function scanExistingManifests() {
+function scanExistingManifests(deep = true) {
   // 1. <video>/<source> 标签上的直链 URL
   document.querySelectorAll<HTMLSourceElement>('video source').forEach(source => {
     if (!source.src) return
@@ -277,8 +295,9 @@ function scanExistingManifests() {
     }
   })
 
-  // 2. 脚本兜底：仅当 DOM 标签没命中时才扫，且严格限量
-  if (foundFromDom) return
+  // 2. 脚本兜底：整页 innerHTML 正则扫描。开销大，仅在 deep 时执行，
+  //    且仅当 DOM 标签没命中。挂到 mutation 上的调用用 deep=false 走廉价路径。
+  if (foundFromDom || !deep) return
   const html = document.documentElement.innerHTML || ''
   const seenHere = new Set<string>()
   const patterns = [
@@ -317,11 +336,17 @@ if (document.readyState === 'loading') {
 
 // 持续监听 DOM 变化，捕捉异步插入的媒体元素。
 let scanTimer: number | null = null
+let deepMutationScans = 0
 const observer = new MutationObserver(() => {
   if (scanTimer !== null) return
   scanTimer = window.setTimeout(() => {
     scanTimer = null
-    scanExistingManifests()
+    // 每批只做廉价的 <video>/<source> DOM 扫描；昂贵的整页 innerHTML 兜底
+    // 仅在「尚未命中任何媒体」且预算内时执行，避免在繁忙/无媒体页面上
+    // 每 800ms 反复序列化整个 DOM。
+    const deep = seen.size === 0 && deepMutationScans < 12
+    if (deep) deepMutationScans++
+    scanExistingManifests(deep)
   }, 800)
 })
 if (document.documentElement) {

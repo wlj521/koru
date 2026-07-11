@@ -8,7 +8,7 @@ import {
   isLikelyAudioUrl, isNonVideoMimeType, isLikelyStaticAssetUrl,
   captureSourceRank, isYoutubeMediaUrl, youtubeMediaContainer,
   trustedContentSize, youtubeItagFromUrl, sanitizeFilename,
-  filenameFromPage,
+  filenameFromPage, formatBytes, buildYoutubeFormatSelector,
 } from './shared-candidate-utils.js'
 import { youtubePageCandidate, currentYouTubePageKey } from './content-youtube.js'
 
@@ -107,8 +107,9 @@ function detectBilibili(): Candidate[] {
     items.push({ url: video.src, filename: `${title}.mp4`, mimeType: 'video/mp4', source: 'bilibili' })
   }
 
-  const aidMatch = /aid=(\d+)/.exec(document.documentElement.innerHTML)
-  const bvidMatch = /bvid["']:\s*["'](BV[\w]+)["']/.exec(document.documentElement.innerHTML)
+  const html = document.documentElement.innerHTML
+  const aidMatch = /aid=(\d+)/.exec(html)
+  const bvidMatch = /bvid["']:\s*["'](BV[\w]+)["']/.exec(html)
   if (aidMatch || bvidMatch) {
     const pageUrl = window.location.href.replace(/\?.*$/, '') + (bvidMatch ? `?bvid=${bvidMatch[1]}` : `?aid=${aidMatch![1]}`)
     items.push({ url: pageUrl, filename: `${title}.mp4`, mimeType: 'video/mp4', source: 'bilibili' })
@@ -191,15 +192,7 @@ function youtubeSyntheticFormatUrl(format: PlatformFormat) {
 }
 
 function youtubeFormatSelector(format: PlatformFormat) {
-  const height = Number(format.height || 0)
-  const itag = String(format.itag || '').trim()
-  const bestVideoAtHeight = height > 0 ? `bv*[height<=${height}]` : 'bv*'
-  const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
-  const bestAudio = 'ba/b'
-  if (itag) {
-    return `${itag}+${bestAudio}/${itag}/${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
-  }
-  return `${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
+  return buildYoutubeFormatSelector(format)
 }
 
 export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candidate[] {
@@ -1053,10 +1046,9 @@ function visibleVideos() {
       const rect = video.getBoundingClientRect()
       const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
       const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0)
-      return visibleWidth >= MIN_VIDEO_WIDTH
-        && visibleHeight >= MIN_VIDEO_HEIGHT
-        && getComputedStyle(video).visibility !== 'hidden'
-        && getComputedStyle(video).display !== 'none'
+      if (visibleWidth < MIN_VIDEO_WIDTH || visibleHeight < MIN_VIDEO_HEIGHT) return false
+      const style = getComputedStyle(video)
+      return style.visibility !== 'hidden' && style.display !== 'none'
     })
 }
 
@@ -1103,7 +1095,7 @@ export function menuCandidateSecondaryLabel(candidate: Candidate) {
   }
   const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
   const parts = [
-    formatBytesMenu(candidate.contentLength),
+    formatBytes(candidate.contentLength),
     formatBitrate(candidate.bitrate),
     candidateExtension(candidate),
     hasAudio ? '\u89c6\u9891+\u97f3\u9891' : '',
@@ -1167,16 +1159,4 @@ export function menuCandidateOptions(items: Candidate[]) {
     if (result.length >= 10) break
   }
   return result.length > 0 ? result : menuItems.slice(0, 10)
-}
-
-function formatBytesMenu(bytes?: number) {
-  if (!bytes || bytes <= 0) return ''
-  const units = ['B', 'KB', 'MB', 'GB']
-  let value = bytes
-  let index = 0
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024
-    index += 1
-  }
-  return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
 }

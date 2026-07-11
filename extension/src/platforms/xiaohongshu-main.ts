@@ -1,6 +1,7 @@
 import {
   interceptApiCalls, dispatchRepeated,
   safeNumber, trustedSize, scheduleAttempts,
+  extractJsonObject,
 } from './shared.js'
 
 interface XhsStreamItem {
@@ -311,43 +312,8 @@ function parseXhsJsonText(text: string) {
 }
 
 function extractXhsJsonAfterMarker(text: string, marker: string) {
-  const markerIndex = text.indexOf(marker)
-  if (markerIndex < 0) return null
-  const equalIndex = text.indexOf('=', markerIndex + marker.length)
-  const searchStart = equalIndex >= 0 ? equalIndex : markerIndex + marker.length
-  const objectStart = text.indexOf('{', searchStart)
-  const arrayStart = text.indexOf('[', searchStart)
-  const starts = [objectStart, arrayStart].filter(index => index >= 0)
-  if (starts.length === 0) return null
-
-  const start = Math.min(...starts)
-  const opener = text[start]
-  const closer = opener === '{' ? '}' : ']'
-  let depth = 0
-  let inString = false
-  let escaped = false
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index]
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (char === '"') {
-      inString = !inString
-      continue
-    }
-    if (inString) continue
-    if (char === opener) depth += 1
-    if (char === closer) {
-      depth -= 1
-      if (depth === 0) return text.slice(start, index + 1)
-    }
-  }
-  return null
+  // XHS values may be objects or arrays, and the '=' after the marker is optional.
+  return extractJsonObject(text, marker, { openers: ['{', '['], requireEqual: false })
 }
 
 function parseXhsPayload(payload: unknown) {

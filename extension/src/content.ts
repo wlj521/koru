@@ -35,6 +35,13 @@ let activeMenuInteractionUntil = 0
 let contextAlive = true
 let extensionEnabled = true
 let lastPageKey = ''
+// Perf gating: a frame that has never contained a <video> does no candidate
+// polling/SW round-trips (kills waste in ad/tracking iframes and video-less pages).
+// Once a video is ever seen we behave exactly as before for that frame.
+let sawVideo = false
+// Dedup: skip re-posting an unchanged candidate list to the service worker so
+// idle frames stop waking it every interval.
+let lastSentCandidatesJson = ''
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
 
 setStateAccessors({
@@ -60,6 +67,7 @@ function ensurePageStateCurrent() {
   lastPageKey = pageKey
   candidates = []
   capturedCandidates = []
+  lastSentCandidatesJson = ''
   const platform = detectPlatform()
   if (platform !== 'douyin') {
     platformCandidates = []
@@ -103,8 +111,64 @@ function restoreYoutubeDetailFromSession() {
 
 // ===== Platform detail handler =====
 
+// The '__koru_platform_video' CustomEvent and the 'koru-platform-video' window
+// message both cross an UNAUTHENTICATED boundary — any script in the page (incl.
+// injected ads / XSS) can forge one. Validate download-URL sinks before they can
+// become candidates the local downloader will fetch. pageUrl/referer are NOT
+// validated here because the pipeline forces them to the real page URL, never a
+// page-supplied value (see candidatesFromPlatformDetail).
+const MAX_PLATFORM_FORMATS = 60
+const MAX_PLATFORM_SUBTITLES = 40
+
+function isSafeCandidateUrl(url: unknown): boolean {
+  if (typeof url !== 'string' || !url) return false
+  // YouTube itag-only formats use this synthetic scheme; it is resolved to the
+  // real page URL before any download, so it never triggers a fetch itself.
+  if (url.startsWith('koru://youtube-format/')) return true
+  let parsed: URL
+  try { parsed = new URL(url, window.location.href) } catch { return false }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+  // Block SSRF to loopback / link-local / private ranges. Real media CDNs are
+  // public; the desktop app's own localhost API is called directly by the service
+  // worker, not via a candidate URL, so this never affects legitimate downloads.
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0') return false
+  if (host === '::1' || host.startsWith('127.') || host.startsWith('169.254.')) return false
+  if (host.startsWith('10.') || host.startsWith('192.168.')) return false
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false
+  return true
+}
+
+function sanitizePlatformDetail(detail: PlatformVideoDetail): PlatformVideoDetail | null {
+  if (!detail || typeof detail !== 'object') return null
+  const clean: PlatformVideoDetail = { ...detail }
+  if (Array.isArray(detail.formats)) {
+    clean.formats = detail.formats
+      .filter(format => format && typeof format === 'object')
+      .slice(0, MAX_PLATFORM_FORMATS)
+      // Keep url-less formats (YouTube itag-only); drop unsafe-url ones.
+      .filter(format => format.url == null || isSafeCandidateUrl(format.url))
+      .map(format => (format.audioUrl != null && !isSafeCandidateUrl(format.audioUrl)
+        ? { ...format, audioUrl: undefined }
+        : format))
+  } else {
+    clean.formats = undefined
+  }
+  if (detail.url != null && !isSafeCandidateUrl(detail.url)) clean.url = undefined
+  if (detail.audioUrl != null && !isSafeCandidateUrl(detail.audioUrl)) clean.audioUrl = undefined
+  if (Array.isArray(detail.subtitles)) {
+    clean.subtitles = detail.subtitles
+      .filter(sub => sub && typeof sub === 'object' && isSafeCandidateUrl(sub.url))
+      .slice(0, MAX_PLATFORM_SUBTITLES)
+  }
+  return clean
+}
+
 function handlePlatformDetail(detail?: PlatformVideoDetail) {
   if (!detail) return
+  const safe = sanitizePlatformDetail(detail)
+  if (!safe) return
+  detail = safe
   const platform = detail.platform || detectPlatform()
   if (platform === 'youtube') {
     cacheYoutubeDetail(detail)
@@ -165,9 +229,12 @@ async function safeSendMessage<T = unknown>(message: unknown): Promise<T | null>
 }
 
 function sendCandidates() {
-  if (extensionEnabled) {
-    void safeSendMessage({ type: 'DOWNLOAD_CANDIDATES', candidates })
-  }
+  if (!extensionEnabled) return
+  const serialized = JSON.stringify(candidates)
+  if (serialized === lastSentCandidatesJson) return           // unchanged — don't wake the SW
+  if (candidates.length === 0 && lastSentCandidatesJson === '') return  // empty and nothing sent yet
+  lastSentCandidatesJson = serialized
+  void safeSendMessage({ type: 'DOWNLOAD_CANDIDATES', candidates })
 }
 
 // ===== Event listeners =====
@@ -229,9 +296,9 @@ function visibleVideos() {
       const rect = video.getBoundingClientRect()
       const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
       const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0)
-      return visibleWidth >= 180 && visibleHeight >= 120
-        && getComputedStyle(video).visibility !== 'hidden'
-        && getComputedStyle(video).display !== 'none'
+      if (visibleWidth < 180 || visibleHeight < 120) return false
+      const style = getComputedStyle(video)
+      return style.visibility !== 'hidden' && style.display !== 'none'
     })
 }
 
@@ -585,18 +652,45 @@ function setExtensionEnabled(enabled: boolean) {
   else { contextAlive = true; startObservers(); scheduleRefresh(0) }
 }
 
+function nodeTouchesVideo(node: Node): boolean {
+  if (!(node instanceof HTMLElement)) return false
+  return node.tagName === 'VIDEO' || node.tagName === 'SOURCE'
+    || node.querySelector?.('video, source') != null
+}
+
+function mutationsTouchVideo(records: MutationRecord[]): boolean {
+  for (const record of records) {
+    for (const node of record.addedNodes) if (nodeTouchesVideo(node)) return true
+    for (const node of record.removedNodes) if (nodeTouchesVideo(node)) return true
+  }
+  return false
+}
+
 function startObservers() {
   if (!extensionEnabled || !contextAlive) return
   syncVideoButtons()
   if (!mutationObserver && document.documentElement) {
-    mutationObserver = new MutationObserver(() => {
+    mutationObserver = new MutationObserver((records) => {
       scheduleButtonSync()
+      // Before this frame has ever had a video, only refresh when a mutation
+      // actually adds/removes a <video>/<source> — skips full-refresh churn in
+      // video-less frames. Once a video exists, behave as before (refresh on any change).
+      if (!sawVideo) {
+        if (!mutationsTouchVideo(records)) return
+        sawVideo = true
+      }
       scheduleRefresh(700)
     })
     mutationObserver.observe(document.documentElement, { childList: true, subtree: true })
   }
   if (periodicTimer === null) {
     periodicTimer = window.setInterval(() => {
+      // Skip the poll (and its two SW round-trips) entirely in frames that have
+      // never contained a video; start once one appears.
+      if (!sawVideo) {
+        if (!document.querySelector('video')) return
+        sawVideo = true
+      }
       void refreshCandidates()
     }, detectPlatform() === 'xiaohongshu' ? 12000 : 6000)
   }

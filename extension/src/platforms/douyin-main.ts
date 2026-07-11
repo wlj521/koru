@@ -1,6 +1,7 @@
 import {
   interceptApiCalls, dispatchRepeated,
   safeNumber, trustedSize, scheduleAttempts,
+  normalizeMediaUrl, pushUniqueByUrl,
 } from './shared.js'
 
 interface DouyinAddress {
@@ -39,20 +40,9 @@ const DOUYIN_API_PATTERNS = [
   /\/web\/api\/v\d+\/aweme\/iteminfo/i,
 ]
 
-function normalizeDouyinUrl(value?: string) {
-  if (!value || typeof value !== 'string') return ''
-  const decoded = value
-    .replace(/\\u002F/g, '/')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\\//g, '/')
-    .replace(/&amp;/g, '&')
-  if (decoded.startsWith('//')) return `https:${decoded}`
-  return /^https?:\/\//i.test(decoded) ? decoded : ''
-}
-
 function pickAddressUrl(address?: DouyinAddress) {
   const urls = Array.isArray(address?.url_list) ? address!.url_list : []
-  return normalizeDouyinUrl(urls.find(url => /^https?:\/\//i.test(normalizeDouyinUrl(url))) || urls[0])
+  return normalizeMediaUrl(urls.find(url => /^https?:\/\//i.test(normalizeMediaUrl(url))) || urls[0])
 }
 
 function cleanDouyinTitle(value?: string) {
@@ -174,11 +164,6 @@ function qualityLabelFromBitrate(item: DouyinBitrate, address?: DouyinAddress) {
   return 'default'
 }
 
-function pushUniqueFormat(formats: DouyinFormat[], format: DouyinFormat) {
-  if (!format.url || formats.some(item => item.url === format.url)) return
-  formats.push(format)
-}
-
 function pushAddressFormat(
   formats: DouyinFormat[],
   address: DouyinAddress | undefined,
@@ -196,7 +181,7 @@ function pushAddressFormat(
 
   const label = labelParts.join(" ").trim();
   if (!label) return; // 空标签就不加
-  pushUniqueFormat(formats, {
+  pushUniqueByUrl(formats, {
     url,
     qualityLabel:label,
     width: safeNumber(address?.width || video.width),
@@ -262,7 +247,7 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
     const url = pickAddressUrl(address) || fallbackUrl
     if (!url) continue
 
-    pushUniqueFormat(formats, {
+    pushUniqueByUrl(formats, {
       url,
       qualityLabel: qualityLabelFromBitrate(item, address),
       width: safeNumber(address?.width || video.width),
@@ -276,7 +261,7 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
 
   if (fallbackUrl) {
     const height = safeNumber(fallbackAddress?.height || video.height)
-    pushUniqueFormat(formats, {
+    pushUniqueByUrl(formats, {
       url: fallbackUrl,
       qualityLabel: height > 0 ? `${height}p` : 'default',
       width: safeNumber(fallbackAddress?.width || video.width),

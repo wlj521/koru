@@ -6,6 +6,7 @@
 import {
   interceptApiCalls, dispatchRepeated,
   safeNumber, scheduleAttempts,
+  normalizeMediaUrl, pushUniqueByUrl, isProbablyVideoUrl, watchVideoElements,
 } from './shared.js'
 
 // ===== Types =====
@@ -23,30 +24,13 @@ interface KuaishouFormat {
 
 // ===== 工具函数 =====
 
-function normalizeUrl(url?: string): string {
-  if (!url || typeof url !== 'string') return ''
-  const decoded = url
-    .replace(/\\u002F/g, '/')
-    .replace(/\\u0026/g, '&')
-    .replace(/\\\//g, '/')
-    .replace(/&amp;/g, '&')
-  if (decoded.startsWith('//')) return `https:${decoded}`
-  return /^https?:\/\//i.test(decoded) ? decoded : ''
-}
-
 function isVideoUrl(url: string): boolean {
-  if (!url) return false
-  const lower = url.toLowerCase()
-  if (/\.(jpe?g|png|webp|gif|avif|svg|css|js|json|html?|txt|xml|ico|woff2?|ttf|otf)(\?|$)/i.test(lower)) return false
-  if (/\.(mp4|m4v|m3u8|mpd|webm)(\?|$)/i.test(lower)) return true
-  if (lower.includes('kuaishouzt.com') || lower.includes('gifshow.com')) return true
-  if (lower.includes('v2.kuaishouzt.com') || lower.includes('txdirect.kuaishouzt.com')) return true
-  return false
-}
-
-function pushUnique(formats: KuaishouFormat[], format: KuaishouFormat) {
-  if (!format.url || formats.some(f => f.url === format.url)) return
-  formats.push(format)
+  return isProbablyVideoUrl(
+    url,
+    /\.(mp4|m4v|m3u8|mpd|webm)(\?|$)/i,
+    lower => lower.includes('kuaishouzt.com') || lower.includes('gifshow.com')
+      || lower.includes('v2.kuaishouzt.com') || lower.includes('txdirect.kuaishouzt.com'),
+  )
 }
 
 // ===== 标题提取 =====
@@ -122,9 +106,9 @@ function extractFormatsFromResponse(data: any): KuaishouFormat[] {
   if (!photo) return []
 
   // photoUrl → H264
-  const defaultUrl = normalizeUrl(photo.photoUrl)
+  const defaultUrl = normalizeMediaUrl(photo.photoUrl)
   if (defaultUrl && isVideoUrl(defaultUrl)) {
-    pushUnique(formats, {
+    pushUniqueByUrl(formats, {
       url: defaultUrl,
       qualityLabel: 'H264',
       width: safeNumber(photo.width),
@@ -137,9 +121,9 @@ function extractFormatsFromResponse(data: any): KuaishouFormat[] {
   }
 
   // photoH265Url → H265
-  const h265Url = normalizeUrl(photo.photoH265Url)
+  const h265Url = normalizeMediaUrl(photo.photoH265Url)
   if (h265Url && isVideoUrl(h265Url)) {
-    pushUnique(formats, {
+    pushUniqueByUrl(formats, {
       url: h265Url,
       qualityLabel: 'H265',
       width: safeNumber(photo.width),
@@ -158,9 +142,9 @@ function extractFormatsFromResponse(data: any): KuaishouFormat[] {
     if (normal && typeof normal === 'object') {
       // normal.h264
       if (normal.h264 && typeof normal.h264 === 'object') {
-        const h264Url = normalizeUrl(normal.h264.videoUrl)
+        const h264Url = normalizeMediaUrl(normal.h264.videoUrl)
         if (h264Url && isVideoUrl(h264Url)) {
-          pushUnique(formats, {
+          pushUniqueByUrl(formats, {
             url: h264Url,
             qualityLabel: 'H264',
             width: safeNumber(normal.h264.width),
@@ -174,9 +158,9 @@ function extractFormatsFromResponse(data: any): KuaishouFormat[] {
       }
       // normal.h265
       if (normal.h265 && typeof normal.h265 === 'object') {
-        const h265Url = normalizeUrl(normal.h265.videoUrl)
+        const h265Url = normalizeMediaUrl(normal.h265.videoUrl)
         if (h265Url && isVideoUrl(h265Url)) {
-          pushUnique(formats, {
+          pushUniqueByUrl(formats, {
             url: h265Url,
             qualityLabel: 'H265',
             width: safeNumber(normal.h265.width),
@@ -189,9 +173,9 @@ function extractFormatsFromResponse(data: any): KuaishouFormat[] {
         }
       }
       // normal.videoUrl（兜底）
-      const normalUrl = normalizeUrl(normal.videoUrl)
+      const normalUrl = normalizeMediaUrl(normal.videoUrl)
       if (normalUrl && isVideoUrl(normalUrl)) {
-        pushUnique(formats, {
+        pushUniqueByUrl(formats, {
           url: normalUrl,
           qualityLabel: '默认',
           width: safeNumber(normal.width),
@@ -237,38 +221,7 @@ interceptApiCalls(
 // ===== Video 元素监听（兜底） =====
 
 function watchVideos() {
-  document.querySelectorAll<HTMLVideoElement>('video').forEach(watchOne)
-  const obs = new MutationObserver((muts) => {
-    for (const m of muts) {
-      for (const n of m.addedNodes) {
-        if (n instanceof HTMLVideoElement) watchOne(n)
-        if (n instanceof HTMLElement) n.querySelectorAll<HTMLVideoElement>('video').forEach(watchOne)
-      }
-    }
-  })
-  obs.observe(document.documentElement, { childList: true, subtree: true })
-  window.addEventListener('beforeunload', () => obs.disconnect())
-}
-
-function watchOne(video: HTMLVideoElement) {
-  const check = () => {
-    const src = video.currentSrc || video.src
-    if (!src || src.startsWith('blob:') || !isVideoUrl(src)) return
-    dispatchRepeated({
-      platform: 'kuaishou',
-      title: extractTitle(),
-      url: src,
-      formats: [{
-        url: src,
-        qualityLabel: '默认',
-        width: 0, height: 0, bitrate: 0, contentLength: 0,
-        format: 'mp4', mimeType: 'video/mp4',
-      }],
-    })
-  }
-  check()
-  video.addEventListener('loadeddata', check)
-  video.addEventListener('play', check)
+  watchVideoElements({ platform: 'kuaishou', isVideoUrl, title: extractTitle })
 }
 
 // ===== 全局变量扫描（兜底） =====

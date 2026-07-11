@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild'
-import { copyFileSync, readdirSync, existsSync, unlinkSync } from 'fs'
+import { copyFileSync, readdirSync, existsSync, unlinkSync, watch as fsWatch } from 'fs'
 
 const isWatch = process.argv.includes('--watch')
 
@@ -18,8 +18,9 @@ if (existsSync('dist')) {
 const commonOptions = {
   bundle: true,
   minify: !isWatch,
+  // Linked maps in prod (loaded only when devtools is open), inline for fast watch iteration.
+  sourcemap: isWatch ? 'inline' : 'linked',
   target: 'es2020',
-  define: { __DEV__: String(isWatch) },
 }
 
 const buildConfigs = [
@@ -61,6 +62,9 @@ if (isWatch) {
     await ctx.watch()
   }
   copyStaticAssets()
+  // esbuild.watch() only rebuilds the JS import graph; re-copy static assets
+  // (manifest.json + icons) when they change so dist/ stays in sync during watch.
+  fsWatch('manifest.json', { persistent: true }, () => copyStaticAssets())
   console.log('[watch] Extension build started. Watching for changes...')
 } else {
   for (const config of buildConfigs) {

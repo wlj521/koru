@@ -46,6 +46,38 @@ export let globalInterceptDisabled = false
 export function setDisabledHosts(value: Set<string>) { disabledHosts = value }
 export function setGlobalInterceptDisabled(value: boolean) { globalInterceptDisabled = value }
 
+// ===== Per-tab candidate persistence (MV3 suspension survival) =====
+// The candidate maps live in module scope and are wiped when the service worker
+// is suspended. Mirror them to chrome.storage.session (in-memory, survives worker
+// restart within a browser session, cleared when the browser closes) so a revived
+// worker can restore captures instead of returning an empty list.
+export function persistTabMaps() {
+  try {
+    chrome.storage.session.set({
+      koruTabCandidates: [...tabCandidates.entries()],
+      koruTabAudioCandidates: [...tabAudioCandidates.entries()],
+    })
+  } catch {}
+}
+
+// Restore maps on a fresh worker start. Never clobbers a tab already populated
+// in memory (guards against a write that raced ahead of this async restore).
+export async function rehydrateTabMaps(): Promise<void> {
+  try {
+    const stored = await chrome.storage.session.get(['koruTabCandidates', 'koruTabAudioCandidates'])
+    const restore = (into: Map<number, Candidate[]>, entries: unknown) => {
+      if (!Array.isArray(entries)) return
+      for (const entry of entries as [number, Candidate[]][]) {
+        if (Array.isArray(entry) && typeof entry[0] === 'number' && !into.has(entry[0])) {
+          into.set(entry[0], entry[1])
+        }
+      }
+    }
+    restore(tabCandidates, stored.koruTabCandidates)
+    restore(tabAudioCandidates, stored.koruTabAudioCandidates)
+  } catch {}
+}
+
 // ===== Download intercept: file types + bypass =====
 export const DEFAULT_FILE_TYPES = [
   '3gp', '7z', 'aac', 'ace', 'aif', 'apk', 'arj', 'asf', 'avi',

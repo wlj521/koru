@@ -5,6 +5,7 @@ import {
   setGlobalInterceptDisabled, disabledHosts,
   interceptEnabled, desktopAvailable, setDesktopAvailable,
   bypassUrls, BYPASS_TTL,
+  persistTabMaps, rehydrateTabMaps,
 } from './types.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
@@ -12,6 +13,7 @@ import {
   setActionState, safeSendTabMessage, safeGetTab,
   syncFileTypes, handleDownloadIntercept,
   inferFilenameFromLink, showNotification,
+  checkTauriHealth,
 } from './intercept.js'
 import {
   detectSource, mediaMimeType, responseHeaderValue, mediaFilename,
@@ -181,21 +183,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         tabAudioCandidates.delete(tabId)
         chrome.storage.local.set({ candidates: [] })
       }
+      persistTabMaps()
     }
-    return true
+    return false
   }
 
   if (msg.type === 'DOWNLOAD_CANDIDATES') {
-    if (isHostDisabled(sender.tab?.url)) return true
+    if (isHostDisabled(sender.tab?.url)) return false
     const rawCandidates = (Array.isArray(msg.candidates) ? msg.candidates as Candidate[] : [])
       .filter((c: Candidate) => !c.url.startsWith('blob:'))
     if (rawCandidates.length === 0) {
       if (sender.tab?.id !== undefined) {
         tabCandidates.delete(sender.tab.id)
         tabAudioCandidates.delete(sender.tab.id)
+        persistTabMaps()
       }
       chrome.storage.local.set({ candidates: [] })
-      return true
+      return false
     }
     const audio = tabAudioCandidates.get(sender.tab?.id ?? -1) || []
     const incoming = rawCandidates.map((candidate: Candidate) => {
@@ -212,6 +216,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const filtered = filterYoutubeCandidatesForPage(merged, sender.tab?.url)
     if (sender.tab?.id !== undefined) {
       tabCandidates.set(sender.tab.id, filtered)
+      persistTabMaps()
     }
     if (nativePort) {
       postNativeMessage({
@@ -224,8 +229,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'DOWNLOAD_NOW') {
-    if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) return true
-    if (msg.url?.startsWith('blob:')) return true  // blob: URL 无法下载，忽略
+    if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) return false
+    if (msg.url?.startsWith('blob:')) return false  // blob: URL 无法下载，忽略
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
       const isMediaUrl = isYoutubeMediaRequest(download.url)
@@ -282,7 +287,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 
   }
-  return true
+  // Every branch above is synchronous or fire-and-forget; none call sendResponse
+  // asynchronously, so return false to let Chrome close the message port at once
+  // (returning true would leak an unanswered port and reject the sender's promise).
+  return false
 })
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -292,13 +300,6 @@ chrome.runtime.onInstalled.addListener(() => {
     title: 'Koru 下载',
     contexts: ['link'],
   })
-  syncFileTypes()
-  connectSse()
-})
-
-chrome.runtime.onStartup.addListener(() => {
-  syncFileTypes()
-  connectSse()
 })
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -349,6 +350,7 @@ chrome.action.onClicked.addListener((tab) => {
   if (globalInterceptDisabled) {
     tabCandidates.clear()
     tabAudioCandidates.clear()
+    persistTabMaps()
   } else {
     // Re-enabling: clear stale per-host disabled entries so badge reflects clean state
     disabledHosts.clear()
@@ -373,6 +375,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     setActionState(tabId, changeInfo.url || tab.url)
     tabCandidates.delete(tabId)
     tabAudioCandidates.delete(tabId)
+    persistTabMaps()
     if (tab.active) chrome.storage.local.set({ candidates: [] })
   }
 })
@@ -380,6 +383,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabCandidates.delete(tabId)
   tabAudioCandidates.delete(tabId)
+  persistTabMaps()
 })
 
 chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
@@ -487,6 +491,13 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   return true  // tell Chrome: suggest will be called asynchronously
 })
 
-// ===== Initialize =====
+// ===== Initialize (runs on every worker startup, including wake from suspension) =====
 loadStorageState()
 setupStorageListener()
+// Restore per-tab captures and re-establish desktop connectivity on every wake.
+// onInstalled/onStartup only fire at install/browser-launch, NOT when an event
+// revives a suspended worker — so this MUST live at module top level.
+rehydrateTabMaps()
+syncFileTypes()
+connectSse()
+checkTauriHealth()

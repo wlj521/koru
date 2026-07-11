@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "node esbuild.mjs",
+    "build": "tsc --noEmit && node esbuild.mjs",
     "typecheck": "tsc --noEmit",
     "watch": "node esbuild.mjs --watch"
   },

@@ -2,6 +2,7 @@ import {
   extractJsonObject, interceptApiCalls,
   dispatchRepeated, safeNumber, scheduleAttempts,
 } from './shared.js'
+import { buildYoutubeFormatSelector } from '../shared-candidate-utils.js'
 
 interface YoutubeFormat {
   itag?: number
@@ -192,15 +193,7 @@ function collectYoutubeDetail(player: any) {
   }
 
   function formatSelectorFor(video: YoutubeFormat) {
-    const height = Number(video.height || 0)
-    const itag = String(video.itag || '').trim()
-    const bestVideoAtHeight = height > 0 ? `bv*[height<=${height}]` : 'bv*'
-    const bestAtHeight = height > 0 ? `b[height<=${height}]` : 'b'
-    const bestAudio = 'ba/b'
-    if (itag) {
-      return `${itag}+${bestAudio}/${itag}/${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
-    }
-    return `${bestVideoAtHeight}+${bestAudio}/${bestAtHeight}`
+    return buildYoutubeFormatSelector(video)
   }
 
   const videoFormats: YoutubePlatformFormat[] = formats
