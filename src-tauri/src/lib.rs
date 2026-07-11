@@ -747,6 +747,12 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                // A second launch (double-clicking the icon) fires this in the
+                // already-running instance. Restore from minimized / tray-hidden
+                // BEFORE focusing — set_focus() alone can't bring back a window
+                // that is minimized or hidden on Windows.
+                let _ = window.show();
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         }))

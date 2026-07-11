@@ -18,8 +18,9 @@ if (existsSync('dist')) {
 const commonOptions = {
   bundle: true,
   minify: !isWatch,
-  // Linked maps in prod (loaded only when devtools is open), inline for fast watch iteration.
-  sourcemap: isWatch ? 'inline' : 'linked',
+  // Dev-only inline maps for debugging; production ships NO source maps so the
+  // packaged extension does not expose original TS source / names / comments.
+  sourcemap: isWatch ? 'inline' : false,
   target: 'es2020',
 }
 
