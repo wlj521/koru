@@ -431,8 +431,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 let total_all = video_total + audio_total;
                                 let _ = state_for_thread
                                     .store
-                                    .lock()
-                                    .unwrap()
+                                    .safe_lock()
                                     .update_progress(task_id_for_thread, downloaded_all);
                                 // 同步更新 SQLite total_size，防止音频完成后进度回退
                                 if total_all > 0 {
@@ -613,8 +612,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     }
     state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .update_progress(task.id, final_size)?;
 
     Ok(DownloadResult::Completed(final_size))
@@ -739,8 +737,7 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
                         {
                             let _ = state_clone
                                 .store
-                                .lock()
-                                .unwrap()
+                                .safe_lock()
                                 .update_progress(task_id, downloaded);
                         }
                     }
@@ -751,9 +748,11 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
 
     // 等待进程完成（可取消）
     let exit_code = loop {
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::SeqCst) {
             let _ = child.kill();
-            return Err("download cancelled".to_string());
+            // Pause/cancel is not a failure — mirror the YouTube path so the task
+            // is marked Paused rather than Failed by spawn_download's error branch.
+            return Ok(DownloadResult::Paused);
         }
         match child.try_wait() {
             Ok(Some(status)) => break status.code(),
@@ -793,8 +792,7 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
     }
     state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .update_progress(task.id, final_size)?;
 
     Ok(DownloadResult::Completed(final_size))

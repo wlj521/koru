@@ -43,23 +43,7 @@ impl ToolEngine {
 
     pub async fn probe(&self, input: &Path) -> Result<VideoProbeInfo, String> {
         // Derive ffprobe path: only replace the filename, not the directory name
-        let ffprobe_bin = {
-            let p = Path::new(&self.ffmpeg_bin);
-            let parent = p.parent().unwrap_or(Path::new("."));
-            let fname = p
-                .file_name()
-                .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
-                .unwrap_or_else(|| "ffprobe.exe".into());
-            let candidate = parent.join(&fname);
-            if candidate.exists() {
-                candidate.to_string_lossy().into_owned()
-            } else if parent.join("ffprobe.exe").exists() {
-                // Fallback: try ffprobe.exe in same directory
-                parent.join("ffprobe.exe").to_string_lossy().into_owned()
-            } else {
-                "ffprobe".into()
-            }
-        };
+        let ffprobe_bin = crate::media::ffmpeg::ffprobe_path_from(&self.ffmpeg_bin);
 
         let output_result = Command::new(&ffprobe_bin)
             .args([

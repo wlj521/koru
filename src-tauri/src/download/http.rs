@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, RANGE, REFERER, USER_AGENT};
 
@@ -6,16 +7,36 @@ use crate::download::types::{FileInfo, BROWSER_USER_AGENT};
 use crate::utils::proxy::configured_proxy_url;
 use crate::utils::url::{is_bilibili_media_url, is_youtube_media_url};
 
+/// Cache of reqwest clients keyed by proxy configuration. reqwest::Client is
+/// internally Arc'd (cheap to clone) and owns a connection pool + TLS config, so
+/// building one per download task discards keep-alive connections and repeats TLS
+/// setup. Reuse one per distinct proxy setting instead.
+fn client_cache() -> &'static Mutex<HashMap<Option<String>, reqwest::Client>> {
+    static CACHE: OnceLock<Mutex<HashMap<Option<String>, reqwest::Client>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 pub(crate) fn media_http_client() -> Result<reqwest::Client, String> {
+    let proxy_url = configured_proxy_url();
+    // Fast path: reuse a client already built for this proxy config.
+    if let Ok(cache) = client_cache().lock() {
+        if let Some(client) = cache.get(&proxy_url) {
+            return Ok(client.clone());
+        }
+    }
     let mut builder = reqwest::Client::builder();
-    if let Some(proxy_url) = configured_proxy_url() {
-        let proxy = reqwest::Proxy::all(&proxy_url)
+    if let Some(ref proxy_url) = proxy_url {
+        let proxy = reqwest::Proxy::all(proxy_url)
             .map_err(|e| format!("configure proxy {proxy_url}: {e}"))?;
         builder = builder.proxy(proxy);
     }
-    builder
+    let client = builder
         .build()
-        .map_err(|e| format!("create HTTP client: {e}"))
+        .map_err(|e| format!("create HTTP client: {e}"))?;
+    if let Ok(mut cache) = client_cache().lock() {
+        cache.insert(proxy_url, client.clone());
+    }
+    Ok(client)
 }
 
 pub(crate) async fn get_file_info_with_headers(
@@ -215,41 +236,50 @@ pub(crate) fn should_retry_without_range(url: &str, status: reqwest::StatusCode)
 }
 
 fn default_media_referer(url: &str, platform: Option<&str>) -> Option<&'static str> {
-    let lower = url.to_ascii_lowercase();
     match platform.unwrap_or_default() {
         "bilibili" => Some("https://www.bilibili.com/"),
         "xiaohongshu" => Some("https://www.xiaohongshu.com/"),
         "douyin" => Some("https://www.douyin.com/"),
         "tiktok" => Some("https://www.tiktok.com/"),
         "youtube" => Some("https://www.youtube.com/"),
-        _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com/"),
-        _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
-            Some("https://www.xiaohongshu.com/")
+        // Only allocate the lowercased URL when platform didn't match a known name.
+        _ => {
+            let lower = url.to_ascii_lowercase();
+            if lower.contains("bilivideo.com") {
+                Some("https://www.bilibili.com/")
+            } else if lower.contains("xhscdn.com") || lower.contains("sns-video") {
+                Some("https://www.xiaohongshu.com/")
+            } else if lower.contains("douyinvod.com") {
+                Some("https://www.douyin.com/")
+            } else if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") {
+                Some("https://www.tiktok.com/")
+            } else {
+                None
+            }
         }
-        _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com/"),
-        _ if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") => {
-            Some("https://www.tiktok.com/")
-        }
-        _ => None,
     }
 }
 
 fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static str> {
-    let lower = url.to_ascii_lowercase();
     match platform.unwrap_or_default() {
         "bilibili" => Some("https://www.bilibili.com"),
         "xiaohongshu" => Some("https://www.xiaohongshu.com"),
         "douyin" => Some("https://www.douyin.com"),
         "tiktok" => Some("https://www.tiktok.com"),
         "youtube" => Some("https://www.youtube.com"),
-        _ if lower.contains("bilivideo.com") => Some("https://www.bilibili.com"),
-        _ if lower.contains("xhscdn.com") || lower.contains("sns-video") => {
-            Some("https://www.xiaohongshu.com")
+        _ => {
+            let lower = url.to_ascii_lowercase();
+            if lower.contains("bilivideo.com") {
+                Some("https://www.bilibili.com")
+            } else if lower.contains("xhscdn.com") || lower.contains("sns-video") {
+                Some("https://www.xiaohongshu.com")
+            } else if lower.contains("douyinvod.com") {
+                Some("https://www.douyin.com")
+            } else if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") {
+                Some("https://www.tiktok.com")
+            } else {
+                None
+            }
         }
-        _ if lower.contains("douyinvod.com") => Some("https://www.douyin.com"),
-        _ if lower.contains("tiktok.com") || lower.contains("tiktokcdn.com") => {
-            Some("https://www.tiktok.com")
-        }
-        _ => None,
     }
 }

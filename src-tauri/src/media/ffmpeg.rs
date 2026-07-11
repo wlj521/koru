@@ -6,6 +6,25 @@ use tokio::process::Command;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+/// Derive the ffprobe path from an ffmpeg binary path: swap only the filename
+/// (keeping the directory), fall back to ffprobe.exe in the same dir, then bare "ffprobe".
+pub(crate) fn ffprobe_path_from(ffmpeg_bin: &str) -> String {
+    let p = Path::new(ffmpeg_bin);
+    let parent = p.parent().unwrap_or(Path::new("."));
+    let fname = p
+        .file_name()
+        .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
+        .unwrap_or_else(|| "ffprobe.exe".into());
+    let candidate = parent.join(&fname);
+    if candidate.exists() {
+        candidate.to_string_lossy().into_owned()
+    } else if parent.join("ffprobe.exe").exists() {
+        parent.join("ffprobe.exe").to_string_lossy().into_owned()
+    } else {
+        "ffprobe".into()
+    }
+}
+
 #[derive(Clone)]
 pub struct Ffmpeg {
     bin: String,
@@ -80,22 +99,7 @@ impl Ffmpeg {
 
     /// 用 ffprobe 检查文件是否包含视频轨
     pub async fn has_video_track(&self, input: &Path) -> bool {
-        let ffprobe_bin = {
-            let p = std::path::Path::new(&self.bin);
-            let parent = p.parent().unwrap_or(std::path::Path::new("."));
-            let fname = p
-                .file_name()
-                .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
-                .unwrap_or_else(|| "ffprobe.exe".into());
-            let candidate = parent.join(&fname);
-            if candidate.exists() {
-                candidate.to_string_lossy().into_owned()
-            } else if parent.join("ffprobe.exe").exists() {
-                parent.join("ffprobe.exe").to_string_lossy().into_owned()
-            } else {
-                "ffprobe".into()
-            }
-        };
+        let ffprobe_bin = ffprobe_path_from(&self.bin);
         let result = Command::new(&ffprobe_bin)
             .args([
                 "-v",

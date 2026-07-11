@@ -218,13 +218,14 @@ pub(crate) async fn download_youtube_stream_pair(
         }
     });
 
-    let video_result = video_handle
-        .await
-        .map_err(|e| format!("video download task failed: {e}"))?;
-    let audio_result = audio_handle
-        .await
-        .map_err(|e| format!("audio download task failed: {e}"))?;
+    // Join both downloads, then ALWAYS stop the progress poller before any `?`
+    // early-return — otherwise a JoinError would leak the infinite poll loop.
+    let video_join = video_handle.await;
+    let audio_join = audio_handle.await;
     progress_handle.abort();
+
+    let video_result = video_join.map_err(|e| format!("video download task failed: {e}"))?;
+    let audio_result = audio_join.map_err(|e| format!("audio download task failed: {e}"))?;
 
     let video_result = video_result.map_err(|e| format!("video download failed: {e}"))?;
     let audio_result = audio_result.map_err(|e| format!("audio download failed: {e}"))?;

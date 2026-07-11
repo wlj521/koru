@@ -29,8 +29,7 @@ pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String
 
     let task = state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
 
@@ -41,8 +40,7 @@ pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String
     let cancel = Arc::new(AtomicBool::new(false));
     state
         .running
-        .lock()
-        .unwrap()
+        .safe_lock()
         .insert(task_id, Arc::clone(&cancel));
 
     tauri::async_runtime::spawn(async move {
@@ -231,7 +229,7 @@ pub(crate) async fn download_direct_file(
 
     if known_total > 0 && resume_from >= known_total {
         finalize_part_file(&part_path, destination).await?;
-        let _ = maybe_finalize_audio_output(state, task, destination).await;
+        maybe_finalize_audio_output(state, task, destination).await?;
         return Ok(DownloadResult::Completed(known_total));
     }
 
@@ -368,7 +366,7 @@ pub(crate) async fn download_direct_file(
     }
 
     finalize_part_file(&part_path, destination).await?;
-    let _ = maybe_finalize_audio_output(state, task, destination).await;
+    maybe_finalize_audio_output(state, task, destination).await?;
     Ok(DownloadResult::Completed(downloaded))
 }
 
@@ -411,7 +409,7 @@ pub(crate) async fn download_segmented_file(
     if existing_total >= total_size {
         merge_segment_parts(destination, &segment_dir, &ranges).await?;
         let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-        let _ = maybe_finalize_audio_output(state, task, destination).await;
+        maybe_finalize_audio_output(state, task, destination).await?;
         return Ok(DownloadResult::Completed(total_size));
     }
 
@@ -505,7 +503,7 @@ pub(crate) async fn download_segmented_file(
 
     merge_segment_parts(destination, &segment_dir, &ranges).await?;
     let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-    let _ = maybe_finalize_audio_output(state, task, destination).await;
+    maybe_finalize_audio_output(state, task, destination).await?;
     Ok(DownloadResult::Completed(total_size))
 }
 
@@ -1133,8 +1131,17 @@ async fn download_task_subtitles(
             "ass" | "ssa" => "ass",
             _ => "srt",
         };
-        let filename = format!("{stem}.{lang}.{ext}", lang = track.lang);
+        // Sanitize the remote-provided lang (it may contain path separators / "..")
+        // so it cannot escape the download directory, and only fetch http(s) URLs.
+        let safe_lang = crate::utils::filename::sanitize_filename(&track.lang);
+        let filename = format!("{stem}.{safe_lang}.{ext}");
         let output_path = parent.join(&filename);
+
+        let url_lower = track.url.trim().to_ascii_lowercase();
+        if !url_lower.starts_with("http://") && !url_lower.starts_with("https://") {
+            eprintln!("subtitle skipped (non-http url) for {}", track.lang);
+            continue;
+        }
 
         let result = async {
             let resp = client

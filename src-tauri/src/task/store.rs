@@ -29,6 +29,11 @@ pub struct NewTask<'a> {
 impl TaskStore {
     pub fn open(db_path: &Path) -> Result<Self, String> {
         let conn = Connection::open(db_path).map_err(|e| format!("open db: {e}"))?;
+        // WAL + synchronous=NORMAL: progress rows are written on a tight cadence from
+        // async download tasks; the default rollback journal fsyncs on every UPDATE,
+        // blocking the tokio worker. WAL makes these writes non-blocking and safe.
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
+            .map_err(|e| format!("set db pragmas: {e}"))?;
         let store = Self { conn };
         store.migrate()?;
         Ok(store)
@@ -110,7 +115,6 @@ impl TaskStore {
         Ok(())
     }
 
-    #[allow(dead_code)]
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
         let result = self.conn.query_row(
             "SELECT value FROM settings WHERE key = ?1",
@@ -125,7 +129,6 @@ impl TaskStore {
         }
     }
 
-    #[allow(dead_code)]
     pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
         self.conn
             .execute(

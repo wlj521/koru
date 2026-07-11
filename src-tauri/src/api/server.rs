@@ -1,7 +1,8 @@
 use axum::{
     body::Body,
-    extract::{Query, State},
-    http::{header, HeaderMap, StatusCode},
+    extract::{Query, Request, State},
+    http::{header, HeaderMap, Method, StatusCode},
+    middleware::{self, Next},
     response::sse::{Event, Sse},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use tokio::sync::broadcast;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::utils::mutex::SafeLock;
 use crate::{
@@ -60,6 +61,22 @@ struct DownloadResponse {
 }
 
 pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHandle) -> String {
+    // CORS is restricted to trusted origins (the Tauri webview and our browser
+    // extension) instead of permissive(): this prevents arbitrary websites the
+    // user visits from reading local API responses cross-origin (notably /serve,
+    // which streams local files). Media playback uses <audio>/<video> element src
+    // (no Origin, no CORS) so it is unaffected; only jsmediatags' cross-origin XHR
+    // needs these headers, hence Range is allowed and range headers exposed.
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(|origin, _parts| is_trusted_origin(origin)))
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([header::CONTENT_TYPE, header::RANGE])
+        .expose_headers([
+            header::CONTENT_RANGE,
+            header::CONTENT_LENGTH,
+            header::ACCEPT_RANGES,
+        ]);
+
     let app = Router::new()
         .route("/health", get(health_check))
         .route("/serve", get(serve_file))
@@ -67,7 +84,10 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
         .route("/tasks", get(list_tasks))
         .route("/api/file-types", get(get_file_types))
         .route("/api/events", get(sse_handler))
-        .layer(CorsLayer::permissive())
+        .layer(cors)
+        // Outermost: reject requests whose Host is not loopback, defeating
+        // DNS-rebinding (an attacker page's Host would be its own domain).
+        .layer(middleware::from_fn(reject_non_loopback_host))
         .with_state(DesktopApiState {
             file_types_tx: state.file_types_tx.clone(),
             app: app_handle,
@@ -94,6 +114,46 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
 
 async fn health_check() -> &'static str {
     "ok"
+}
+
+/// Whether an Origin is allowed to read this API's responses cross-origin.
+/// Trusted = the Tauri webview (prod custom-protocol origins + dev server) and
+/// our own browser extension. Everything else (arbitrary websites) is denied.
+fn is_trusted_origin(origin: &axum::http::HeaderValue) -> bool {
+    let Ok(origin) = origin.to_str() else {
+        return false;
+    };
+    if matches!(
+        origin,
+        "tauri://localhost"
+            | "http://tauri.localhost"
+            | "https://tauri.localhost"
+            | "http://localhost:1420"
+    ) {
+        return true;
+    }
+    crate::utils::browser::BROWSER_EXTENSION_IDS
+        .iter()
+        .any(|id| origin == format!("chrome-extension://{id}"))
+}
+
+/// Reject any request whose Host header is not loopback. The listener already
+/// binds 127.0.0.1, but that alone does not stop DNS-rebinding — a malicious page
+/// on attacker.com (rebound to 127.0.0.1) would send `Host: attacker.com`.
+async fn reject_non_loopback_host(req: Request, next: Next) -> Response {
+    let host_ok = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(|host| {
+            let hostname = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host);
+            matches!(hostname, "127.0.0.1" | "localhost" | "[::1]" | "::1")
+        })
+        .unwrap_or(false);
+    if !host_ok {
+        return (StatusCode::FORBIDDEN, "invalid host").into_response();
+    }
+    next.run(req).await
 }
 
 async fn get_file_types() -> Json<serde_json::Value> {
@@ -194,12 +254,12 @@ struct ProgressItem {
 /// GET /tasks — returns all tasks with download progress info
 /// The browser extension polls this to show download progress
 async fn list_tasks(State(api): State<DesktopApiState>) -> impl IntoResponse {
-    let tasks = api
-        .state
-        .store
-        .lock()
-        .unwrap()
-        .list_tasks()
+    // The synchronous rusqlite scan is run off the async workers so a slow read
+    // (or a writer mid-commit) does not block a tokio worker or the download tasks
+    // that contend for the same store mutex.
+    let store = api.state.store.clone();
+    let tasks = tokio::task::spawn_blocking(move || store.safe_lock().list_tasks().unwrap_or_default())
+        .await
         .unwrap_or_default();
 
     // Merge with real-time progress from yt-dlp stderr parsing
@@ -350,7 +410,6 @@ async fn serve_file(
         header::CONTENT_LENGTH,
         length.to_string().try_into().unwrap(),
     );
-    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".try_into().unwrap());
     if partial {
         headers.insert(
             header::CONTENT_RANGE,

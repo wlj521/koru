@@ -65,7 +65,7 @@ pub(crate) async fn estimate_total_bytes(
             {
                 if let Some(total_str) = cr.split('/').nth(1) {
                     if let Ok(n) = total_str.trim().parse::<u64>() {
-                        total += n;
+                        total = total.saturating_add(n);
                         got += 1;
                         continue;
                     }
@@ -78,7 +78,7 @@ pub(crate) async fn estimate_total_bytes(
                 .and_then(|v| v.to_str().ok())
             {
                 if let Ok(n) = cl.trim().parse::<u64>() {
-                    total += n;
+                    total = total.saturating_add(n);
                     got += 1;
                 }
             }
@@ -88,17 +88,25 @@ pub(crate) async fn estimate_total_bytes(
         return 0;
     }
     let avg = total / got;
-    avg * segments.len() as u64
+    avg.saturating_mul(segments.len() as u64)
 }
 
 // ===== TS 文件校验 =====
 
 /// 检查文件是否像有效 TS（同步字节 0x47 出现在 0, 188, 376 位置）
 pub(crate) async fn looks_like_ts(path: &Path) -> bool {
-    if let Ok(buf) = tokio::fs::read(path).await {
-        return buf.len() > 188 * 3 && buf[0] == 0x47 && buf[188] == 0x47 && buf[376] == 0x47;
+    use tokio::io::AsyncReadExt;
+    let Ok(mut file) = tokio::fs::File::open(path).await else {
+        return false;
+    };
+    // Only the first 565 bytes are needed (sync bytes at 0/188/376). read_exact
+    // errors if the file is shorter, preserving the original `len > 188*3` gate,
+    // without reading the whole multi-MB segment into memory.
+    let mut buf = [0u8; 188 * 3 + 1];
+    if file.read_exact(&mut buf).await.is_err() {
+        return false;
     }
-    false
+    buf[0] == 0x47 && buf[188] == 0x47 && buf[376] == 0x47
 }
 
 // ===== 单分片下载 =====

@@ -36,6 +36,8 @@ pub(crate) struct ToolTaskRow {
 impl ToolStore {
     pub fn open(db_path: &Path) -> Result<Self, String> {
         let conn = Connection::open(db_path).map_err(|e| format!("open compress db: {e}"))?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
+            .map_err(|e| format!("set db pragmas: {e}"))?;
         let store = Self { conn };
         store.migrate()?;
         Ok(store)
@@ -145,16 +147,6 @@ impl ToolStore {
                 params![progress, task_id],
             )
             .map_err(|e| format!("update progress: {e}"))?;
-        Ok(())
-    }
-
-    pub fn update_file_size(&self, task_id: i64, file_size: u64) -> Result<(), String> {
-        self.conn
-            .execute(
-                "UPDATE tool_tasks SET file_size = ?1 WHERE id = ?2",
-                params![file_size as i64, task_id],
-            )
-            .map_err(|e| format!("update file size: {e}"))?;
         Ok(())
     }
 
