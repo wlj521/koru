@@ -1,5 +1,7 @@
 $ErrorActionPreference = "Stop"
 
+. (Join-Path $PSScriptRoot "copy-extension-assets.ps1")
+
 $root = Split-Path -Parent $PSScriptRoot
 $nmhDir = Join-Path $root "nmh"
 $extDir = Join-Path $root "extension"
@@ -20,6 +22,7 @@ if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
 # Build NMH
 Push-Location $nmhDir
 cargo build --release
+if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Error "NMH build failed"; exit 1 }
 Pop-Location
 
 if (Test-Path $resourceNmhDir) {
@@ -34,26 +37,11 @@ Copy-Item -LiteralPath (Join-Path $nmhDir "target\release\koru-nmh.exe") -Destin
 Write-Host "Building extension..."
 Push-Location $extDir
 pnpm build
+if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Error "extension build failed"; exit 1 }
 Pop-Location
 
-# Sync extension to resources
-if (Test-Path $resourceExtDir) {
-  Remove-Item -LiteralPath $resourceExtDir -Recurse -Force
-}
-
-Copy-Item -LiteralPath $extDir -Destination $resourceExtDir -Recurse
-
-# Clean up files that should not be bundled
-$cleanupDirs = @('node_modules', 'src')
-$cleanupFiles = @('pnpm-lock.yaml', 'tsconfig.json', 'package.json')
-foreach ($dir in $cleanupDirs) {
-  $target = Join-Path $resourceExtDir $dir
-  if (Test-Path $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-}
-foreach ($file in $cleanupFiles) {
-  $target = Join-Path $resourceExtDir $file
-  if (Test-Path $target) { Remove-Item -LiteralPath $target -Force }
-}
+# Sync extension runtime files to resources (see copy-extension-assets.ps1)
+Copy-ExtensionRuntimeAssets -Source $extDir -Destination $resourceExtDir
 
 Write-Host "Prepared browser assets:"
 Write-Host "  Native host: $resourceNmhDir"

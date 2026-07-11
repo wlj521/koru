@@ -41,13 +41,9 @@ pnpm extension:build
 
 # 构建并同步到本地安装目录
 pnpm extension:sync
-
-# 打包扩展（用于插件市场发布）
-powershell -ExecutionPolicy Bypass -File scripts/pack-extension.ps1
 ```
 
 - 扩展安装路径：`%LOCALAPPDATA%\Koru\Extension\`
-- 打包输出：`release/koru-extension-{版本号}.zip`
 
 ## 项目结构
 
