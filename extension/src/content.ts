@@ -146,8 +146,9 @@ function sanitizePlatformDetail(detail: PlatformVideoDetail): PlatformVideoDetai
     clean.formats = detail.formats
       .filter(format => format && typeof format === 'object')
       .slice(0, MAX_PLATFORM_FORMATS)
-      // Keep url-less formats (YouTube itag-only); drop unsafe-url ones.
-      .filter(format => format.url == null || isSafeCandidateUrl(format.url))
+      // Keep url-less formats (YouTube itag-only, incl. empty-string urls from
+      // SABR where the direct URL is absent); drop unsafe-url ones.
+      .filter(format => !format.url || isSafeCandidateUrl(format.url))
       .map(format => (format.audioUrl != null && !isSafeCandidateUrl(format.audioUrl)
         ? { ...format, audioUrl: undefined }
         : format))

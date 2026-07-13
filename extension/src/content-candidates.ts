@@ -236,8 +236,24 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
         capturedAt,
         subtitles: detail.subtitles,
       }))
+    // Standalone audio-only option: yt-dlp grabs bestaudio (m4a) via the page URL.
+    const audioCandidate: Candidate | null = formatCandidates.length > 0 ? {
+      url: youtubeSyntheticFormatUrl({ qualityLabel: '音频', format: 'm4a', mimeType: 'audio/mp4' }),
+      filename: `${title}.m4a`,
+      mimeType: 'audio/mp4',
+      source: platform,
+      qualityLabel: '音频',
+      container: 'm4a',
+      formatSelector: 'ba[ext=m4a]/ba',
+      pageUrl: effectivePageUrl,
+      referer: effectivePageUrl,
+      captureSource: 'player',
+      pageKey: detailPageKey,
+      capturedAt,
+      subtitles: detail.subtitles,
+    } : null
     return sortCandidateOptions(
-      mergeCandidateList([pageCandidate, ...formatCandidates].filter(Boolean) as Candidate[]),
+      mergeCandidateList([pageCandidate, ...formatCandidates, audioCandidate].filter(Boolean) as Candidate[]),
       platform,
     )
   }
