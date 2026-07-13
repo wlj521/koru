@@ -245,7 +245,7 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
   if (formats.length > 0) {
     return formats
       .filter(format => Boolean(format?.url))
-      .filter(format => !isLikelyAudioUrl(format.url || ''))
+      .filter(format => !isLikelyAudioUrl(format.url || '') || platform === 'douyin')
       .filter(format => !(format.url || '').startsWith('blob:'))
       .map(format => ({
         url: format.url!,
@@ -1005,7 +1005,7 @@ export function candidatesForVideo(video?: HTMLVideoElement) {
     ? [direct, ...getPlatformCandidates(), ...getCapturedCandidates(), ...getCandidates()]
     : [...getPlatformCandidates(), ...getCapturedCandidates(), ...getCandidates()]
   const merged = mergeCandidateList(items.filter(candidate =>
-    !isLikelyAudioUrl(candidate.url) && !isUnusableCandidate(candidate, platform)
+    (!isLikelyAudioUrl(candidate.url) || platform === 'douyin') && !isUnusableCandidate(candidate, platform)
   ))
   if (platform === 'douyin') {
     return sortCandidateOptions(douyinCandidatesForVideo(video, merged), platform)
@@ -1151,7 +1151,7 @@ export function menuCandidateOptions(items: Candidate[]) {
     return isYoutubePageCandidate(candidate)
       ? `youtube:page:${youtubePageUrl(candidate.url)}`
       : candidate.source === 'douyin'
-        ? `${candidate.source}:${quality}:${candidate.bitrate || 0}:${candidate.contentLength || 0}:${contentStableMediaUrl(candidate.url)}`
+        ? `${candidate.source}:${quality}:${urlKey}`
         : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${Boolean(candidate.audioUrl)}:${urlKey}`
   }
   const dedupe = (list: Candidate[]) => {

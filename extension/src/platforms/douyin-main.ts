@@ -291,11 +291,22 @@ function collectDouyinFormats(video: any): DouyinFormat[] {
   )
 }
 
+// The 原声/music track is a standalone downloadable .mp3 (aweme.music.play_url).
+// collectDouyinFormats deliberately skips music fields, so surface it here as the
+// audio option. For original-sound videos this is exactly the video's audio.
+function douyinMusicAudioFormat(aweme: any): DouyinFormat | null {
+  const url = pickAddressUrl(aweme?.music?.play_url)
+  if (!url || !/^https?:\/\//i.test(url)) return null
+  return { url, qualityLabel: '音频', width: 0, height: 0, bitrate: 0, contentLength: 0, format: 'mp3', mimeType: 'audio/mpeg' }
+}
+
 function detailFromAweme(aweme: any) {
   if (!aweme || typeof aweme !== 'object') return null
   const video = aweme.video || aweme.videoInfo || aweme
   const formats = collectDouyinFormats(video)
   if (formats.length === 0) return null
+  const audioFormat = douyinMusicAudioFormat(aweme)
+  if (audioFormat) formats.push(audioFormat)
 
   const awemeId = douyinAwemeId(aweme)
   const metadataTitle = cleanDouyinTitle(aweme.desc)
