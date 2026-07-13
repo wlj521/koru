@@ -435,7 +435,13 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
   const menu = document.createElement('div')
   menu.className = MENU_CLASS + ' vt-menu'
-  menu.style.height = `${Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))}px`
+  // Grow the menu to fit the options, but never taller than the viewport
+  // (it scrolls via overflow-y:auto when clamped on short screens).
+  const menuHeightPx = Math.min(
+    Math.max(58, visibleOptions.length * 50 + 12),
+    Math.max(160, window.innerHeight - 24),
+  )
+  menu.style.height = `${menuHeightPx}px`
 
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
   menu.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
@@ -478,7 +484,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
   const rect = button.getBoundingClientRect()
   const menuWidth = menu.offsetWidth || 280
-  const menuHeight = menu.offsetHeight || Math.min(360, Math.max(58, visibleOptions.length * 50 + 12))
+  const menuHeight = menu.offsetHeight || menuHeightPx
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
   window.setTimeout(() => document.addEventListener('pointerdown', closeCandidateMenuOnOutside, true), 0)

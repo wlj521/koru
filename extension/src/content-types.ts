@@ -31,4 +31,4 @@ export const BUTTON_CLASS = 'koru-download-button'
 export const MENU_CLASS = 'koru-candidate-menu'
 export const MIN_VIDEO_WIDTH = 180
 export const MIN_VIDEO_HEIGHT = 120
-export const MENU_OPTION_LIMIT = 10
+export const MENU_OPTION_LIMIT = 15

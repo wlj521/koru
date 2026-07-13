@@ -1,7 +1,7 @@
 import type { Candidate } from './types.js'
 import {
   PlatformFormat, PlatformVideoDetail,
-  MIN_VIDEO_WIDTH, MIN_VIDEO_HEIGHT,
+  MIN_VIDEO_WIDTH, MIN_VIDEO_HEIGHT, MENU_OPTION_LIMIT,
 } from './content-types.js'
 import { youtubePageUrl, youtubeVideoId, youtubePageKey } from './youtube-helpers.js'
 import {
@@ -1072,6 +1072,10 @@ function videoViewportScore(video: HTMLVideoElement) {
 
 // ===== Menu option utilities =====
 
+// Reserve up to this many menu slots for standalone audio options so they are
+// never fully crowded out by video formats when the menu hits MENU_OPTION_LIMIT.
+const AUDIO_RESERVED_SLOTS = 2
+
 export function formatBitrate(bitrate?: number) {
   if (!bitrate || bitrate <= 0) return ''
   return `${Math.round(bitrate / 1000)} kbps`
@@ -1134,29 +1138,44 @@ export function menuCandidateOptions(items: Candidate[]) {
     : platform !== 'youtube'
       ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
       : []
-  if (platform === 'bilibili') {
-    const videoItems = menuItems.filter(c => !candidateLooksAudioOnly(c))
-    const audioItems = menuItems.filter(c => candidateLooksAudioOnly(c))
-    if (audioItems.length > 0 && videoItems.length > 0) {
-      menuItems = [...videoItems, ...audioItems]
-    }
-  }
   if (platformFormats.length > 0) menuItems = platformFormats
+
   const seen = new Set<string>()
-  const result: Candidate[] = []
-  for (const candidate of menuItems) {
-    if (!isYoutubePageCandidate(candidate) && candidate.contentLength && candidate.contentLength < 100_000) continue
+  const belowMinSize = (candidate: Candidate) => {
+    const size = candidate.contentLength
+    return !isYoutubePageCandidate(candidate) && typeof size === 'number' && size > 0 && size < 100_000
+  }
+  const menuKey = (candidate: Candidate) => {
     const quality = candidate.qualityLabel || candidate.height || ''
     const urlKey = quality ? '' : contentStableMediaUrl(candidate.url)
-    const key = isYoutubePageCandidate(candidate)
+    return isYoutubePageCandidate(candidate)
       ? `youtube:page:${youtubePageUrl(candidate.url)}`
       : candidate.source === 'douyin'
         ? `${candidate.source}:${quality}:${candidate.bitrate || 0}:${candidate.contentLength || 0}:${contentStableMediaUrl(candidate.url)}`
         : `${candidate.source}:${quality}:${candidateExtension(candidate)}:${Boolean(candidate.audioUrl)}:${urlKey}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    result.push(candidate)
-    if (result.length >= 10) break
   }
-  return result.length > 0 ? result : menuItems.slice(0, 10)
+  const dedupe = (list: Candidate[]) => {
+    const out: Candidate[] = []
+    for (const candidate of list) {
+      if (belowMinSize(candidate)) continue
+      const key = menuKey(candidate)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(candidate)
+    }
+    return out
+  }
+
+  // Standalone 音频 options always score below every video format (video formats
+  // carry audioUrl), and platforms like bilibili expose one entry per
+  // resolution×codec — enough to fill all MENU_OPTION_LIMIT slots and push the
+  // audio option off the menu. Reserve a few slots so the best audio option(s)
+  // always survive the cap; video is still listed first, audio last.
+  const audioOptions = dedupe(menuItems.filter(candidateLooksAudioOnly))
+  const videoOptions = dedupe(menuItems.filter(candidate => !candidateLooksAudioOnly(candidate)))
+  const reservedAudio = Math.min(audioOptions.length, AUDIO_RESERVED_SLOTS)
+  const videoOut = videoOptions.slice(0, Math.max(0, MENU_OPTION_LIMIT - reservedAudio))
+  const audioOut = audioOptions.slice(0, MENU_OPTION_LIMIT - videoOut.length)
+  const result = [...videoOut, ...audioOut]
+  return result.length > 0 ? result : menuItems.slice(0, MENU_OPTION_LIMIT)
 }
