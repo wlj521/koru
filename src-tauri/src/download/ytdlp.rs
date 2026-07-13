@@ -242,11 +242,22 @@ pub(crate) async fn download_youtube_with_yt_dlp(
             .map_err(|e| format!("replace existing output: {e}"))?;
     }
 
-    let format_selector = task
-        .format_selector
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("bv*+ba/b");
+    // 从 destination 扩展名判断模式：.mp3 => 纯音频提取(音频选项)，否则视频。
+    let output_ext = destination
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4")
+        .to_ascii_lowercase();
+    let audio_only = output_ext == "mp3";
+
+    let format_selector = if audio_only {
+        "ba/b"
+    } else {
+        task.format_selector
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or("bv*+ba/b")
+    };
 
     // 使用 std::process::Command（确保 creation_flags 生效）
     let mut cmd = std::process::Command::new(&yt_dlp);
@@ -254,11 +265,6 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
                                     // 禁用 Python 缓冲，让 stderr 进度行实时输出
     cmd.env("PYTHONUNBUFFERED", "1");
-    // 从 destination 文件扩展名确定输出格式，确保与 filename 一致
-    let merge_format = destination
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp4");
     cmd.arg("--no-playlist")
         .arg("--no-warnings")
         .arg("--newline")
@@ -271,10 +277,20 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .arg("--ffmpeg-location")
         .arg(state.ffmpeg.binary())
         .arg("-f")
-        .arg(format_selector)
-        .arg("--merge-output-format")
-        .arg(merge_format)
-        .arg("-o")
+        .arg(format_selector);
+    if audio_only {
+        // 音频选项：下载 bestaudio 并转码为 mp3(-x)。不能用 --merge-output-format
+        // mp3——yt-dlp 只支持 avi/flv/mkv/mov/mp4/webm，传 mp3 会在参数解析阶段报错退出。
+        cmd.arg("-x")
+            .arg("--audio-format")
+            .arg("mp3")
+            .arg("--audio-quality")
+            .arg("2");
+    } else {
+        // 从 destination 扩展名确定合并容器，确保与 filename 一致
+        cmd.arg("--merge-output-format").arg(&output_ext);
+    }
+    cmd.arg("-o")
         .arg(destination)
         // 让 yt-dlp 在下载完成后打印最终落盘路径(扩展名可能被 yt-dlp 改变,如 .mp4 → .mkv),
         // 用以精确定位输出文件,替代不可靠的目录扫描启发式。

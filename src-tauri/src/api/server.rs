@@ -188,7 +188,12 @@ async fn create_download(
                 .filter(|value| is_youtube_page_url(value))
                 .unwrap_or(payload.url)
         }
-    } else if matches!(payload.platform.as_deref(), Some("bilibili")) && !has_bilibili_pair {
+    } else if matches!(payload.platform.as_deref(), Some("bilibili"))
+        && !has_bilibili_pair
+        // 音频(mp3)选项：保留候选项捕获到的音频直链(bilivideo m4s)，不要替换成
+        // 页面 URL——页面路径依赖 __playinfo__，现代 B站页面已不内嵌，会失败。
+        && payload.output_format.as_deref() != Some("mp3")
+    {
         payload
             .page_url
             .filter(|value| {

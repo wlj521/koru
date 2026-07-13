@@ -960,14 +960,10 @@ pub(crate) async fn maybe_finalize_audio_output(
     if meta.len() == 0 {
         return Err("audio output is empty".to_string());
     }
-    // 如果 MIME 类型已经是音频，跳过提取
-    if let Some(ref mime) = task.mime_type {
-        if mime.starts_with("audio/") {
-            return Ok(());
-        }
-    }
-    // 用 ffprobe 检查是否真的有视频轨需要提取，没有则跳过
-    if !state.ffmpeg.has_video_track(destination).await {
+    // 已是 mp3(如直链下载到的 mp3)则跳过，避免无谓重编码；否则把下载到的内容
+    // (整段视频，或纯音频 m4a/AAC/m4s)统一转成 mp3——extract_audio_to_mp3 只取
+    // 0:a:0，两种来源都适用。
+    if state.ffmpeg.first_audio_is_mp3(destination).await {
         return Ok(());
     }
     let mp3_temp = sidecar_path(destination, "audio.mp3");

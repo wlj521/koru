@@ -49,6 +49,12 @@ pub(crate) fn normalize_download_filename(
     mime_type: Option<&str>,
     output_format: Option<&str>,
 ) -> String {
+    // 音频选项统一转码为请求的音频容器（当前 mp3）。音频意图优先，避免下方
+    // 各平台的视频扩展名逻辑把 .mp3 改回 .mp4/.mkv。
+    if matches!(output_format, Some("mp3")) {
+        return force_extension(filename, "mp3");
+    }
+
     let lower_name = filename.to_ascii_lowercase();
     let lower_url = url.to_ascii_lowercase();
     if matches!(platform, Some("youtube")) {
@@ -125,4 +131,52 @@ pub(crate) fn force_extension(filename: &str, extension: &str) -> String {
         .filter(|value| !value.trim().is_empty())
         .unwrap_or("video");
     format!("{stem}.{extension}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mp3_output_format_forces_mp3_extension() {
+        // 音频选项：不论平台或来源扩展名，output_format=mp3 一律落成 .mp3
+        assert_eq!(
+            normalize_download_filename(
+                "song.m4a",
+                "https://www.youtube.com/watch?v=x",
+                Some("youtube"),
+                None,
+                Some("audio/mp4"),
+                Some("mp3"),
+            ),
+            "song.mp3"
+        );
+        assert_eq!(
+            normalize_download_filename(
+                "song.mp4",
+                "https://xxx.bilivideo.com/a.m4s",
+                Some("bilibili"),
+                None,
+                Some("audio/mp4"),
+                Some("mp3"),
+            ),
+            "song.mp3"
+        );
+    }
+
+    #[test]
+    fn youtube_video_normalizes_without_output_format() {
+        // 回归：无 output_format 时 youtube 视频扩展名逻辑不变
+        assert_eq!(
+            normalize_download_filename(
+                "clip.m4a",
+                "https://www.youtube.com/watch?v=x",
+                Some("youtube"),
+                None,
+                Some("video/mp4"),
+                None,
+            ),
+            "clip.mp4"
+        );
+    }
 }

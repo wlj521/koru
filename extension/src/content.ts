@@ -543,7 +543,7 @@ function sendDownloadCandidate(candidate: Candidate) {
       : douyinCurrentFilename(primaryVisibleVideo() || undefined) || candidate.filename)
     : candidate.filename
   const ext = filename.split('.').pop()?.toLowerCase() || ''
-  const outputFormat = (ext === 'mkv' || ext === 'mp4') ? ext : undefined
+  const outputFormat = (ext === 'mkv' || ext === 'mp4' || ext === 'mp3') ? ext : undefined
   void safeSendMessage({
     type: 'DOWNLOAD_NOW',
     url: effectiveDownloadUrl(candidate),

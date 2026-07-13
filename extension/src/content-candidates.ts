@@ -236,15 +236,16 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
         capturedAt,
         subtitles: detail.subtitles,
       }))
-    // Standalone audio-only option: yt-dlp grabs bestaudio (m4a) via the page URL.
+    // Standalone audio-only option: yt-dlp grabs bestaudio via the page URL and
+    // transcodes to mp3 (see download_youtube_with_yt_dlp audio mode).
     const audioCandidate: Candidate | null = formatCandidates.length > 0 ? {
-      url: youtubeSyntheticFormatUrl({ qualityLabel: '音频', format: 'm4a', mimeType: 'audio/mp4' }),
-      filename: `${title}.m4a`,
-      mimeType: 'audio/mp4',
+      url: youtubeSyntheticFormatUrl({ qualityLabel: '音频', format: 'mp3', mimeType: 'audio/mpeg' }),
+      filename: `${title}.mp3`,
+      mimeType: 'audio/mpeg',
       source: platform,
       qualityLabel: '音频',
-      container: 'm4a',
-      formatSelector: 'ba[ext=m4a]/ba',
+      container: 'mp3',
+      formatSelector: 'ba/b',
       pageUrl: effectivePageUrl,
       referer: effectivePageUrl,
       captureSource: 'player',
@@ -263,27 +264,33 @@ export function candidatesFromPlatformDetail(detail: PlatformVideoDetail): Candi
       .filter(format => Boolean(format?.url))
       .filter(format => !isLikelyAudioUrl(format.url || '') || platform === 'douyin')
       .filter(format => !(format.url || '').startsWith('blob:'))
-      .map(format => ({
-        url: format.url!,
-        filename: `${title}.mp4`,
-        mimeType: format.mimeType || 'video/mp4',
-        source: platform,
-        audioUrl: format.audioUrl || detail.audioUrl,
-        pageUrl: window.location.href,
-        referer: window.location.href,
-        height: format.height || 0,
-        fps: format.fps || 0,
-        bitrate: format.bandwidth || format.bitrate || 0,
-        contentLength: trustedContentSize(format.contentLength),
-        qualityLabel: normalizedQualityLabel(format.qualityLabel, format.height),
-        container: format.format,
-        captureSource: 'player',
-        awemeId,
-        pageKey,
-        titleKey,
-        capturedAt,
-        subtitles: detail.subtitles,
-      }))
+      .map(format => {
+        // 音频流(如 B站 DASH 音频): 产出 mp3(后端 download_direct_file 下载后转码)。
+        // 保留原始直链 url——它不是 isLikelyAudioUrl 命中的形态，能存活到下载。
+        const isAudio = format.qualityLabel === '音频'
+          || String(format.mimeType || '').toLowerCase().startsWith('audio/')
+        return {
+          url: format.url!,
+          filename: isAudio ? `${title}.mp3` : `${title}.mp4`,
+          mimeType: format.mimeType || 'video/mp4',
+          source: platform,
+          audioUrl: format.audioUrl || detail.audioUrl,
+          pageUrl: window.location.href,
+          referer: window.location.href,
+          height: format.height || 0,
+          fps: format.fps || 0,
+          bitrate: format.bandwidth || format.bitrate || 0,
+          contentLength: trustedContentSize(format.contentLength),
+          qualityLabel: normalizedQualityLabel(format.qualityLabel, format.height),
+          container: isAudio ? 'mp3' : format.format,
+          captureSource: 'player',
+          awemeId,
+          pageKey,
+          titleKey,
+          capturedAt,
+          subtitles: detail.subtitles,
+        }
+      })
   }
 
   if (detail.url && !isLikelyAudioUrl(detail.url) && !detail.url.startsWith('blob:')) {

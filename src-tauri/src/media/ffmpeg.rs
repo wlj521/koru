@@ -97,17 +97,17 @@ impl Ffmpeg {
         cmd
     }
 
-    /// 用 ffprobe 检查文件是否包含视频轨
-    pub async fn has_video_track(&self, input: &Path) -> bool {
+    /// 用 ffprobe 检查首条音轨是否已是 mp3 编码（是则无需再转码为 mp3）
+    pub async fn first_audio_is_mp3(&self, input: &Path) -> bool {
         let ffprobe_bin = ffprobe_path_from(&self.bin);
         let result = Command::new(&ffprobe_bin)
             .args([
                 "-v",
                 "quiet",
                 "-select_streams",
-                "v:0",
+                "a:0",
                 "-show_entries",
-                "stream=codec_type",
+                "stream=codec_name",
                 "-of",
                 "csv=p=0",
                 &input.to_string_lossy(),
@@ -117,11 +117,10 @@ impl Ffmpeg {
             .output()
             .await;
         match result {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                stdout.contains("video")
-            }
-            Err(_) => true, // ffprobe 失败时保守处理，不跳过
+            Ok(output) => String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .eq_ignore_ascii_case("mp3"),
+            Err(_) => false, // ffprobe 失败时保守处理，走转码
         }
     }
 
