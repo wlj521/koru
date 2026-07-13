@@ -428,20 +428,19 @@ function qualityTier(label: string): string {
   return 'default'
 }
 
-function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
+function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], video?: HTMLVideoElement) {
   closeCandidateMenu()
   const visibleOptions = menuCandidateOptions(options)
   if (visibleOptions.length === 0) return
 
   const menu = document.createElement('div')
   menu.className = MENU_CLASS + ' vt-menu'
-  // Grow the menu to fit the options, but never taller than the viewport
-  // (it scrolls via overflow-y:auto when clamped on short screens).
-  const menuHeightPx = Math.min(
-    Math.max(58, visibleOptions.length * 50 + 12),
-    Math.max(160, window.innerHeight - 24),
-  )
-  menu.style.height = `${menuHeightPx}px`
+  // Cap the menu at the video frame height (clamped to the viewport). Height is
+  // left to the content (auto) so the menu hugs its items with no trailing blank
+  // space; once it exceeds this cap, overflow-y:auto shows a scrollbar.
+  const videoHeight = Math.round(video?.getBoundingClientRect().height || 0)
+  const viewportCap = Math.max(160, window.innerHeight - 24)
+  menu.style.maxHeight = `${videoHeight > 0 ? Math.min(videoHeight, viewportCap) : viewportCap}px`
 
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
   menu.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
@@ -484,7 +483,7 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[]) {
 
   const rect = button.getBoundingClientRect()
   const menuWidth = menu.offsetWidth || 280
-  const menuHeight = menu.offsetHeight || menuHeightPx
+  const menuHeight = menu.offsetHeight
   menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth))}px`
   menu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6))}px`
   window.setTimeout(() => document.addEventListener('pointerdown', closeCandidateMenuOnOutside, true), 0)
@@ -584,7 +583,7 @@ async function downloadVideo(video: HTMLVideoElement, button: HTMLButtonElement)
     sendDownloadCandidate(options[0])
     return
   }
-  showCandidateMenu(button, options)
+  showCandidateMenu(button, options, video)
 }
 
 // ===== Scheduling & observers =====
