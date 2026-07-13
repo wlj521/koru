@@ -11,7 +11,6 @@ import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
 import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
 import ToolsWindow from './components/tools/ToolsWindow.vue'
 import PlayerWindow from './components/player/PlayerWindow.vue'
-import SnowEffect from './components/SnowEffect.vue'
 
 const store = useDownloadStore()
 const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -46,7 +45,6 @@ onBeforeUnmount(() => {
   <ToolsWindow v-else-if="windowMode === 'tools'" />
   <PlayerWindow v-else-if="windowMode === 'player'" />
   <template v-else>
-    <SnowEffect />
     <main class="app-shell">
     <section class="toolbar glass" aria-label="下载工具栏">
       <ToolBar />
