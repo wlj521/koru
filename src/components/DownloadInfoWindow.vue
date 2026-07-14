@@ -347,7 +347,7 @@ onMounted(() => {
       <form class="form-body" @submit.prevent="confirmDownload(true)">
         <label class="field-row">
           <span class="field-label">URL</span>
-          <input v-model="url" class="field-control mono" :title="url" />
+          <input :value="url" class="field-control mono" :title="url" readonly />
         </label>
 
         <div class="field-row category-row">

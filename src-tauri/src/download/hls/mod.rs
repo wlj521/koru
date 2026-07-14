@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 use crate::download::http::{apply_media_headers, media_http_client};
 use crate::download::types::{DownloadProgress, DownloadResult};
@@ -65,11 +65,34 @@ pub(crate) async fn download_hls_with_ffmpeg(
         return Err("m3u8 解析失败：未找到任何分片".to_string());
     }
 
-    // 非简单 TS 流（加密/fMP4）→ 暂不支持并发下载
-    // discontinuity（广告分界标记）不阻止下载，因为分片格式通常一致
-    if playlist.has_encryption || playlist.has_fmp4 {
-        return Err("检测到加密或复杂 HLS 流，当前版本暂不支持此类型的并发下载".to_string());
+    // fMP4 流（#EXT-X-MAP）→ 回退到 ffmpeg 原生处理（分片格式不兼容简单拼接）
+    if playlist.has_fmp4 {
+        return download_hls_with_ffmpeg_native(
+            state,
+            task,
+            &base_url,
+            destination,
+            referer,
+            request_headers,
+            playlist.total_duration,
+            &cancel,
+        )
+        .await;
     }
+
+    // AES-128 加密流 → 下载密钥后走并发下载 + 解密
+    let encryption_key: Option<Vec<u8>> = if playlist.has_encryption {
+        if let Some(ref key_url) = playlist.encryption_key_url {
+            Some(
+                fetch_encryption_key(&client, key_url, platform, referer, request_headers)
+                    .await?,
+            )
+        } else {
+            return Err("HLS 流标记为加密但未找到密钥 URL".to_string());
+        }
+    } else {
+        None
+    };
 
     state.store.safe_lock().update_progress(task.id, 0)?;
     // 预估总字节：下载前先取前几个分片的大小估算平均，再乘总数。
@@ -96,6 +119,7 @@ pub(crate) async fn download_hls_with_ffmpeg(
         .map_err(|e| format!("create segment dir: {e}"))?;
 
     let concurrency = types::HlsConcurrencyState::new(8, 20);
+    let encryption_iv = playlist.encryption_iv.clone();
     let downloaded_bytes = concurrent::download_segments_concurrent(
         state,
         task.id,
@@ -108,6 +132,8 @@ pub(crate) async fn download_hls_with_ffmpeg(
         request_headers,
         &cancel,
         &concurrency,
+        &encryption_key,
+        &encryption_iv,
     )
     .await?;
 
@@ -183,6 +209,34 @@ pub(crate) async fn download_hls_with_ffmpeg(
     );
 
     Ok(DownloadResult::Completed(final_bytes))
+}
+
+// ===== AES-128 密钥获取 =====
+
+/// 下载 AES-128 加密密钥（16 字节）。
+async fn fetch_encryption_key(
+    client: &reqwest::Client,
+    key_url: &str,
+    platform: Option<&str>,
+    referer: Option<&str>,
+    request_headers: Option<&str>,
+) -> Result<Vec<u8>, String> {
+    let resp = apply_media_headers(client.get(key_url), key_url, platform, referer, request_headers)
+        .send()
+        .await
+        .map_err(|e| format!("获取加密密钥失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("获取加密密钥 HTTP {}", resp.status()));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("读取加密密钥失败: {e}"))?
+        .to_vec();
+    if bytes.len() != 16 {
+        return Err(format!("加密密钥长度异常: {} 字节（应为 16）", bytes.len()));
+    }
+    Ok(bytes)
 }
 
 // ===== Playlist 解析（含 master 穿透）=====
@@ -295,6 +349,8 @@ async fn parse_media_playlist(
     let mut has_encryption = false;
     let mut has_fmp4 = false;
     let mut current_duration: Option<f64> = None;
+    let mut encryption_key_url: Option<String> = None;
+    let mut encryption_iv: Option<String> = None;
 
     for line in text.lines() {
         let line = line.trim();
@@ -311,9 +367,27 @@ async fn parse_media_playlist(
             }
             continue;
         }
-        // 检测复杂流标记
+        // 解析 #EXT-X-KEY：提取 METHOD、URI、IV
         if line.starts_with("#EXT-X-KEY") && !line.contains("METHOD=NONE") {
             has_encryption = true;
+            // 提取 URI="..."
+            if let Some(uri_start) = line.find("URI=\"") {
+                let rest = &line[uri_start + 5..];
+                if let Some(uri_end) = rest.find('"') {
+                    let key_uri = rest[..uri_end].to_string();
+                    let resolved = resolve_url(base, &key_uri).unwrap_or(key_uri);
+                    encryption_key_url = Some(resolved);
+                }
+            }
+            // 提取 IV=0x...
+            if let Some(iv_start) = line.find("IV=0x") {
+                let hex_str = &line[iv_start + 5..];
+                let hex_clean: String = hex_str
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect();
+                encryption_iv = Some(hex_clean);
+            }
         }
         if line.starts_with("#EXT-X-MAP") {
             has_fmp4 = true;
@@ -337,6 +411,8 @@ async fn parse_media_playlist(
         total_duration,
         has_encryption,
         has_fmp4,
+        encryption_key_url,
+        encryption_iv,
     })
 }
 
@@ -373,3 +449,212 @@ async fn concat_segments(seg_dir: &Path, count: usize, output: &Path) -> Result<
         .map_err(|e| format!("flush 合并文件: {e}"))?;
     Ok(())
 }
+
+// ===== ffmpeg 原生 HLS 回退（加密/fMP4 流）=====
+
+/// 加密或 fMP4 流：并发下载器无法处理，回退到 ffmpeg 原生 HLS 拉流。
+/// ffmpeg 会自动处理 AES-128 解密、master playlist 选择、分片下载和 remux。
+#[allow(clippy::too_many_arguments)]
+async fn download_hls_with_ffmpeg_native(
+    state: &AppState,
+    task: &TaskRow,
+    base_url: &str,
+    destination: &Path,
+    referer: Option<&str>,
+    request_headers: Option<&str>,
+    total_duration: f64,
+    cancel: &Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    if !state.ffmpeg.is_available() {
+        return Err("ffmpeg 不可用，无法下载加密 HLS 流".to_string());
+    }
+
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+
+    state.store.safe_lock().update_progress(task.id, 0)?;
+
+    // 构建 ffmpeg -headers：把 referer、自定义 headers 传给 ffmpeg。
+    let mut ffmpeg_headers = String::new();
+    if let Some(r) = referer {
+        if !r.is_empty() {
+            ffmpeg_headers.push_str(&format!("Referer: {r}\r\n"));
+        }
+    }
+    if let Some(h) = request_headers {
+        for line in h.lines() {
+            let line = line.trim();
+            if !line.is_empty() {
+                ffmpeg_headers.push_str(line);
+                ffmpeg_headers.push_str("\r\n");
+            }
+        }
+    }
+
+    let mut args: Vec<&str> = vec!["-y", "-hide_banner", "-progress", "pipe:1"];
+
+    if !ffmpeg_headers.is_empty() {
+        args.push("-headers");
+        // Safety: ffmpeg_headers lives in this scope and is not moved.
+        args.push(&ffmpeg_headers);
+    }
+
+    args.push("-i");
+    args.push(base_url);
+    args.push("-c");
+    args.push("copy");
+    args.push("-movflags");
+    args.push("+faststart");
+    args.push(destination.to_str().unwrap_or("output.mp4"));
+
+    let mut cmd = tokio::process::Command::new(state.ffmpeg.binary());
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    let mut child = cmd
+        .args(&args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("启动 ffmpeg 失败: {e}"))?;
+
+    let child_id = child.id();
+    let cancel_clone = Arc::clone(cancel);
+
+    // 从 stderr 读取总时长（Duration: 00:07:19.87），从 stdout 读取进度（out_time_us）。
+    let stderr = child.stderr.take();
+    let stdout = child.stdout.take();
+    let state_for_monitor = state.clone();
+    let task_id_for_monitor = task.id;
+    let total_duration_for_monitor = total_duration;
+
+    let monitor = tokio::spawn(async move {
+        // 总时长已从 m3u8 playlist 获取，无需从 stderr 解析。
+        // 丢弃 stderr（ffmpeg 的日志输出）。
+        drop(stderr);
+
+        // 逐行读取 stdout（-progress pipe:1 输出），支持取消中断。
+        if let Some(s) = stdout {
+            let mut reader = tokio::io::BufReader::new(s);
+            let mut current_time_us: u64 = 0;
+            let mut total_size: u64 = 0;
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let read_fut = reader.read_line(&mut line);
+                tokio::select! {
+                    biased;
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {
+                        if cancel_clone.load(Ordering::SeqCst) {
+                            if let Some(id) = child_id {
+                                let _ = tokio::process::Command::new("taskkill")
+                                    .args(["/F", "/PID", &id.to_string()])
+                                    .output()
+                                    .await;
+                            }
+                            break;
+                        }
+                    }
+                    result = read_fut => {
+                        match result {
+                            Ok(0) => break, // EOF
+                            Ok(_) => {
+                                let trimmed = line.trim();
+                                if let Some(val) = trimmed.strip_prefix("out_time_us=") {
+                                    current_time_us = val.trim().parse().unwrap_or(0);
+                                }
+                                if let Some(val) = trimmed.strip_prefix("total_size=") {
+                                    total_size = val.trim().parse().unwrap_or(0);
+                                }
+                                if trimmed.starts_with("progress=") && total_duration_for_monitor > 0.0 {
+                                    let current_secs = current_time_us as f64 / 1_000_000.0;
+                                    let pct = (current_secs / total_duration_for_monitor * 100.0).min(99.0);
+                                    // 动态估算总大小：按已写字节/已下载时长外推到总时长，
+                                    // 让"文件大小"随下载收敛到真实值。
+                                    let dynamic_total = if current_secs > 0.0 {
+                                        (total_size as f64 / current_secs
+                                            * total_duration_for_monitor)
+                                            .round() as u64
+                                    } else {
+                                        total_size
+                                    };
+                                    {
+                                        let store = state_for_monitor.store.safe_lock();
+                                        let _ =
+                                            store.update_progress(task_id_for_monitor, total_size);
+                                        let _ = store
+                                            .update_total_size(task_id_for_monitor, dynamic_total);
+                                    }
+                                    // total_segments=1 触发 get_task 的 HLS overlay → 前端走时长进度；
+                                    // total_bytes=0 避免 overlay 用 max() 覆盖上面写入的动态总大小。
+                                    state_for_monitor.task_progress.safe_lock().insert(
+                                        task_id_for_monitor,
+                                        DownloadProgress {
+                                            total_bytes: 0,
+                                            downloaded_bytes: total_size,
+                                            percent: pct,
+                                            phase: "downloading".to_string(),
+                                            message: format!("ffmpeg 正在下载... {pct:.0}%"),
+                                            total_segments: 1,
+                                            total_duration: total_duration_for_monitor,
+                                            finished_duration: current_secs,
+                                            ..Default::default()
+                                        },
+                                    );
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // 等待 ffmpeg 完成。
+    let status = child.wait().await.map_err(|e| format!("ffmpeg 等待: {e}"))?;
+    let _ = monitor.await;
+
+    if cancel.load(Ordering::SeqCst) {
+        return Err("__paused__".to_string());
+    }
+
+    if !status.success() {
+        return Err(format!(
+            "ffmpeg HLS 下载失败 (exit {:?})",
+            status.code(),
+        ));
+    }
+
+    // 完成上报：用最终文件实际大小。
+    let final_bytes = tokio::fs::metadata(destination)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
+    if final_bytes > 0 && final_bytes != task.total_size {
+        state
+            .store
+            .safe_lock()
+            .update_total_size(task.id, final_bytes)?;
+    }
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_bytes)?;
+    state.task_progress.safe_lock().insert(
+        task.id,
+        DownloadProgress {
+            total_bytes: final_bytes,
+            downloaded_bytes: final_bytes,
+            percent: 100.0,
+            phase: "completed".to_string(),
+            message: "已完成".to_string(),
+            ..Default::default()
+        },
+    );
+
+    Ok(DownloadResult::Completed(final_bytes))
+}
+

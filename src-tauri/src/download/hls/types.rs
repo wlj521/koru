@@ -20,6 +20,10 @@ pub(crate) struct HlsPlaylist {
     pub has_encryption: bool,
     /// 是否有 fMP4 分片（#EXT-X-MAP）
     pub has_fmp4: bool,
+    /// AES-128 加密密钥 URL（从 #EXT-X-KEY:URI= 解析）
+    pub encryption_key_url: Option<String>,
+    /// AES-128 初始化向量（从 #EXT-X-KEY:IV= 解析，十六进制字符串）
+    pub encryption_iv: Option<String>,
 }
 
 /// 分片下载成功结果

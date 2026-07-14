@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use aes::cipher::{BlockDecrypt, KeyInit};
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
@@ -124,6 +125,8 @@ pub(crate) async fn download_one_segment(
     referer: Option<&str>,
     request_headers: Option<&str>,
     cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    encryption_key: Option<&Vec<u8>>,
+    encryption_iv: Option<&String>,
 ) -> Result<SegmentOk, SegmentErr> {
     let part_path = seg_dir.join(format!("{:06}.ts", index));
     let tmp_path = seg_dir.join(format!("{:06}.ts.part", index));
@@ -182,24 +185,43 @@ pub(crate) async fn download_one_segment(
     }
 
     let result = async {
-        let mut file = tokio::fs::File::create(&tmp_path)
-            .await
-            .map_err(|e| format!("创建临时文件: {e}"))?;
         let mut stream = resp.bytes_stream();
-        let mut written = 0u64;
 
-        while let Some(chunk) = stream.next().await {
-            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err("__paused__".to_string());
+        // 加密流：需完整密文才能解密，先缓冲再解密写入；
+        // 非加密流：边收边写，不整段驻留内存。
+        let written = if let Some(key) = encryption_key {
+            let mut buf = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err("__paused__".to_string());
+                }
+                buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
             }
-            let c = chunk.map_err(|e| format!("读取数据: {e}"))?;
-            file.write_all(&c)
+            let data = decrypt_aes128_cbc(&buf, key, encryption_iv, index)?;
+            let mut file = tokio::fs::File::create(&tmp_path)
+                .await
+                .map_err(|e| format!("创建临时文件: {e}"))?;
+            file.write_all(&data)
                 .await
                 .map_err(|e| format!("写入数据: {e}"))?;
-            written += c.len() as u64;
-        }
-        file.flush().await.map_err(|e| format!("flush: {e}"))?;
-        drop(file);
+            file.flush().await.map_err(|e| format!("flush: {e}"))?;
+            data.len() as u64
+        } else {
+            let mut file = tokio::fs::File::create(&tmp_path)
+                .await
+                .map_err(|e| format!("创建临时文件: {e}"))?;
+            let mut written = 0u64;
+            while let Some(chunk) = stream.next().await {
+                if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err("__paused__".to_string());
+                }
+                let c = chunk.map_err(|e| format!("读取数据: {e}"))?;
+                file.write_all(&c).await.map_err(|e| format!("写入数据: {e}"))?;
+                written += c.len() as u64;
+            }
+            file.flush().await.map_err(|e| format!("flush: {e}"))?;
+            written
+        };
 
         if !looks_like_ts(&tmp_path).await {
             let _ = tokio::fs::remove_file(&tmp_path).await;
@@ -251,6 +273,8 @@ pub(crate) async fn download_segments_concurrent(
     request_headers: Option<&str>,
     cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     concurrency: &HlsConcurrencyState,
+    encryption_key: &Option<Vec<u8>>,
+    encryption_iv: &Option<String>,
 ) -> Result<u64, String> {
     let mut pending: VecDeque<usize> = (0..playlist.segments.len()).collect();
     let mut running: FuturesUnordered<_> = FuturesUnordered::new();
@@ -304,6 +328,8 @@ pub(crate) async fn download_segments_concurrent(
             let platform = platform.map(str::to_string);
             let referer = referer.map(str::to_string);
             let request_headers = request_headers.map(str::to_string);
+            let key = encryption_key.clone();
+            let iv_hex = encryption_iv.clone();
 
             running.push(tokio::spawn(async move {
                 download_one_segment(
@@ -317,6 +343,8 @@ pub(crate) async fn download_segments_concurrent(
                     referer.as_deref(),
                     request_headers.as_deref(),
                     &cancel,
+                    key.as_ref(),
+                    iv_hex.as_ref(),
                 )
                 .await
             }));
@@ -465,10 +493,18 @@ pub(crate) fn report_segment_progress(
         (0.0, "下载中...".to_string())
     };
 
-    let _ = state
-        .store
-        .safe_lock()
-        .update_progress(task_id, downloaded_bytes);
+    {
+        let store = state.store.safe_lock();
+        let _ = store.update_progress(task_id, downloaded_bytes);
+        // 动态估算总大小：按"已下载字节 / 已完成时长 × 总时长"外推，让前端"文件大小"
+        // 随下载收敛到真实值。这样 已下载/文件大小 == 已完成时长/总时长 == 进度条百分比，
+        // 三者自洽，消除静态估算与实际不符导致的"进度不准"。
+        if is_vod && finished_duration > 0.0 && total_duration > 0.0 && downloaded_bytes > 0 {
+            let dynamic_total =
+                (downloaded_bytes as f64 / finished_duration * total_duration).round() as u64;
+            let _ = store.update_total_size(task_id, dynamic_total);
+        }
+    }
     state.task_progress.safe_lock().insert(
         task_id,
         DownloadProgress {
@@ -523,9 +559,155 @@ pub(crate) fn set_phase(
         .update_progress(task_id, downloaded_bytes);
 }
 
+// ===== AES-128-CBC 解密（HLS 加密分片）=====
+
+/// AES-128-CBC 解密 HLS 分片（IV 规则见 [`compute_segment_iv`]）。
+fn decrypt_aes128_cbc(
+    data: &[u8],
+    key: &[u8],
+    iv_hex: Option<&String>,
+    segment_index: usize,
+) -> Result<Vec<u8>, String> {
+    if key.len() != 16 {
+        return Err(format!("加密密钥长度异常: {}（应为 16）", key.len()));
+    }
+    if data.len() % 16 != 0 {
+        return Err(format!("加密分片大小不是 16 的倍数: {}", data.len()));
+    }
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let iv = compute_segment_iv(iv_hex.map(|s| s.as_str()), segment_index)?;
+
+    // CBC 模式手动解密：逐块 AES 解密 + XOR 前一个密文块
+    let key_arr: [u8; 16] = key[..16].try_into().unwrap();
+    let aes_cipher = aes::Aes128::new(&key_arr.into());
+
+    let mut plaintext = vec![0u8; data.len()];
+    let mut prev_ciphertext = iv;
+
+    for (i, chunk) in data.chunks(16).enumerate() {
+        let mut ciphertext_block = [0u8; 16];
+        ciphertext_block.copy_from_slice(chunk);
+
+        // AES 解密当前密文块（decrypt_block 接受 &mut [u8; 16] 通过 Into 转换）
+        let mut block_arr = ciphertext_block;
+        aes_cipher.decrypt_block((&mut block_arr).into());
+
+        // XOR 前一个密文块（CBC 模式）
+        let out_start = i * 16;
+        for j in 0..16 {
+            plaintext[out_start + j] = block_arr[j] ^ prev_ciphertext[j];
+        }
+        prev_ciphertext = ciphertext_block;
+    }
+
+    // PKCS7 去填充
+    strip_pkcs7(&plaintext)
+}
+
+/// 计算 HLS 分片的 AES-128-CBC 解密 IV（RFC 8216 §5.2）。
+///
+/// - m3u8 的 `#EXT-X-KEY` 提供了 IV → 所有分片直接使用该 IV，**不做任何 XOR**。
+/// - 未提供 IV → 用分片媒体序号（这里即分片索引）作为 128-bit big-endian IV。
+fn compute_segment_iv(iv_hex: Option<&str>, segment_index: usize) -> Result<[u8; 16], String> {
+    let mut iv = [0u8; 16];
+    match iv_hex {
+        Some(hex) => {
+            let hex = hex.trim().trim_start_matches("0x").trim_start_matches("0X");
+            let decoded = hex::decode(hex).map_err(|e| format!("IV hex 解码失败: {e}"))?;
+            let len = decoded.len().min(16);
+            // 右对齐填入（IV 不足 16 字节时高位补 0）
+            iv[16 - len..].copy_from_slice(&decoded[..len]);
+        }
+        None => {
+            let idx_bytes = (segment_index as u64).to_be_bytes();
+            iv[8..].copy_from_slice(&idx_bytes);
+        }
+    }
+    Ok(iv)
+}
+
+/// PKCS7 去填充
+fn strip_pkcs7(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.is_empty() {
+        return Ok(data.to_vec());
+    }
+    let pad = *data.last().ok_or("空数据")? as usize;
+    if pad == 0 || pad > 16 || pad > data.len() {
+        return Err(format!("无效 PKCS7 填充: {pad}"));
+    }
+    if data[data.len() - pad..].iter().any(|&b| b as usize != pad) {
+        return Err("PKCS7 填充校验失败".to_string());
+    }
+    Ok(data[..data.len() - pad].to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_compute_segment_iv_explicit() {
+        // 有显式 IV：所有分片使用同一 IV，不受 index 影响（RFC 8216 §5.2）
+        let iv_hex = "2518c308aafd82b74e492efacf50a7d7";
+        let iv0 = compute_segment_iv(Some(iv_hex), 0).unwrap();
+        let iv1 = compute_segment_iv(Some(iv_hex), 1).unwrap();
+        let iv99 = compute_segment_iv(Some(iv_hex), 99).unwrap();
+        assert_eq!(iv0, iv1);
+        assert_eq!(iv0, iv99);
+        assert_eq!(
+            iv0,
+            [
+                0x25, 0x18, 0xc3, 0x08, 0xaa, 0xfd, 0x82, 0xb7, 0x4e, 0x49, 0x2e, 0xfa, 0xcf, 0x50,
+                0xa7, 0xd7,
+            ]
+        );
+        // 带 0x 前缀也应正确解析
+        assert_eq!(
+            compute_segment_iv(Some("0x2518c308aafd82b74e492efacf50a7d7"), 0).unwrap(),
+            iv0
+        );
+    }
+
+    #[test]
+    fn test_compute_segment_iv_implicit() {
+        // 无显式 IV：分片媒体序号作为 128-bit big-endian IV
+        assert_eq!(compute_segment_iv(None, 0).unwrap(), [0u8; 16]);
+        let mut expect1 = [0u8; 16];
+        expect1[15] = 1;
+        assert_eq!(compute_segment_iv(None, 1).unwrap(), expect1);
+        let mut expect258 = [0u8; 16];
+        expect258[14] = 1;
+        expect258[15] = 2;
+        assert_eq!(compute_segment_iv(None, 258).unwrap(), expect258);
+    }
+
+    #[test]
+    fn test_decrypt_real_segment_first_block_is_ts_sync() {
+        // 真实加密源（index=1 分片）：key + 显式 IV + 首个密文块，
+        // 解密后应为有效 MPEG-TS：首字节 0x47（同步字节）。
+        // 用固定 IV（正确）解出的首块第 16 字节为 0xff；旧的错误逻辑(IV XOR index)
+        // 会得到 0xfe，因此这里同时锁定 0xff 以证明"显式 IV 不再 XOR 序号"。
+        use aes::cipher::{BlockDecrypt, KeyInit};
+        let key = hex::decode("03b6008d2747f3b2f4db5ca8788527ba").unwrap();
+        let c0 = hex::decode("55254f35395c10c982df70d498ab8d37").unwrap();
+        let iv = compute_segment_iv(Some("2518c308aafd82b74e492efacf50a7d7"), 1).unwrap();
+
+        let key_arr: [u8; 16] = key.try_into().unwrap();
+        let cipher = aes::Aes128::new(&key_arr.into());
+        let mut block: [u8; 16] = c0.try_into().unwrap();
+        cipher.decrypt_block((&mut block).into());
+        for i in 0..16 {
+            block[i] ^= iv[i];
+        }
+        assert_eq!(block[0], 0x47, "解密首字节应为 TS 同步字节 0x47");
+        assert_eq!(
+            block[15], 0xff,
+            "固定 IV 解出的首块第 16 字节应为 0xff（openssl 参照）"
+        );
+    }
 
     #[test]
     fn test_parse_extinf_duration() {
