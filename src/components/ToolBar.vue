@@ -72,14 +72,6 @@ async function openGuide() {
   await invoke('open_user_guide')
 }
 
-async function openTools() {
-  try {
-    await invoke('open_tools_window')
-  } catch (e) {
-    console.error('Failed to open compress window:', e)
-  }
-}
-
 </script>
 
 <template>
@@ -164,17 +156,6 @@ async function openTools() {
           <path d="M21 12a9 9 0 1 1-6.22-8.56"/>
         </svg>
         <span>全部删除</span>
-      </button>
-    </div>
-
-    <div class="toolbar-divider"></div>
-
-    <div class="toolbar-group">
-      <button class="tb-btn" type="button" title="工具" @click="openTools">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-        </svg>
-        <span>工具</span>
       </button>
     </div>
 

@@ -7,7 +7,6 @@ mod native_titlebar;
 mod player;
 mod system;
 mod task;
-mod tools;
 mod utils;
 mod window;
 
@@ -32,13 +31,9 @@ use crate::download::http::{
 };
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
+use crate::media::transcode::{cancel_task_transcode, run_task_transcode, MediaJobs};
 use crate::player::commands::{list_audio_tasks, open_player_window};
 use crate::task::store::{TaskRow, TaskStore};
-use crate::tools::commands::{
-    add_tool_tasks, cancel_tool, cleanup_tool_tasks, delete_tool_task, list_tool_tasks,
-    open_tools_window, start_tools, ToolState,
-};
-use crate::tools::store::ToolStore;
 use crate::utils::browser::{
     auto_update_extension, build_browser_integration_info, open_browser_extension_page, open_path,
     reveal_path, BrowserIntegrationInfo,
@@ -59,6 +54,8 @@ pub(crate) struct AppState {
     store: Arc<Mutex<TaskStore>>,
     ffmpeg: Ffmpeg,
     running: Arc<Mutex<HashMap<i64, Arc<AtomicBool>>>>,
+    /// 右键菜单转码任务的取消标志表：job_id -> cancel flag
+    media_jobs: MediaJobs,
     pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
     extension_updated: Arc<AtomicBool>,
     pub(crate) task_progress: Arc<Mutex<HashMap<i64, DownloadProgress>>>,
@@ -77,6 +74,7 @@ impl AppState {
             store: Arc::new(Mutex::new(store)),
             ffmpeg,
             running: Arc::new(Mutex::new(HashMap::new())),
+            media_jobs: Arc::new(Mutex::new(HashMap::new())),
             pending_downloads: Arc::new(Mutex::new(HashMap::new())),
             extension_updated: Arc::new(AtomicBool::new(false)),
             task_progress: Arc::new(Mutex::new(HashMap::new())),
@@ -734,14 +732,6 @@ pub fn run() {
     let api_state = app_state.clone();
     let window_event_state = app_state.clone();
 
-    let tools_db_path = dirs_next::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Koru")
-        .join("tools.db");
-    std::fs::create_dir_all(tools_db_path.parent().unwrap()).ok();
-    let tools_store = ToolStore::open(&tools_db_path).expect("failed to init tools store");
-    let tools_state = ToolState::new(tools_store, &app_state.ffmpeg);
-
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -757,7 +747,6 @@ pub fn run() {
             }
         }))
         .manage(app_state)
-        .manage(tools_state)
         .invoke_handler(tauri::generate_handler![
             fetch_file_info,
             default_download_dir,
@@ -787,13 +776,8 @@ pub fn run() {
             get_file_types,
             save_file_types,
             list_subtitles,
-            open_tools_window,
-            add_tool_tasks,
-            start_tools,
-            cancel_tool,
-            list_tool_tasks,
-            cleanup_tool_tasks,
-            delete_tool_task,
+            run_task_transcode,
+            cancel_task_transcode,
             native_titlebar::apply_native_titlebar_theme,
             open_player_window,
             list_audio_tasks,

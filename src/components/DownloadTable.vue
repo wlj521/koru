@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
+import { useMediaTool } from '../composables/useMediaTool'
 import DownloadRow from './DownloadRow.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import type { TaskRow } from '../stores/download'
 
 const store = useDownloadStore()
+const { startTranscode } = useMediaTool()
 const contextMenu = ref<{ visible: boolean; x: number; y: number; task: TaskRow | null; error: string }>({
   visible: false,
   x: 0,
@@ -27,6 +29,16 @@ const canOpenContextTask = computed(() => contextTaskStatus.value === 'completed
 const canResumeContextTask = computed(() => ['pending', 'paused', 'failed'].includes(contextTaskStatus.value))
 const canPauseContextTask = computed(() => contextTaskStatus.value === 'downloading')
 const canRestartContextTask = computed(() => contextTaskStatus.value !== 'downloading')
+
+// 转换/提取音频：仅对已完成的视频文件开放（预览模式下无后端，不显示）
+const VIDEO_EXTS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v']
+const contextExt = computed(() => contextMenu.value.task?.filename.split('.').pop()?.toLowerCase() || '')
+const isContextVideo = computed(() =>
+  !store.isPreviewMode && contextTaskStatus.value === 'completed' && VIDEO_EXTS.includes(contextExt.value),
+)
+// 已是 MP4 就不用转
+const canConvertContextTask = computed(() => isContextVideo.value && contextExt.value !== 'mp4')
+const canExtractAudioContextTask = computed(() => isContextVideo.value)
 
 function showContextMenu(task: TaskRow, event: MouseEvent) {
   store.selectTask(task.id)
@@ -71,6 +83,13 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
   } catch (error) {
     contextMenu.value.error = String(error)
   }
+}
+
+function runMediaTool(mode: 'convert' | 'extract_audio') {
+  const task = contextMenu.value.task
+  if (!task) return
+  closeContextMenu()
+  void startTranscode(task, mode)
 }
 
 async function confirmDelete(deleteFiles: boolean) {
@@ -173,6 +192,25 @@ onBeforeUnmount(() => {
         <button v-if="contextMenu.task && isAudioFile(contextMenu.task)" type="button" role="menuitem" @click="runAction('play')">
           播放
         </button>
+        <template v-if="canConvertContextTask || canExtractAudioContextTask">
+          <span class="menu-separator"></span>
+          <button
+            v-if="canConvertContextTask"
+            type="button"
+            role="menuitem"
+            @click="runMediaTool('convert')"
+          >
+            转换为 MP4
+          </button>
+          <button
+            v-if="canExtractAudioContextTask"
+            type="button"
+            role="menuitem"
+            @click="runMediaTool('extract_audio')"
+          >
+            提取音频 (MP3)
+          </button>
+        </template>
         <span class="menu-separator"></span>
         <button
           type="button"

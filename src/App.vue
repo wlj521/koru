@@ -9,7 +9,7 @@ import DetailPanel from './components/DetailPanel.vue'
 import DownloadInfoWindow from './components/DownloadInfoWindow.vue'
 import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
 import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
-import ToolsWindow from './components/tools/ToolsWindow.vue'
+import MediaToolDialog from './components/MediaToolDialog.vue'
 import PlayerWindow from './components/player/PlayerWindow.vue'
 
 const store = useDownloadStore()
@@ -21,7 +21,6 @@ const windowMode = computed(() => {
   if (currentLabel.startsWith('download-request-')) return 'request'
   if (currentLabel.startsWith('download-progress-')) return 'progress'
   if (currentLabel.startsWith('download-complete-')) return 'complete'
-  if (currentLabel === 'tools') return 'tools'
   if (currentLabel === 'player') return 'player'
   return 'main'
 })
@@ -42,7 +41,6 @@ onBeforeUnmount(() => {
   <DownloadInfoWindow v-if="windowMode === 'request'" />
   <DownloadProgressWindow v-else-if="windowMode === 'progress'" />
   <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
-  <ToolsWindow v-else-if="windowMode === 'tools'" />
   <PlayerWindow v-else-if="windowMode === 'player'" />
   <template v-else>
     <main class="app-shell">
@@ -63,6 +61,8 @@ onBeforeUnmount(() => {
         <DetailPanel />
       </aside>
     </section>
+
+    <MediaToolDialog />
   </main>
   </template>
 </template>
