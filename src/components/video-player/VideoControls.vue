@@ -9,6 +9,7 @@ const props = defineProps<{
   isMuted: boolean
   playbackRate: number
   isFullscreen: boolean
+  isPiP: boolean
   showSubtitleMenu: boolean
 }>()
 
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   setPlaybackRate: [rate: number]
   toggleMute: []
   toggleFullscreen: []
+  togglePiP: []
   screenshot: []
   'seek-start': []
   'seek-end': []
@@ -163,6 +165,19 @@ function cycleSpeed() {
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 18V6h16v12H4zm2-3h12v2H6v-2zm0-4h12v2H6v-2z"/>
+          </svg>
+        </button>
+
+        <!-- Picture-in-Picture -->
+        <button
+          class="ctrl-btn"
+          :class="{ 'active-btn': isPiP }"
+          title="画中画"
+          @click="emit('togglePiP')"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="2" y="3" width="20" height="14" rx="2" stroke="currentColor" fill="none" stroke-width="2" />
+            <rect x="11" y="11" width="10" height="7" rx="1" fill="currentColor" opacity="0.8" />
           </svg>
         </button>
 

@@ -12,6 +12,7 @@ const volume = ref(0.75)
 const playbackRate = ref(1)
 const isMuted = ref(false)
 const isFullscreen = ref(false)
+const isPiP = ref(false)
 const showControls = ref(true)
 const isSeeking = ref(false)
 const subtitles = ref<{ lang: string; url: string }[]>([])
@@ -116,6 +117,19 @@ async function toggleFullscreen() {
   await appWindow.setFullscreen(isFullscreen.value)
 }
 
+async function togglePiP() {
+  if (!videoRef.value) return
+  try {
+    if (isPiP.value) {
+      await document.exitPictureInPicture()
+    } else {
+      await videoRef.value.requestPictureInPicture()
+    }
+  } catch (err) {
+    console.error('PiP failed:', err)
+  }
+}
+
 async function takeScreenshot() {
   if (!videoRef.value) return
   const canvas = document.createElement('canvas')
@@ -195,6 +209,12 @@ onMounted(() => {
     subtitles.value = getSubtitlesFromUrl()
   }
   window.addEventListener('keydown', onKeyDown)
+
+  // PiP event listeners
+  if (videoRef.value) {
+    videoRef.value.addEventListener('enterpictureinpicture', () => { isPiP.value = true })
+    videoRef.value.addEventListener('leavepictureinpicture', () => { isPiP.value = false })
+  }
 })
 
 onBeforeUnmount(() => {
@@ -235,6 +255,7 @@ listen<string>('video-player-load-file', (event) => {
       :is-muted="isMuted"
       :playback-rate="playbackRate"
       :is-fullscreen="isFullscreen"
+      :isPiP="isPiP"
       :show-subtitle-menu="showSubtitleMenu"
       :class="{ visible: showControls }"
       @toggle-play="togglePlay"
@@ -243,6 +264,7 @@ listen<string>('video-player-load-file', (event) => {
       @set-playback-rate="setPlaybackRate"
       @toggle-mute="toggleMute"
       @toggle-fullscreen="toggleFullscreen"
+      @togglePiP="togglePiP"
       @screenshot="takeScreenshot"
       @seek-start="isSeeking = true"
       @seek-end="isSeeking = false"
