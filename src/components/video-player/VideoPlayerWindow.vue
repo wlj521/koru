@@ -18,6 +18,7 @@ const isSeeking = ref(false)
 const subtitles = ref<{ lang: string; url: string }[]>([])
 const activeSubtitle = ref<string | null>(null)
 const showSubtitleMenu = ref(false)
+const showShortcuts = ref(true)
 let hideTimer = 0
 
 const API_BASE = 'http://127.0.0.1:17320'
@@ -215,6 +216,9 @@ onMounted(() => {
     videoRef.value.addEventListener('enterpictureinpicture', () => { isPiP.value = true })
     videoRef.value.addEventListener('leavepictureinpicture', () => { isPiP.value = false })
   }
+
+  // Auto-hide keyboard shortcut overlay after 4 seconds
+  setTimeout(() => { showShortcuts.value = false }, 4000)
 })
 
 onBeforeUnmount(() => {
@@ -278,6 +282,18 @@ listen<string>('video-player-load-file', (event) => {
       :active-subtitle="activeSubtitle"
       @select="selectSubtitle"
     />
+
+    <!-- Keyboard shortcut hint overlay -->
+    <div v-if="showShortcuts" class="shortcuts-overlay" @click="showShortcuts = false">
+      <div class="shortcuts-card">
+        <div class="shortcut"><kbd>Space</kbd> 播放 / 暂停</div>
+        <div class="shortcut"><kbd>← →</kbd> 快退 / 快进 5秒</div>
+        <div class="shortcut"><kbd>↑ ↓</kbd> 音量增减</div>
+        <div class="shortcut"><kbd>M</kbd> 静音</div>
+        <div class="shortcut"><kbd>F</kbd> 全屏</div>
+        <div class="shortcut"><kbd>C</kbd> 截图</div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -312,5 +328,38 @@ listen<string>('video-player-load-file', (event) => {
 :deep(.controls-bar.visible) {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* ── Keyboard shortcut hint overlay ── */
+.shortcuts-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.5);
+  z-index: 20;
+  animation: fadeInOut 4s forwards;
+}
+.shortcuts-card {
+  background: rgba(30,30,50,0.9);
+  border-radius: 12px;
+  padding: 20px 28px;
+  color: #e0e0e0;
+  font-size: 14px;
+  line-height: 2;
+}
+.shortcut kbd {
+  background: rgba(255,255,255,0.15);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: monospace;
+  margin-right: 8px;
+}
+@keyframes fadeInOut {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; pointer-events: none; }
 }
 </style>
