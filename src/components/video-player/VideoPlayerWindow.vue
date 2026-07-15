@@ -102,6 +102,7 @@ function onKeyDown(e: KeyboardEvent) {
     case 'KeyM': toggleMute(); break
     case 'KeyF': toggleFullscreen(); break
     case 'KeyC': takeScreenshot(); break
+    case 'KeyS': toggleSubtitleMenu(); break
     case 'Escape':
       if (isFullscreen.value) toggleFullscreen()
       break
@@ -163,9 +164,8 @@ function selectSubtitle(lang: string | null) {
   showSubtitleMenu.value = false
   if (!videoRef.value) return
   // Remove existing tracks
-  while (videoRef.value.firstChild) {
-    videoRef.value.removeChild(videoRef.value.firstChild)
-  }
+  const tracks = videoRef.value.querySelectorAll('track')
+  tracks.forEach(t => t.remove())
   if (lang) {
     const sub = subtitles.value.find(s => s.lang === lang)
     if (sub) {
