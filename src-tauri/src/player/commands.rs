@@ -85,26 +85,10 @@ pub(crate) async fn list_audio_tasks(
     Ok(audio_tasks)
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct VideoPlayerInfo {
-    pub id: i64,
-    pub file_name: String,
-    pub file_path: String,
-    pub format: String,
-    pub subtitles: Vec<SubtitleInfo>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct SubtitleInfo {
-    pub lang: String,
-    pub url: String,
-}
-
 #[tauri::command]
 pub(crate) async fn open_video_player(
     app: tauri::AppHandle,
     file_path: String,
-    subtitles_json: Option<String>,
 ) -> Result<(), String> {
     use tauri::Manager;
 
@@ -137,41 +121,4 @@ pub(crate) async fn open_video_player(
     }
 
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) async fn list_video_tasks(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<Vec<AudioTask>, String> {
-    use crate::download::types::TaskStatus;
-    use crate::utils::mutex::SafeLock;
-    use crate::utils::path::task_file_path;
-
-    let extensions = ["mp4", "mkv", "webm", "avi", "mov", "wmv", "flv", "ts", "m4v"];
-    let store = state.store.safe_lock();
-    let all_tasks = store.list_tasks().map_err(|e| e.to_string())?;
-
-    let video_tasks: Vec<AudioTask> = all_tasks
-        .into_iter()
-        .filter(|t| {
-            t.status == TaskStatus::Completed
-                && t.filename
-                    .rsplit('.')
-                    .next()
-                    .map(|ext: &str| extensions.contains(&ext.to_lowercase().as_str()))
-                    .unwrap_or(false)
-        })
-        .map(|t| {
-            let path = task_file_path(&t);
-            AudioTask {
-                id: t.id,
-                file_name: t.filename.clone(),
-                file_path: path.to_string_lossy().into_owned(),
-                source: t.platform.unwrap_or_default(),
-                created_at: t.created_at,
-            }
-        })
-        .collect();
-
-    Ok(video_tasks)
 }

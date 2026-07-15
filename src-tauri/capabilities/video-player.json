@@ -1,0 +1,8 @@
+{
+  "identifier": "video-player-fs",
+  "description": "Filesystem access for video player (screenshots)",
+  "windows": ["video-player"],
+  "permissions": [
+    "fs:default"
+  ]
+}

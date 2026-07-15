@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
-import { listen } from '@tauri-apps/api/event'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import VideoControls from './VideoControls.vue'
 import SubtitleTrack from './SubtitleTrack.vue'
 
@@ -21,6 +21,7 @@ const showSubtitleMenu = ref(false)
 const showShortcuts = ref(true)
 const errorMsg = ref('')
 let hideTimer = 0
+let unlistenFileLoad: UnlistenFn | null = null
 
 const API_BASE = 'http://127.0.0.1:17320'
 
@@ -217,7 +218,7 @@ watch(() => videoRef.value?.paused, (paused) => {
   isPlaying.value = !paused
 })
 
-onMounted(() => {
+onMounted(async () => {
   const fp = getFilePathFromUrl()
   if (fp) {
     loadFile(fp)
@@ -233,16 +234,19 @@ onMounted(() => {
 
   // Auto-hide keyboard shortcut overlay after 4 seconds
   setTimeout(() => { showShortcuts.value = false }, 4000)
+
+  // Listen for hot-swap events when window is reused
+  unlistenFileLoad = await listen<string>('video-player-load-file', (event) => {
+    loadFile(event.payload)
+  })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
   clearTimeout(hideTimer)
-})
-
-// Listen for hot-swap events when window is reused
-listen<string>('video-player-load-file', (event) => {
-  loadFile(event.payload)
+  if (unlistenFileLoad) {
+    unlistenFileLoad()
+  }
 })
 </script>
 

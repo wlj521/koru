@@ -79,6 +79,15 @@ function matchesFilter(task: TaskRow, activeFilter: string) {
   return status === activeFilter
 }
 
+function resolveTaskFilePath(task: TaskRow): string {
+  const filePath = task.save_path.endsWith(task.filename)
+    || task.save_path.endsWith(task.filename.toLowerCase())
+    || task.save_path.includes(task.filename)
+      ? task.save_path
+      : task.save_path + '\\' + task.filename
+  return filePath
+}
+
 function createLocalTask(url: string, filename: string, savePath: string, platform?: string): TaskRow {
   const now = new Date().toISOString()
   const maxId = Math.max(0, ...DEMO_TASKS.map(task => task.id))
@@ -222,23 +231,14 @@ export const useDownloadStore = defineStore('download', () => {
   async function openPlayerWindow(taskId: number) {
     const task = tasks.value.find((t: any) => t.id === taskId)
     if (!task) return
-    // save_path 可能是完整文件路径也可能是目录，需要判断
-    const filePath = task.save_path.endsWith(task.filename)
-      || task.save_path.endsWith(task.filename.toLowerCase())
-      || task.save_path.includes(task.filename)
-        ? task.save_path
-        : task.save_path + '\\' + task.filename
+    const filePath = resolveTaskFilePath(task)
     await invoke('open_player_window', { filePath })
   }
 
   async function openVideoPlayerWindow(taskId: number) {
     const task = tasks.value.find((t: any) => t.id === taskId)
     if (!task) return
-    const filePath = task.save_path.endsWith(task.filename)
-      || task.save_path.endsWith(task.filename.toLowerCase())
-      || task.save_path.includes(task.filename)
-        ? task.save_path
-        : task.save_path + '\\' + task.filename
+    const filePath = resolveTaskFilePath(task)
     await invoke('open_video_player', { filePath })
   }
 

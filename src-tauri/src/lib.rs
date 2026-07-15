@@ -32,7 +32,7 @@ use crate::download::http::{
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::media::transcode::{cancel_task_transcode, run_task_transcode, MediaJobs};
-use crate::player::commands::{list_audio_tasks, list_video_tasks, open_player_window, open_video_player};
+use crate::player::commands::{list_audio_tasks, open_player_window, open_video_player};
 use crate::task::store::{TaskRow, TaskStore};
 use crate::utils::browser::{
     auto_update_extension, build_browser_integration_info, open_browser_extension_page, open_path,
@@ -783,7 +783,6 @@ pub fn run() {
             open_player_window,
             list_audio_tasks,
             open_video_player,
-            list_video_tasks,
             get_license_status,
             activate_license,
         ])
