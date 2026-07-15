@@ -1,10 +1,15 @@
 {
   "identifier": "video-player-fs",
-  "description": "Permissions for video player screenshots and fullscreen",
+  "description": "Permissions for video player media controls, screenshots and fullscreen",
   "windows": ["video-player"],
   "permissions": [
     "fs:default",
     "fs:allow-write-file",
-    "core:window:allow-set-fullscreen"
+    "core:window:allow-set-fullscreen",
+    "fs:allow-mkdir",
+    "fs:allow-exists",
+    "fs:scope-picture-recursive",
+    "core:window:allow-set-always-on-top",
+    "clipboard-manager:allow-write-image"
   ]
 }

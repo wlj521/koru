@@ -32,7 +32,10 @@ use crate::download::http::{
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::media::transcode::{cancel_task_transcode, run_task_transcode, MediaJobs};
-use crate::player::commands::{list_audio_tasks, open_player_window, open_video_player};
+use crate::player::commands::{
+    collect_video_files, list_audio_tasks, list_video_tasks, open_player_window, open_video_player,
+    probe_video_info,
+};
 use crate::task::store::{TaskRow, TaskStore};
 use crate::utils::browser::{
     auto_update_extension, build_browser_integration_info, open_browser_extension_page, open_path,
@@ -583,7 +586,9 @@ async fn list_subtitles(
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-async fn get_license_status(state: tauri::State<'_, AppState>) -> Result<license::LicenseStatus, String> {
+async fn get_license_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<license::LicenseStatus, String> {
     license::get_license_status(&state.store.safe_lock())
 }
 
@@ -734,6 +739,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -782,6 +788,9 @@ pub fn run() {
             native_titlebar::apply_native_titlebar_theme,
             open_player_window,
             list_audio_tasks,
+            list_video_tasks,
+            collect_video_files,
+            probe_video_info,
             open_video_player,
             get_license_status,
             activate_license,
