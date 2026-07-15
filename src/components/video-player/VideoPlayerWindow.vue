@@ -12,6 +12,7 @@ const playbackRate = ref(1)
 const isMuted = ref(false)
 const isFullscreen = ref(false)
 const showControls = ref(true)
+const isSeeking = ref(false)
 let hideTimer = 0
 
 const API_BASE = 'http://127.0.0.1:17320'
@@ -25,7 +26,7 @@ function serveUrl(filePath: string): string {
 }
 
 function onTimeUpdate() {
-  if (videoRef.value) {
+  if (videoRef.value && !isSeeking.value) {
     currentTime.value = videoRef.value.currentTime
   }
 }
@@ -198,6 +199,8 @@ listen<string>('video-player-load-file', (event) => {
       @toggle-mute="toggleMute"
       @toggle-fullscreen="toggleFullscreen"
       @screenshot="takeScreenshot"
+      @seek-start="isSeeking = true"
+      @seek-end="isSeeking = false"
     />
   </div>
 </template>

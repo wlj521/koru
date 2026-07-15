@@ -19,6 +19,8 @@ const emit = defineEmits<{
   toggleMute: []
   toggleFullscreen: []
   screenshot: []
+  'seek-start': []
+  'seek-end': []
 }>()
 
 const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
@@ -47,6 +49,7 @@ function onProgressClick(e: MouseEvent) {
 function onProgressDrag(e: MouseEvent) {
   if (!props.duration) return
   isSeeking.value = true
+  emit('seek-start')
   const bar = e.currentTarget as HTMLElement
   const rect = bar.getBoundingClientRect()
 
@@ -57,6 +60,7 @@ function onProgressDrag(e: MouseEvent) {
 
   function onUp() {
     isSeeking.value = false
+    emit('seek-end')
     document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', onUp)
   }
@@ -78,7 +82,7 @@ function cycleSpeed() {
 </script>
 
 <template>
-  <div class="controls-bar">
+  <div class="controls-bar" @dblclick.stop>
     <!-- Progress bar -->
     <div
       class="progress-bar"
