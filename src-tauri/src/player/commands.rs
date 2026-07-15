@@ -388,6 +388,7 @@ pub(crate) async fn open_video_player(
         .inner_size(960.0, 600.0)
         .min_inner_size(640.0, 480.0)
         .resizable(true)
+        .decorations(false)
         .center()
         .focused(true)
         .build()

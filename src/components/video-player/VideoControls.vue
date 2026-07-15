@@ -21,7 +21,6 @@ const props = defineProps<{
   infoVisible: boolean
   hasPrevious: boolean
   hasNext: boolean
-  alwaysOnTop: boolean
   aspectMode: AspectMode
   flipped: boolean
   abLoopState: ABLoopState
@@ -43,7 +42,6 @@ const emit = defineEmits<{
   toggleShortcuts: []
   togglePlaylist: []
   toggleInfo: []
-  toggleAlwaysOnTop: []
   cycleABLoop: []
   setAspectMode: [mode: AspectMode]
   rotate: [direction: 'left' | 'right']
@@ -300,7 +298,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="menu-control">
-          <button class="ctrl-btn" :class="{ 'active-btn': activeMenu === 'settings' || alwaysOnTop || infoVisible }" type="button" title="画面和窗口设置" :aria-expanded="activeMenu === 'settings'" @click.stop="toggleMenu('settings')">
+          <button class="ctrl-btn" :class="{ 'active-btn': activeMenu === 'settings' || infoVisible }" type="button" title="画面和窗口设置" :aria-expanded="activeMenu === 'settings'" @click.stop="toggleMenu('settings')">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6" />
             </svg>
@@ -323,9 +321,6 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="menu-separator" />
-              <button type="button" class="menu-action setting-action" :class="{ active: alwaysOnTop }" @click="emit('toggleAlwaysOnTop')">
-                <span>窗口置顶</span><small>{{ alwaysOnTop ? '已开启' : '已关闭' }}</small>
-              </button>
               <button type="button" class="menu-action setting-action" :class="{ active: infoVisible }" @click="showInfo">
                 <span>视频信息</span><small>查看详情</small>
               </button>

@@ -9,6 +9,7 @@ import { writeImage } from '@tauri-apps/plugin-clipboard-manager'
 import VideoControls from './VideoControls.vue'
 import VideoPlaylistPanel from './VideoPlaylistPanel.vue'
 import VideoInfoPanel from './VideoInfoPanel.vue'
+import VideoTitleBar from './VideoTitleBar.vue'
 
 type AspectMode = 'contain' | 'cover' | 'fill' | '16:9' | '4:3'
 type ScreenshotAction = 'quick' | 'copy' | 'saveAs'
@@ -62,6 +63,7 @@ const volume = ref(0.75)
 const playbackRate = ref(1)
 const isMuted = ref(false)
 const isFullscreen = ref(false)
+const isMaximized = ref(false)
 const isPiP = ref(false)
 const showControls = ref(true)
 const isPopupMenuOpen = ref(false)
@@ -95,7 +97,9 @@ let hideTimer = 0
 let shortcutsTimer = 0
 let toastTimer = 0
 let unlistenFileLoad: UnlistenFn | null = null
+let unlistenResize: UnlistenFn | null = null
 
+const windowTitle = computed(() => currentFilePath.value ? fileNameFromPath(currentFilePath.value) : 'Koru 视频播放器')
 const hasPrevious = computed(() => currentIndex.value > 0 || currentTime.value > 3)
 const hasNext = computed(() => currentIndex.value >= 0 && currentIndex.value < playlist.value.length - 1)
 const abLoopState = computed<'none' | 'start' | 'active'>(() => {
@@ -369,6 +373,32 @@ async function toggleAlwaysOnTop() {
   } catch (error) {
     console.error('Always on top failed:', error)
     showToast('切换窗口置顶失败', 'error')
+  }
+}
+
+async function minimizeWindow() {
+  try {
+    await getCurrentWindow().minimize()
+  } catch (error) {
+    console.error('Minimize failed:', error)
+  }
+}
+
+async function toggleMaximizeWindow() {
+  try {
+    const appWindow = getCurrentWindow()
+    await appWindow.toggleMaximize()
+    isMaximized.value = await appWindow.isMaximized()
+  } catch (error) {
+    console.error('Toggle maximize failed:', error)
+  }
+}
+
+async function closeWindow() {
+  try {
+    await getCurrentWindow().close()
+  } catch (error) {
+    console.error('Close window failed:', error)
   }
 }
 
@@ -710,6 +740,15 @@ function toggleInfoPanel() {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeyDown)
+  const appWindow = getCurrentWindow()
+  try {
+    isMaximized.value = await appWindow.isMaximized()
+    unlistenResize = await appWindow.onResized(() => {
+      void appWindow.isMaximized().then(value => { isMaximized.value = value })
+    })
+  } catch (error) {
+    console.error('Initialize window controls failed:', error)
+  }
   if (videoRef.value) {
     videoRef.value.addEventListener('enterpictureinpicture', () => { isPiP.value = true })
     videoRef.value.addEventListener('leavepictureinpicture', () => { isPiP.value = false })
@@ -731,6 +770,7 @@ onBeforeUnmount(() => {
   clearTimeout(shortcutsTimer)
   clearTimeout(toastTimer)
   if (unlistenFileLoad) unlistenFileLoad()
+  if (unlistenResize) unlistenResize()
 })
 </script>
 
@@ -742,6 +782,17 @@ onBeforeUnmount(() => {
     @mouseleave="onMouseLeave"
     @dblclick="toggleFullscreen"
   >
+    <VideoTitleBar
+      v-if="!isFullscreen"
+      :title="windowTitle"
+      :always-on-top="alwaysOnTop"
+      :is-maximized="isMaximized"
+      @toggle-always-on-top="toggleAlwaysOnTop"
+      @minimize="minimizeWindow"
+      @toggle-maximize="toggleMaximizeWindow"
+      @close="closeWindow"
+    />
+
     <video
       ref="videoRef"
       class="video-element"
@@ -770,7 +821,6 @@ onBeforeUnmount(() => {
       :info-visible="showInfoPanel"
       :has-previous="hasPrevious"
       :has-next="hasNext"
-      :always-on-top="alwaysOnTop"
       :aspect-mode="aspectMode"
       :flipped="flipped"
       :ab-loop-state="abLoopState"
@@ -790,7 +840,6 @@ onBeforeUnmount(() => {
       @toggle-shortcuts="toggleShortcuts"
       @toggle-playlist="togglePlaylistPanel"
       @toggle-info="toggleInfoPanel"
-      @toggle-always-on-top="toggleAlwaysOnTop"
       @cycle-a-b-loop="cycleABLoop"
       @set-aspect-mode="setAspectMode"
       @rotate="rotateVideo"
@@ -809,6 +858,7 @@ onBeforeUnmount(() => {
         :current-index="currentIndex"
         :is-playing="isPlaying"
         :auto-play-next="autoPlayNext"
+        :class="{ 'titlebar-offset': !isFullscreen }"
         @select="playPlaylistIndex"
         @remove="removePlaylistItem"
         @add-files="chooseVideoFiles"
@@ -824,6 +874,7 @@ onBeforeUnmount(() => {
         :info="videoInfo"
         :loading="videoInfoLoading"
         :error="videoInfoError"
+        :class="{ 'titlebar-offset': !isFullscreen }"
         @close="showInfoPanel = false"
       />
     </Transition>
@@ -840,7 +891,7 @@ onBeforeUnmount(() => {
     </div>
 
     <Transition name="shortcuts">
-      <div v-if="showShortcuts" class="shortcuts-card" :class="{ shifted: showPlaylist || showInfoPanel }" @click.stop @dblclick.stop>
+      <div v-if="showShortcuts" class="shortcuts-card" :class="{ shifted: showPlaylist || showInfoPanel, 'titlebar-shortcuts': !isFullscreen }" @click.stop @dblclick.stop>
         <div class="shortcuts-header">
           <span>快捷键</span>
           <button class="shortcuts-close" type="button" aria-label="关闭快捷键提示" @click="closeShortcuts">
@@ -916,6 +967,8 @@ onBeforeUnmount(() => {
 }
 
 .shortcuts-card.shifted { right: 314px; }
+.shortcuts-card.titlebar-shortcuts { top: 44px; }
+.video-player > .titlebar-offset { top: 44px; }
 
 .shortcuts-header {
   height: 20px;
