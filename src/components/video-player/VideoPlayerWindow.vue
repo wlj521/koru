@@ -19,6 +19,7 @@ const subtitles = ref<{ lang: string; url: string }[]>([])
 const activeSubtitle = ref<string | null>(null)
 const showSubtitleMenu = ref(false)
 const showShortcuts = ref(true)
+const errorMsg = ref('')
 let hideTimer = 0
 
 const API_BASE = 'http://127.0.0.1:17320'
@@ -46,6 +47,19 @@ function onPause() { isPlaying.value = false }
 
 function onEnded() {
   isPlaying.value = false
+}
+
+function onVideoError() {
+  if (!videoRef.value) return
+  const error = videoRef.value.error
+  if (error) {
+    errorMsg.value = `播放失败 (${error.code}): ${
+      error.code === 1 ? '加载被中断' :
+      error.code === 2 ? '网络错误' :
+      error.code === 3 ? '解码失败' :
+      error.code === 4 ? '格式不支持' : '未知错误'
+    }`
+  }
 }
 
 function togglePlay() {
@@ -248,6 +262,7 @@ listen<string>('video-player-load-file', (event) => {
       @play="onPlay"
       @pause="onPause"
       @ended="onEnded"
+      @error="onVideoError"
     />
 
     <!-- VideoControls component -->
@@ -282,6 +297,18 @@ listen<string>('video-player-load-file', (event) => {
       :active-subtitle="activeSubtitle"
       @select="selectSubtitle"
     />
+
+    <!-- Error overlay -->
+    <div v-if="errorMsg" class="error-overlay" @click="errorMsg = ''">
+      <div class="error-card">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="#ff6b6b">
+          <circle cx="12" cy="12" r="10" stroke="#ff6b6b" fill="none" stroke-width="2" />
+          <line x1="12" y1="8" x2="12" y2="12" stroke="#ff6b6b" stroke-width="2" />
+          <circle cx="12" cy="16" r="1" fill="#ff6b6b" />
+        </svg>
+        <div class="error-text">{{ errorMsg }}</div>
+      </div>
+    </div>
 
     <!-- Keyboard shortcut hint overlay -->
     <div v-if="showShortcuts" class="shortcuts-overlay" @click="showShortcuts = false">
@@ -361,5 +388,25 @@ listen<string>('video-player-load-file', (event) => {
   10% { opacity: 1; }
   80% { opacity: 1; }
   100% { opacity: 0; pointer-events: none; }
+}
+
+/* ── Error overlay ── */
+.error-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.7);
+  z-index: 20;
+  cursor: pointer;
+}
+.error-card {
+  text-align: center;
+  color: #e0e0e0;
+}
+.error-text {
+  margin-top: 12px;
+  font-size: 14px;
 }
 </style>
