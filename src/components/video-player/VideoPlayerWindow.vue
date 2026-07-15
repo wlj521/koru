@@ -94,7 +94,6 @@ const screenshotSize = ref<ScreenshotSize>('source')
 const toastMessage = ref('')
 const toastType = ref<'success' | 'error'>('success')
 let hideTimer = 0
-let shortcutsTimer = 0
 let toastTimer = 0
 let unlistenFileLoad: UnlistenFn | null = null
 let unlistenResize: UnlistenFn | null = null
@@ -267,26 +266,13 @@ function onPopupMenuChange(open: boolean) {
   resetHideTimer()
 }
 
-function showShortcutHint() {
-  clearTimeout(shortcutsTimer)
-  showShortcuts.value = true
-  shortcutsTimer = window.setTimeout(() => {
-    showShortcuts.value = false
-    shortcutsTimer = 0
-  }, 4000)
-}
-
 function toggleShortcuts() {
-  clearTimeout(shortcutsTimer)
-  shortcutsTimer = 0
   showShortcuts.value = !showShortcuts.value
   showControls.value = true
   resetHideTimer()
 }
 
 function closeShortcuts() {
-  clearTimeout(shortcutsTimer)
-  shortcutsTimer = 0
   showShortcuts.value = false
 }
 
@@ -579,7 +565,6 @@ function loadFile(filePath: string) {
   video.playbackRate = playbackRate.value
   video.play().catch(() => {})
   document.title = fileNameFromPath(filePath) || 'Koru 视频播放器'
-  showShortcutHint()
   if (showInfoPanel.value) void loadVideoInfo(true)
 }
 
@@ -768,7 +753,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
   clearTimeout(hideTimer)
-  clearTimeout(shortcutsTimer)
   clearTimeout(toastTimer)
   if (unlistenFileLoad) unlistenFileLoad()
   if (unlistenResize) unlistenResize()
