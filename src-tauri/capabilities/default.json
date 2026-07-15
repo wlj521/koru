@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "Default capabilities",
-  "windows": ["main", "download-*", "compress", "tools", "player"],
+  "windows": ["main", "download-*", "compress", "tools", "player", "video-player"],
   "permissions": [
     "core:default",
     "core:window:allow-close",
@@ -11,6 +11,7 @@
     "core:window:allow-set-focus",
     "core:window:allow-show",
     "shell:allow-open",
-    "dialog:default"
+    "dialog:default",
+    "fs:default"
   ]
 }
