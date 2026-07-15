@@ -9,6 +9,7 @@ const props = defineProps<{
   isMuted: boolean
   playbackRate: number
   isFullscreen: boolean
+  showSubtitleMenu: boolean
 }>()
 
 const emit = defineEmits<{
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   screenshot: []
   'seek-start': []
   'seek-end': []
+  toggleSubtitleMenu: []
 }>()
 
 const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
@@ -152,6 +154,18 @@ function cycleSpeed() {
           </svg>
         </button>
 
+        <!-- Subtitle -->
+        <button
+          class="ctrl-btn"
+          :class="{ 'active-btn': showSubtitleMenu }"
+          title="字幕 (S)"
+          @click="emit('toggleSubtitleMenu')"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 18V6h16v12H4zm2-3h12v2H6v-2zm0-4h12v2H6v-2z"/>
+          </svg>
+        </button>
+
         <!-- Fullscreen -->
         <button class="ctrl-btn" title="全屏 (F)" @click="emit('toggleFullscreen')">
           <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -242,6 +256,12 @@ function cycleSpeed() {
 .ctrl-btn:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
+}
+
+/* ── Active button ── */
+.active-btn {
+  background: rgba(255, 255, 255, 0.15);
+  color: #7c5cff;
 }
 
 /* ── Time display ── */

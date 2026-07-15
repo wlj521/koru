@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import VideoControls from './VideoControls.vue'
+import SubtitleTrack from './SubtitleTrack.vue'
 
 const videoRef = ref<HTMLVideoElement>()
 const isPlaying = ref(false)
@@ -13,6 +14,9 @@ const isMuted = ref(false)
 const isFullscreen = ref(false)
 const showControls = ref(true)
 const isSeeking = ref(false)
+const subtitles = ref<{ lang: string; url: string }[]>([])
+const activeSubtitle = ref<string | null>(null)
+const showSubtitleMenu = ref(false)
 let hideTimer = 0
 
 const API_BASE = 'http://127.0.0.1:17320'
@@ -143,13 +147,53 @@ function loadFile(filePath: string) {
   document.title = filePath.split(/[\\/]/).pop() || 'Koru 视频播放器'
 }
 
+function getSubtitlesFromUrl(): { lang: string; url: string }[] {
+  const params = new URLSearchParams(window.location.search)
+  const subs = params.get('subtitles')
+  if (!subs) return []
+  try {
+    return JSON.parse(decodeURIComponent(subs))
+  } catch {
+    return []
+  }
+}
+
+function selectSubtitle(lang: string | null) {
+  activeSubtitle.value = lang
+  showSubtitleMenu.value = false
+  if (!videoRef.value) return
+  // Remove existing tracks
+  while (videoRef.value.firstChild) {
+    videoRef.value.removeChild(videoRef.value.firstChild)
+  }
+  if (lang) {
+    const sub = subtitles.value.find(s => s.lang === lang)
+    if (sub) {
+      const track = document.createElement('track')
+      track.kind = 'subtitles'
+      track.src = sub.url
+      track.srclang = sub.lang
+      track.label = sub.lang
+      track.default = true
+      videoRef.value.appendChild(track)
+    }
+  }
+}
+
+function toggleSubtitleMenu() {
+  showSubtitleMenu.value = !showSubtitleMenu.value
+}
+
 watch(() => videoRef.value?.paused, (paused) => {
   isPlaying.value = !paused
 })
 
 onMounted(() => {
   const fp = getFilePathFromUrl()
-  if (fp) loadFile(fp)
+  if (fp) {
+    loadFile(fp)
+    subtitles.value = getSubtitlesFromUrl()
+  }
   window.addEventListener('keydown', onKeyDown)
 })
 
@@ -191,6 +235,7 @@ listen<string>('video-player-load-file', (event) => {
       :is-muted="isMuted"
       :playback-rate="playbackRate"
       :is-fullscreen="isFullscreen"
+      :show-subtitle-menu="showSubtitleMenu"
       :class="{ visible: showControls }"
       @toggle-play="togglePlay"
       @seek="seek"
@@ -201,6 +246,15 @@ listen<string>('video-player-load-file', (event) => {
       @screenshot="takeScreenshot"
       @seek-start="isSeeking = true"
       @seek-end="isSeeking = false"
+      @toggle-subtitle-menu="toggleSubtitleMenu"
+    />
+
+    <!-- SubtitleTrack component -->
+    <SubtitleTrack
+      v-if="showSubtitleMenu"
+      :subtitles="subtitles"
+      :active-subtitle="activeSubtitle"
+      @select="selectSubtitle"
     />
   </div>
 </template>
