@@ -100,7 +100,7 @@ let unlistenFileLoad: UnlistenFn | null = null
 let unlistenResize: UnlistenFn | null = null
 
 const windowTitle = computed(() => currentFilePath.value ? fileNameFromPath(currentFilePath.value) : 'Koru 视频播放器')
-const hasPrevious = computed(() => currentIndex.value > 0 || currentTime.value > 3)
+const hasPrevious = computed(() => currentIndex.value > 0)
 const hasNext = computed(() => currentIndex.value >= 0 && currentIndex.value < playlist.value.length - 1)
 const abLoopState = computed<'none' | 'start' | 'active'>(() => {
   if (loopStart.value === null) return 'none'
@@ -608,11 +608,12 @@ function playPlaylistIndex(index: number) {
 }
 
 function previousVideo() {
+  if (!hasPrevious.value) return
   if (currentTime.value > 3) {
     seek(0)
     return
   }
-  if (currentIndex.value > 0) playPlaylistIndex(currentIndex.value - 1)
+  playPlaylistIndex(currentIndex.value - 1)
 }
 
 function nextVideo() {
