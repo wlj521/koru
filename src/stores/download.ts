@@ -56,6 +56,21 @@ function normalizeStatus(status: string) {
   return status.toLowerCase()
 }
 
+const AUDIO_EXTENSIONS = new Set(['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'])
+const VIDEO_EXTENSIONS = new Set(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v'])
+
+function filenameExtension(filename: string) {
+  return filename.split('.').pop()?.toLowerCase() || ''
+}
+
+export function isAudioFilename(filename: string) {
+  return AUDIO_EXTENSIONS.has(filenameExtension(filename))
+}
+
+export function isVideoFilename(filename: string) {
+  return VIDEO_EXTENSIONS.has(filenameExtension(filename))
+}
+
 function taskKind(task: TaskRow) {
   const ext = task.filename.split('.').pop()?.toLowerCase() || ''
   if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
@@ -229,6 +244,7 @@ export const useDownloadStore = defineStore('download', () => {
   }
 
   async function openPlayerWindow(taskId: number) {
+    if (isPreviewMode.value || !hasTauriRuntime()) return
     const task = tasks.value.find((t: any) => t.id === taskId)
     if (!task) return
     const filePath = resolveTaskFilePath(task)
@@ -236,6 +252,7 @@ export const useDownloadStore = defineStore('download', () => {
   }
 
   async function openVideoPlayerWindow(taskId: number) {
+    if (isPreviewMode.value || !hasTauriRuntime()) return
     const task = tasks.value.find((t: any) => t.id === taskId)
     if (!task) return
     const filePath = resolveTaskFilePath(task)

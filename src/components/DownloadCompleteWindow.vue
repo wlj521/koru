@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
-import type { TaskRow } from '../stores/download'
+import { isAudioFilename, isVideoFilename, type TaskRow } from '../stores/download'
 
 const currentWindow = getCurrentWindow()
 const taskId = Number(currentWindow.label.replace(/^download-complete-/, ''))
@@ -19,11 +19,8 @@ const filePath = computed(() => {
   return `${path}${separator}${task.value.filename}`
 })
 
-// 音频文件（和主界面播放按钮同一套判定）用内置播放器打开
-const isAudioFile = computed(() => {
-  const ext = task.value?.filename.split('.').pop()?.toLowerCase()
-  return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
-})
+const isAudioFile = computed(() => isAudioFilename(task.value?.filename || ''))
+const isVideoFile = computed(() => isVideoFilename(task.value?.filename || ''))
 
 function pathLooksLikeFile(path: string, filename: string) {
   const name = path.split(/[\\/]/).filter(Boolean).pop() || ''
@@ -53,10 +50,10 @@ async function loadTask() {
 
 async function openFile() {
   try {
-    // 音频用内置播放器打开（open_player_window 会打开/聚焦播放器并加载该文件），
-    // 其余文件交给系统默认程序。
     if (isAudioFile.value) {
       await invoke('open_player_window', { filePath: filePath.value })
+    } else if (isVideoFile.value) {
+      await invoke('open_video_player', { filePath: filePath.value })
     } else {
       await invoke('open_task_file', { taskId })
     }
@@ -148,7 +145,7 @@ onMounted(() => {
       </div>
 
       <footer class="actions">
-        <button class="action-button primary" type="button" @click="openFile">{{ isAudioFile ? '播放' : '打开' }}</button>
+        <button class="action-button primary" type="button" @click="openFile">{{ isAudioFile || isVideoFile ? '播放' : '打开' }}</button>
         <button class="action-button" type="button" @click="revealFile">打开文件夹</button>
         <button class="action-button" type="button" @click="closeWindow">关闭</button>
       </footer>

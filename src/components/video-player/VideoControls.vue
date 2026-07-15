@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps<{
   isPlaying: boolean
@@ -10,7 +10,7 @@ const props = defineProps<{
   playbackRate: number
   isFullscreen: boolean
   isPiP: boolean
-  showSubtitleMenu: boolean
+  shortcutsVisible: boolean
 }>()
 
 const emit = defineEmits<{
@@ -21,14 +21,16 @@ const emit = defineEmits<{
   toggleMute: []
   toggleFullscreen: []
   togglePiP: []
+  toggleShortcuts: []
   screenshot: []
   'seek-start': []
   'seek-end': []
-  toggleSubtitleMenu: []
+  'speed-menu-change': [open: boolean]
 }>()
 
-const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+const speedOptions = [2.0, 1.5, 1.25, 1.0, 0.75, 0.5]
 const isSeeking = ref(false)
+const showSpeedMenu = ref(false)
 
 const formattedCurrentTime = computed(() => formatTime(props.currentTime))
 const formattedDuration = computed(() => formatTime(props.duration))
@@ -78,9 +80,32 @@ function onVolumeInput(e: Event) {
   emit('setVolume', val)
 }
 
-function onSpeedChange(e: Event) {
-  emit('setPlaybackRate', Number((e.target as HTMLSelectElement).value))
+function setSpeedMenu(open: boolean) {
+  if (showSpeedMenu.value === open) return
+  showSpeedMenu.value = open
+  emit('speed-menu-change', open)
 }
+
+function toggleSpeedMenu() {
+  setSpeedMenu(!showSpeedMenu.value)
+}
+
+function selectSpeed(rate: number) {
+  emit('setPlaybackRate', rate)
+  setSpeedMenu(false)
+}
+
+function closeSpeedMenu() {
+  setSpeedMenu(false)
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeSpeedMenu)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeSpeedMenu)
+})
 </script>
 
 <template>
@@ -143,34 +168,60 @@ function onSpeedChange(e: Event) {
         />
 
         <!-- Speed -->
-        <select
-          class="speed-select"
-          :value="playbackRate"
-          aria-label="播放速度"
-          title="播放速度"
-          @change="onSpeedChange"
+        <div class="speed-control">
+          <button
+            class="speed-trigger"
+            type="button"
+            aria-haspopup="menu"
+            :aria-expanded="showSpeedMenu"
+            title="播放速度"
+            @click.stop="toggleSpeedMenu"
+          >
+            <span>{{ playbackRate }}x</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ expanded: showSpeedMenu }">
+              <polyline points="6 15 12 9 18 15" />
+            </svg>
+          </button>
+
+          <Transition name="speed-menu">
+            <div v-if="showSpeedMenu" class="speed-menu" role="menu" @click.stop>
+              <div class="speed-menu-title">播放速度</div>
+              <div class="speed-options">
+                <button
+                  v-for="rate in speedOptions"
+                  :key="rate"
+                  class="speed-option"
+                  :class="{ active: rate === playbackRate }"
+                  type="button"
+                  role="menuitemradio"
+                  :aria-checked="rate === playbackRate"
+                  @click="selectSpeed(rate)"
+                >
+                  {{ rate }}x
+                </button>
+              </div>
+            </div>
+          </Transition>
+        </div>
+
+        <!-- Keyboard shortcuts -->
+        <button
+          class="ctrl-btn"
+          :class="{ 'active-btn': shortcutsVisible }"
+          title="查看快捷键"
+          aria-label="查看快捷键"
+          @click="emit('toggleShortcuts')"
         >
-          <option v-for="rate in speedOptions" :key="rate" :value="rate">
-            {{ rate }}x
-          </option>
-        </select>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="6" width="18" height="12" rx="2" />
+            <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 14h10" />
+          </svg>
+        </button>
 
         <!-- Screenshot -->
         <button class="ctrl-btn" title="截图 (C)" @click="emit('screenshot')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
-          </svg>
-        </button>
-
-        <!-- Subtitle -->
-        <button
-          class="ctrl-btn"
-          :class="{ 'active-btn': showSubtitleMenu }"
-          title="字幕 (S)"
-          @click="emit('toggleSubtitleMenu')"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 18V6h16v12H4zm2-3h12v2H6v-2zm0-4h12v2H6v-2z"/>
           </svg>
         </button>
 
@@ -330,30 +381,124 @@ function onSpeedChange(e: Event) {
 }
 
 /* ── Speed selector ── */
-.speed-select {
+.speed-control {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.speed-trigger {
   height: 32px;
-  min-width: 60px;
-  padding: 0 6px;
+  min-width: 64px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
   border: none;
-  border-radius: 4px;
-  background: transparent;
+  border-radius: 6px;
   color: #e0e0e0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.speed-trigger:hover,
+.speed-trigger[aria-expanded="true"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.speed-trigger svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.2s ease;
+}
+
+.speed-trigger svg.expanded {
+  transform: rotate(180deg);
+}
+
+.speed-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 84px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  color: #f5f5f5;
+  background: rgba(20, 20, 28, 0.96);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45), inset 0 1px rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px);
+  z-index: 30;
+}
+
+.speed-menu::after {
+  content: '';
+  position: absolute;
+  right: 22px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 20, 28, 0.96);
+  transform: rotate(45deg);
+}
+
+.speed-menu-title {
+  margin: 2px 10px 6px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.speed-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.speed-option {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.74);
+  background: transparent;
+  cursor: pointer;
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color-scheme: dark;
-  cursor: pointer;
-  outline: none;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.speed-select:hover,
-.speed-select:focus-visible {
-  background: rgba(255, 255, 255, 0.12);
+.speed-option:hover {
   color: #fff;
+  background: rgba(255, 255, 255, 0.09);
 }
 
-.speed-select option {
-  background: #1e1e32;
-  color: #fff;
+.speed-option.active {
+  color: #22d3a6;
+  background: rgba(34, 211, 166, 0.12);
+  font-weight: 600;
+}
+
+.speed-menu-enter-active,
+.speed-menu-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  transform-origin: right bottom;
+}
+
+.speed-menu-enter-from,
+.speed-menu-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
 }
 </style>

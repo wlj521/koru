@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useDownloadStore } from '../stores/download'
+import { isAudioFilename, isVideoFilename, useDownloadStore, type TaskRow } from '../stores/download'
 import { useMediaTool } from '../composables/useMediaTool'
 import DownloadRow from './DownloadRow.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
-import type { TaskRow } from '../stores/download'
 
 const store = useDownloadStore()
 const { startTranscode } = useMediaTool()
@@ -31,10 +30,12 @@ const canPauseContextTask = computed(() => contextTaskStatus.value === 'download
 const canRestartContextTask = computed(() => contextTaskStatus.value !== 'downloading')
 
 // 转换/提取音频：仅对已完成的视频文件开放（预览模式下无后端，不显示）
-const VIDEO_EXTS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v']
+const TRANSCODABLE_VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v']
 const contextExt = computed(() => contextMenu.value.task?.filename.split('.').pop()?.toLowerCase() || '')
 const isContextVideo = computed(() =>
-  !store.isPreviewMode && contextTaskStatus.value === 'completed' && VIDEO_EXTS.includes(contextExt.value),
+  !store.isPreviewMode
+    && contextTaskStatus.value === 'completed'
+    && TRANSCODABLE_VIDEO_EXTENSIONS.includes(contextExt.value),
 )
 // 已是 MP4 就不用转
 const canConvertContextTask = computed(() => isContextVideo.value && contextExt.value !== 'mp4')
@@ -55,18 +56,13 @@ function closeContextMenu() {
   contextMenu.value.visible = false
 }
 
-function isAudioFile(task: TaskRow): boolean {
-  const ext = task.filename.split('.').pop()?.toLowerCase()
-  return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
-}
-
 async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play' | 'play-video') {
   const task = contextMenu.value.task
   if (!task) return
   contextMenu.value.error = ''
 
   try {
-    if (action === 'open') await store.openTaskFile(task.id)
+    if (action === 'open') await openCompletedTask(task)
     if (action === 'reveal') await store.revealTaskFile(task.id)
     if (action === 'resume') await store.resumeTask(task.id)
     if (action === 'pause') await store.pauseTask(task.id)
@@ -124,10 +120,20 @@ async function copyText(value: string) {
   if (!copied) throw new Error('复制失败')
 }
 
+async function openCompletedTask(task: TaskRow) {
+  if (isAudioFilename(task.filename)) {
+    await store.openPlayerWindow(task.id)
+  } else if (isVideoFilename(task.filename)) {
+    await store.openVideoPlayerWindow(task.id)
+  } else {
+    await store.openTaskFile(task.id)
+  }
+}
+
 async function openRow(task: TaskRow) {
   try {
     if (task.status.toLowerCase() === 'completed') {
-      await store.openTaskFile(task.id)
+      await openCompletedTask(task)
     } else {
       await store.revealTaskFile(task.id)
     }
@@ -190,7 +196,7 @@ onBeforeUnmount(() => {
           打开文件
         </button>
         <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
-        <button v-if="contextMenu.task && isAudioFile(contextMenu.task)" type="button" role="menuitem" @click="runAction('play')">
+        <button v-if="contextMenu.task && isAudioFilename(contextMenu.task.filename)" type="button" role="menuitem" @click="runAction('play')">
           播放
         </button>
         <button v-if="contextMenu.task && isContextVideo" type="button" role="menuitem" @click="runAction('play-video')">

@@ -2,7 +2,6 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import VideoControls from './VideoControls.vue'
-import SubtitleTrack from './SubtitleTrack.vue'
 
 const videoRef = ref<HTMLVideoElement>()
 const isPlaying = ref(false)
@@ -14,13 +13,12 @@ const isMuted = ref(false)
 const isFullscreen = ref(false)
 const isPiP = ref(false)
 const showControls = ref(true)
+const isSpeedMenuOpen = ref(false)
 const isSeeking = ref(false)
-const subtitles = ref<{ lang: string; url: string }[]>([])
-const activeSubtitle = ref<string | null>(null)
-const showSubtitleMenu = ref(false)
-const showShortcuts = ref(true)
+const showShortcuts = ref(false)
 const errorMsg = ref('')
 let hideTimer = 0
+let shortcutsTimer = 0
 let unlistenFileLoad: UnlistenFn | null = null
 
 const API_BASE = 'http://127.0.0.1:17320'
@@ -96,16 +94,45 @@ function onMouseMove() {
 }
 
 function onMouseLeave() {
-  if (isPlaying.value) {
+  if (isPlaying.value && !isSpeedMenuOpen.value) {
     hideTimer = window.setTimeout(() => { showControls.value = false }, 1000)
   }
 }
 
 function resetHideTimer() {
   clearTimeout(hideTimer)
-  if (isPlaying.value) {
+  if (isPlaying.value && !isSpeedMenuOpen.value) {
     hideTimer = window.setTimeout(() => { showControls.value = false }, 3000)
   }
+}
+
+function onSpeedMenuChange(open: boolean) {
+  isSpeedMenuOpen.value = open
+  showControls.value = true
+  resetHideTimer()
+}
+
+function showShortcutHint() {
+  clearTimeout(shortcutsTimer)
+  showShortcuts.value = true
+  shortcutsTimer = window.setTimeout(() => {
+    showShortcuts.value = false
+    shortcutsTimer = 0
+  }, 4000)
+}
+
+function toggleShortcuts() {
+  clearTimeout(shortcutsTimer)
+  shortcutsTimer = 0
+  showShortcuts.value = !showShortcuts.value
+  showControls.value = true
+  resetHideTimer()
+}
+
+function closeShortcuts() {
+  clearTimeout(shortcutsTimer)
+  shortcutsTimer = 0
+  showShortcuts.value = false
 }
 
 function onKeyDown(e: KeyboardEvent) {
@@ -119,7 +146,6 @@ function onKeyDown(e: KeyboardEvent) {
     case 'KeyM': toggleMute(); break
     case 'KeyF': toggleFullscreen(); break
     case 'KeyC': takeScreenshot(); break
-    case 'KeyS': toggleSubtitleMenu(); break
     case 'Escape':
       if (isFullscreen.value) toggleFullscreen()
       break
@@ -194,43 +220,8 @@ function loadFile(filePath: string) {
   videoRef.value.src = serveUrl(filePath)
   videoRef.value.load()
   videoRef.value.play().catch(() => {})
+  showShortcutHint()
   document.title = filePath.split(/[\\/]/).pop() || 'Koru 视频播放器'
-}
-
-function getSubtitlesFromUrl(): { lang: string; url: string }[] {
-  const params = new URLSearchParams(window.location.search)
-  const subs = params.get('subtitles')
-  if (!subs) return []
-  try {
-    return JSON.parse(decodeURIComponent(subs))
-  } catch {
-    return []
-  }
-}
-
-function selectSubtitle(lang: string | null) {
-  activeSubtitle.value = lang
-  showSubtitleMenu.value = false
-  if (!videoRef.value) return
-  // Remove existing tracks
-  const tracks = videoRef.value.querySelectorAll('track')
-  tracks.forEach(t => t.remove())
-  if (lang) {
-    const sub = subtitles.value.find(s => s.lang === lang)
-    if (sub) {
-      const track = document.createElement('track')
-      track.kind = 'subtitles'
-      track.src = sub.url
-      track.srclang = sub.lang
-      track.label = sub.lang
-      track.default = true
-      videoRef.value.appendChild(track)
-    }
-  }
-}
-
-function toggleSubtitleMenu() {
-  showSubtitleMenu.value = !showSubtitleMenu.value
 }
 
 watch(() => videoRef.value?.paused, (paused) => {
@@ -239,10 +230,7 @@ watch(() => videoRef.value?.paused, (paused) => {
 
 onMounted(async () => {
   const fp = getFilePathFromUrl()
-  if (fp) {
-    loadFile(fp)
-    subtitles.value = getSubtitlesFromUrl()
-  }
+  if (fp) loadFile(fp)
   window.addEventListener('keydown', onKeyDown)
 
   // PiP event listeners
@@ -250,9 +238,6 @@ onMounted(async () => {
     videoRef.value.addEventListener('enterpictureinpicture', () => { isPiP.value = true })
     videoRef.value.addEventListener('leavepictureinpicture', () => { isPiP.value = false })
   }
-
-  // Auto-hide keyboard shortcut overlay after 4 seconds
-  setTimeout(() => { showShortcuts.value = false }, 4000)
 
   // Listen for hot-swap events when window is reused
   unlistenFileLoad = await listen<string>('video-player-load-file', (event) => {
@@ -263,6 +248,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
   clearTimeout(hideTimer)
+  clearTimeout(shortcutsTimer)
   if (unlistenFileLoad) {
     unlistenFileLoad()
   }
@@ -299,7 +285,7 @@ onBeforeUnmount(() => {
       :playback-rate="playbackRate"
       :is-fullscreen="isFullscreen"
       :isPiP="isPiP"
-      :show-subtitle-menu="showSubtitleMenu"
+      :shortcuts-visible="showShortcuts"
       :class="{ visible: showControls }"
       @toggle-play="togglePlay"
       @seek="seek"
@@ -308,18 +294,11 @@ onBeforeUnmount(() => {
       @toggle-mute="toggleMute"
       @toggle-fullscreen="toggleFullscreen"
       @togglePiP="togglePiP"
+      @toggle-shortcuts="toggleShortcuts"
       @screenshot="takeScreenshot"
       @seek-start="isSeeking = true"
       @seek-end="isSeeking = false"
-      @toggle-subtitle-menu="toggleSubtitleMenu"
-    />
-
-    <!-- SubtitleTrack component -->
-    <SubtitleTrack
-      v-if="showSubtitleMenu"
-      :subtitles="subtitles"
-      :active-subtitle="activeSubtitle"
-      @select="selectSubtitle"
+      @speed-menu-change="onSpeedMenuChange"
     />
 
     <!-- Error overlay -->
@@ -334,17 +313,27 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Keyboard shortcut hint overlay -->
-    <div v-if="showShortcuts" class="shortcuts-overlay" @click="showShortcuts = false">
-      <div class="shortcuts-card">
-        <div class="shortcut"><kbd>Space</kbd> 播放 / 暂停</div>
-        <div class="shortcut"><kbd>← →</kbd> 快退 / 快进 5秒</div>
-        <div class="shortcut"><kbd>↑ ↓</kbd> 音量增减</div>
-        <div class="shortcut"><kbd>M</kbd> 静音</div>
-        <div class="shortcut"><kbd>F</kbd> 全屏</div>
-        <div class="shortcut"><kbd>C</kbd> 截图</div>
+    <!-- Keyboard shortcut hint -->
+    <Transition name="shortcuts">
+      <div v-if="showShortcuts" class="shortcuts-card" @click.stop @dblclick.stop>
+        <div class="shortcuts-header">
+          <span>快捷键</span>
+          <button class="shortcuts-close" type="button" aria-label="关闭快捷键提示" @click="closeShortcuts">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+            </svg>
+          </button>
+        </div>
+        <div class="shortcuts-list">
+          <div class="shortcut"><kbd>Space</kbd><span>播放 / 暂停</span></div>
+          <div class="shortcut"><kbd>← →</kbd><span>快退 / 快进 5秒</span></div>
+          <div class="shortcut"><kbd>↑ ↓</kbd><span>音量增减</span></div>
+          <div class="shortcut"><kbd>M</kbd><span>静音</span></div>
+          <div class="shortcut"><kbd>F</kbd><span>全屏</span></div>
+          <div class="shortcut"><kbd>C</kbd><span>截图</span></div>
+        </div>
       </div>
-    </div>
+    </Transition>
   </div>
 </template>
 
@@ -381,37 +370,91 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
-/* ── Keyboard shortcut hint overlay ── */
-.shortcuts-overlay {
+/* ── Keyboard shortcut hint ── */
+.shortcuts-card {
   position: absolute;
-  inset: 0;
+  top: 14px;
+  right: 14px;
+  width: 180px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: #e5e7eb;
+  background: rgba(20, 20, 28, 0.9);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px);
+  z-index: 20;
+}
+
+.shortcuts-header {
+  height: 20px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  padding-left: 4px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shortcuts-close {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  background: rgba(0,0,0,0.5);
-  z-index: 20;
-  animation: fadeInOut 4s forwards;
-}
-.shortcuts-card {
-  background: rgba(30,30,50,0.9);
-  border-radius: 12px;
-  padding: 20px 28px;
-  color: #e0e0e0;
-  font-size: 14px;
-  line-height: 2;
-}
-.shortcut kbd {
-  background: rgba(255,255,255,0.15);
-  padding: 2px 8px;
+  padding: 0;
+  border: none;
   border-radius: 4px;
-  font-family: monospace;
-  margin-right: 8px;
+  color: rgba(255, 255, 255, 0.55);
+  background: transparent;
+  cursor: pointer;
 }
-@keyframes fadeInOut {
-  0% { opacity: 0; }
-  10% { opacity: 1; }
-  80% { opacity: 1; }
-  100% { opacity: 0; pointer-events: none; }
+
+.shortcuts-close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.shortcut {
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.shortcut kbd {
+  min-width: 42px;
+  padding: 3px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.09);
+  font-family: monospace;
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+}
+
+.shortcuts-enter-active,
+.shortcuts-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.shortcuts-enter-from,
+.shortcuts-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
 }
 
 /* ── Error overlay ── */
