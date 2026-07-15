@@ -127,10 +127,16 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 async function toggleFullscreen() {
-  const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  const appWindow = getCurrentWindow()
-  isFullscreen.value = !isFullscreen.value
-  await appWindow.setFullscreen(isFullscreen.value)
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    const appWindow = getCurrentWindow()
+    const nextFullscreen = !(await appWindow.isFullscreen())
+    await appWindow.setFullscreen(nextFullscreen)
+    isFullscreen.value = await appWindow.isFullscreen()
+  } catch (err) {
+    console.error('Fullscreen failed:', err)
+    errorMsg.value = '切换全屏失败，请重试'
+  }
 }
 
 async function togglePiP() {
@@ -147,27 +153,40 @@ async function togglePiP() {
 }
 
 async function takeScreenshot() {
-  if (!videoRef.value) return
-  const canvas = document.createElement('canvas')
-  canvas.width = videoRef.value.videoWidth
-  canvas.height = videoRef.value.videoHeight
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.drawImage(videoRef.value, 0, 0)
-  canvas.toBlob(async (blob) => {
-    if (!blob) return
-    const arrayBuffer = await blob.arrayBuffer()
-    const uint8Array = new Uint8Array(arrayBuffer)
+  const video = videoRef.value
+  if (!video) return
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+    errorMsg.value = '视频画面尚未准备好，无法截图'
+    return
+  }
+
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('无法创建截图画布')
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        value => value ? resolve(value) : reject(new Error('无法生成截图文件')),
+        'image/png',
+      )
+    })
     const { save } = await import('@tauri-apps/plugin-dialog')
     const filePath = await save({
       defaultPath: `screenshot-${Date.now()}.png`,
       filters: [{ name: 'PNG', extensions: ['png'] }],
     })
-    if (filePath) {
-      const { writeFile } = await import('@tauri-apps/plugin-fs')
-      await writeFile(filePath, uint8Array)
-    }
-  }, 'image/png')
+    if (!filePath) return
+
+    const { writeFile } = await import('@tauri-apps/plugin-fs')
+    await writeFile(filePath, new Uint8Array(await blob.arrayBuffer()))
+  } catch (err) {
+    console.error('Screenshot failed:', err)
+    errorMsg.value = '截图失败，请重试'
+  }
 }
 
 function loadFile(filePath: string) {
@@ -260,6 +279,7 @@ onBeforeUnmount(() => {
     <video
       ref="videoRef"
       class="video-element"
+      crossorigin="anonymous"
       preload="metadata"
       @timeupdate="onTimeUpdate"
       @loadedmetadata="onLoadedMetadata"

@@ -1,8 +1,10 @@
 {
   "identifier": "video-player-fs",
-  "description": "Filesystem access for video player (screenshots)",
+  "description": "Permissions for video player screenshots and fullscreen",
   "windows": ["video-player"],
   "permissions": [
-    "fs:default"
+    "fs:default",
+    "fs:allow-write-file",
+    "core:window:allow-set-fullscreen"
   ]
 }

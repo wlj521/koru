@@ -65,8 +65,9 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     // extension) instead of permissive(): this prevents arbitrary websites the
     // user visits from reading local API responses cross-origin (notably /serve,
     // which streams local files). Media playback uses <audio>/<video> element src
-    // (no Origin, no CORS) so it is unaffected; only jsmediatags' cross-origin XHR
-    // needs these headers, hence Range is allowed and range headers exposed.
+    // (no Origin, no CORS) unless the video player enables CORS for screenshots.
+    // Screenshot capture and jsmediatags' XHR need these headers, so Range is allowed
+    // and range headers are exposed.
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin, _parts| is_trusted_origin(origin)))
         .allow_methods([Method::GET, Method::POST])

@@ -78,10 +78,8 @@ function onVolumeInput(e: Event) {
   emit('setVolume', val)
 }
 
-function cycleSpeed() {
-  const idx = speedOptions.indexOf(props.playbackRate)
-  const next = (idx + 1) % speedOptions.length
-  emit('setPlaybackRate', speedOptions[next])
+function onSpeedChange(e: Event) {
+  emit('setPlaybackRate', Number((e.target as HTMLSelectElement).value))
 }
 </script>
 
@@ -145,9 +143,17 @@ function cycleSpeed() {
         />
 
         <!-- Speed -->
-        <button class="ctrl-btn speed-btn" @click="cycleSpeed">
-          {{ playbackRate }}x
-        </button>
+        <select
+          class="speed-select"
+          :value="playbackRate"
+          aria-label="播放速度"
+          title="播放速度"
+          @change="onSpeedChange"
+        >
+          <option v-for="rate in speedOptions" :key="rate" :value="rate">
+            {{ rate }}x
+          </option>
+        </select>
 
         <!-- Screenshot -->
         <button class="ctrl-btn" title="截图 (C)" @click="emit('screenshot')">
@@ -182,7 +188,11 @@ function cycleSpeed() {
         </button>
 
         <!-- Fullscreen -->
-        <button class="ctrl-btn" title="全屏 (F)" @click="emit('toggleFullscreen')">
+        <button
+          class="ctrl-btn"
+          :title="isFullscreen ? '退出全屏 (F)' : '全屏 (F)'"
+          @click="emit('toggleFullscreen')"
+        >
           <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
             <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>
           </svg>
@@ -319,12 +329,31 @@ function cycleSpeed() {
   cursor: pointer;
 }
 
-/* ── Speed button ── */
-.speed-btn {
-  width: auto;
-  padding: 0 8px;
+/* ── Speed selector ── */
+.speed-select {
+  height: 32px;
+  min-width: 60px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #e0e0e0;
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+  cursor: pointer;
+  outline: none;
+}
+
+.speed-select:hover,
+.speed-select:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.speed-select option {
+  background: #1e1e32;
+  color: #fff;
 }
 </style>
