@@ -11,6 +11,7 @@ import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
 import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
 import MediaToolDialog from './components/MediaToolDialog.vue'
 import PlayerWindow from './components/player/PlayerWindow.vue'
+import VideoPlayerWindow from './components/video-player/VideoPlayerWindow.vue'
 
 const store = useDownloadStore()
 const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -22,6 +23,7 @@ const windowMode = computed(() => {
   if (currentLabel.startsWith('download-progress-')) return 'progress'
   if (currentLabel.startsWith('download-complete-')) return 'complete'
   if (currentLabel === 'player') return 'player'
+  if (currentLabel === 'video-player') return 'video-player'
   return 'main'
 })
 
@@ -42,6 +44,7 @@ onBeforeUnmount(() => {
   <DownloadProgressWindow v-else-if="windowMode === 'progress'" />
   <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
   <PlayerWindow v-else-if="windowMode === 'player'" />
+  <VideoPlayerWindow v-else-if="windowMode === 'video-player'" />
   <template v-else>
     <main class="app-shell">
     <section class="toolbar glass" aria-label="下载工具栏">
