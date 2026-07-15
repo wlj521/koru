@@ -60,7 +60,7 @@ function isAudioFile(task: TaskRow): boolean {
   return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
 }
 
-async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play') {
+async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play' | 'play-video') {
   const task = contextMenu.value.task
   if (!task) return
   contextMenu.value.error = ''
@@ -79,6 +79,7 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
     }
     if (action === 'copy') await copyText(task.url)
     if (action === 'play') await store.openPlayerWindow(task.id)
+    if (action === 'play-video') await store.openVideoPlayerWindow(task.id)
     closeContextMenu()
   } catch (error) {
     contextMenu.value.error = String(error)
@@ -191,6 +192,9 @@ onBeforeUnmount(() => {
         <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
         <button v-if="contextMenu.task && isAudioFile(contextMenu.task)" type="button" role="menuitem" @click="runAction('play')">
           播放
+        </button>
+        <button v-if="contextMenu.task && isContextVideo" type="button" role="menuitem" @click="runAction('play-video')">
+          播放视频
         </button>
         <template v-if="canConvertContextTask || canExtractAudioContextTask">
           <span class="menu-separator"></span>

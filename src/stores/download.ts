@@ -231,6 +231,17 @@ export const useDownloadStore = defineStore('download', () => {
     await invoke('open_player_window', { filePath })
   }
 
+  async function openVideoPlayerWindow(taskId: number) {
+    const task = tasks.value.find((t: any) => t.id === taskId)
+    if (!task) return
+    const filePath = task.save_path.endsWith(task.filename)
+      || task.save_path.endsWith(task.filename.toLowerCase())
+      || task.save_path.includes(task.filename)
+        ? task.save_path
+        : task.save_path + '\\' + task.filename
+    await invoke('open_video_player', { filePath })
+  }
+
   async function deleteSelectedTask(deleteFiles = false) {
     if (!selectedTaskId.value) return
     await deleteTask(selectedTaskId.value, deleteFiles)
@@ -306,6 +317,7 @@ export const useDownloadStore = defineStore('download', () => {
     openTaskFile,
     revealTaskFile,
     openPlayerWindow,
+    openVideoPlayerWindow,
     startAutoRefresh,
     stopAutoRefresh,
     setFilter,
