@@ -14,6 +14,9 @@ import VideoTitleBar from './VideoTitleBar.vue'
 type AspectMode = 'contain' | 'cover' | 'fill' | '16:9' | '4:3'
 type ScreenshotAction = 'quick' | 'copy' | 'saveAs'
 type ScreenshotSize = 'source' | 'display'
+type LoopMode = 'none' | 'single' | 'list' | 'shuffle'
+
+
 
 interface DownloadedVideoTask {
   id: number
@@ -90,6 +93,9 @@ const flipped = ref(false)
 const loopStart = ref<number | null>(null)
 const loopEnd = ref<number | null>(null)
 const screenshotSize = ref<ScreenshotSize>('source')
+
+const loopMode = ref<LoopMode>('none')
+
 
 const toastMessage = ref('')
 const toastType = ref<'success' | 'error'>('success')
@@ -276,6 +282,20 @@ function closeShortcuts() {
   showShortcuts.value = false
 }
 
+function toggleLoopMode() {
+    const modes: LoopMode[] = ['none', 'single', 'list', 'shuffle']
+    const currentIndex = modes.indexOf(loopMode.value)
+    loopMode.value = modes[(currentIndex + 1) % modes.length]
+    
+    const modeNames: Record<LoopMode, string> = {
+      'none': '顺序播放',
+      'single': '单曲循环',
+      'list': '列表循环',
+      'shuffle': '随机播放'
+    }
+    showToast(`播放模式：${modeNames[loopMode.value]}`)
+  }
+
 function clearABLoop(showMessage = true) {
   loopStart.value = null
   loopEnd.value = null
@@ -325,6 +345,7 @@ function onKeyDown(event: KeyboardEvent) {
     case 'KeyF': toggleFullscreen(); break
     case 'KeyC': takeScreenshot('quick', screenshotSize.value); break
     case 'KeyP': previousVideo(); break
+    case 'KeyL': toggleLoopMode(); break
     case 'KeyN': nextVideo(); break
     case 'BracketLeft': setLoopStart(); break
     case 'BracketRight': setLoopEnd(); break
@@ -492,6 +513,8 @@ async function captureScreenshot(size: ScreenshotSize) {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法生成截图文件')), 'image/png')
   })
 }
+
+
 
 function screenshotFileName() {
   const baseName = fileNameFromPath(currentFilePath.value)
@@ -812,6 +835,8 @@ onBeforeUnmount(() => {
       :loop-start="loopStart"
       :loop-end="loopEnd"
       :screenshot-size="screenshotSize"
+      :loop-mode="loopMode"
+
       :class="{ visible: showControls }"
       @toggle-play="togglePlay"
       @previous="previousVideo"
@@ -831,6 +856,8 @@ onBeforeUnmount(() => {
       @toggle-flip="flipped = !flipped"
       @screenshot="takeScreenshot"
       @set-screenshot-size="screenshotSize = $event"
+      @toggle-loop-mode="toggleLoopMode"
+
       @seek-start="isSeeking = true"
       @seek-end="isSeeking = false"
       @popup-menu-change="onPopupMenuChange"

@@ -6,6 +6,16 @@ type ScreenshotAction = 'quick' | 'copy' | 'saveAs'
 type ScreenshotSize = 'source' | 'display'
 type PopupMenu = 'speed' | 'screenshot' | 'settings'
 type ABLoopState = 'none' | 'start' | 'active'
+type LoopMode = 'none' | 'single' | 'list' | 'shuffle'
+
+interface WatermarkSettings {
+  enabled: boolean
+  text: string
+  position: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'center'
+  fontSize: number
+  color: string
+  opacity: number
+}
 
 const props = defineProps<{
   isPlaying: boolean
@@ -27,6 +37,8 @@ const props = defineProps<{
   loopStart: number | null
   loopEnd: number | null
   screenshotSize: ScreenshotSize
+  loopMode: LoopMode
+
 }>()
 
 const emit = defineEmits<{
@@ -48,6 +60,8 @@ const emit = defineEmits<{
   toggleFlip: []
   screenshot: [action: ScreenshotAction, size: ScreenshotSize]
   setScreenshotSize: [size: ScreenshotSize]
+  toggleLoopMode: []
+
   'seek-start': []
   'seek-end': []
   'popup-menu-change': [open: boolean]
@@ -71,6 +85,24 @@ const abLoopTitle = computed(() => {
   if (props.abLoopState === 'none') return '设置 A 点'
   if (props.abLoopState === 'start') return '设置 B 点'
   return '清除 A-B 循环'
+})
+
+const loopModeIcon = computed(() => {
+  switch (props.loopMode) {
+    case 'single': return '🔂'
+    case 'list': return '🔁'
+    case 'shuffle': return '🔀'
+    default: return '➡️'
+  }
+})
+
+const loopModeTitle = computed(() => {
+  switch (props.loopMode) {
+    case 'single': return '单曲循环'
+    case 'list': return '列表循环'
+    case 'shuffle': return '随机播放'
+    default: return '顺序播放'
+  }
 })
 
 function formatTime(seconds: number): string {
@@ -141,6 +173,7 @@ function triggerScreenshot(action: ScreenshotAction) {
   closePopupMenu()
 }
 
+
 function showInfo() {
   emit('toggleInfo')
   closePopupMenu()
@@ -168,27 +201,29 @@ onBeforeUnmount(() => {
     <div class="controls-row">
       <div class="controls-left">
         <button class="ctrl-btn" type="button" title="上一个视频" :disabled="!hasPrevious" @click="emit('previous')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 5h2v14H6V5zm3.5 7L18 5v14l-8.5-7z" />
-          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
         </button>
 
         <button class="ctrl-btn" type="button" :title="isPlaying ? '暂停 (Space)' : '播放 (Space)'" @click="emit('togglePlay')">
-          <svg v-if="!isPlaying" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M8 5v14l11-7z" />
-          </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
-          </svg>
+          <svg v-if="!isPlaying" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
         </button>
 
         <button class="ctrl-btn" type="button" title="下一个视频" :disabled="!hasNext" @click="emit('next')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16 5h2v14h-2V5zM6 5l8.5 7L6 19V5z" />
-          </svg>
-        </button>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
+          </button>
+          <button class="loop-mode-btn" type="button" :title="loopModeTitle" @click.stop="emit('toggleLoopMode')">
+            <!-- 顺序播放 -->
+            <svg v-if="loopMode === 'none'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <!-- 单曲循环 -->
+            <svg v-else-if="loopMode === 'single'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15" font-size="7" font-weight="bold" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg>
+            <!-- 列表循环 -->
+            <svg v-else-if="loopMode === 'list'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <!-- 随机播放 -->
+            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+          </button>
 
-        <span class="time-display">{{ formattedCurrentTime }} / {{ formattedDuration }}</span>
+          <span class="time-display">{{ formattedCurrentTime }} / {{ formattedDuration }}</span>
 
         <button
           class="ab-loop-btn"
@@ -203,15 +238,9 @@ onBeforeUnmount(() => {
 
       <div class="controls-right">
         <button class="ctrl-btn" type="button" :title="isMuted ? '取消静音 (M)' : '静音 (M)'" @click="emit('toggleMute')">
-          <svg v-if="isMuted || volume === 0" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z" />
-          </svg>
-          <svg v-else-if="volume < 0.5" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z" />
-          </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-          </svg>
+          <svg v-if="isMuted || volume === 0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <svg v-else-if="volume < 0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
         </button>
         <input
           class="volume-slider"
@@ -259,24 +288,16 @@ onBeforeUnmount(() => {
         </div>
 
         <button class="ctrl-btn" :class="{ 'active-btn': playlistVisible }" type="button" title="播放列表" @click="emit('togglePlaylist')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-            <path d="M4 6h11M4 12h11M4 18h7" />
-            <path d="m16 15 5 3-5 3v-6Z" />
-          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7" /><path d="m16 15 5 3-5 3v-6Z" /></svg>
         </button>
 
         <button class="ctrl-btn" :class="{ 'active-btn': shortcutsVisible }" type="button" title="查看快捷键" aria-label="查看快捷键" @click="emit('toggleShortcuts')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="6" width="18" height="12" rx="2" />
-            <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 14h10" />
-          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 14h10" /></svg>
         </button>
 
         <div class="menu-control">
           <button class="ctrl-btn" type="button" title="截图" :aria-expanded="activeMenu === 'screenshot'" @click.stop="toggleMenu('screenshot')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2z"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
           </button>
 
           <Transition name="popup-menu">
@@ -290,18 +311,17 @@ onBeforeUnmount(() => {
               <div class="menu-separator" />
               <div class="popup-title compact">截图尺寸</div>
               <div class="size-options">
-                <button type="button" :class="{ active: screenshotSize === 'source' }" @click="emit('setScreenshotSize', 'source')">原始</button>
-                <button type="button" :class="{ active: screenshotSize === 'display' }" @click="emit('setScreenshotSize', 'display')">窗口</button>
+                  <button type="button" :class="{ active: screenshotSize === 'source' }" @click="emit('setScreenshotSize', 'source')">原始</button>
+                  <button type="button" :class="{ active: screenshotSize === 'display' }" @click="emit('setScreenshotSize', 'display')">窗口</button>
+                </div>
+
               </div>
-            </div>
-          </Transition>
-        </div>
+            </Transition>
+          </div>
 
         <div class="menu-control">
           <button class="ctrl-btn" :class="{ 'active-btn': activeMenu === 'settings' || infoVisible }" type="button" title="画面和窗口设置" :aria-expanded="activeMenu === 'settings'" @click.stop="toggleMenu('settings')">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6" />
-            </svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6" /></svg>
           </button>
 
           <Transition name="popup-menu">
@@ -329,19 +349,12 @@ onBeforeUnmount(() => {
         </div>
 
         <button class="ctrl-btn" :class="{ 'active-btn': isPiP }" type="button" title="画中画" @click="emit('togglePiP')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="2" y="3" width="20" height="14" rx="2" stroke="currentColor" fill="none" stroke-width="2" />
-            <rect x="11" y="11" width="10" height="7" rx="1" fill="currentColor" opacity="0.8" />
-          </svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><rect x="11" y="11" width="10" height="7" rx="1" fill="currentColor" stroke="none" opacity="0.8"/></svg>
         </button>
 
         <button class="ctrl-btn" type="button" :title="isFullscreen ? '退出全屏 (F)' : '全屏 (F)'" @click="emit('toggleFullscreen')">
-          <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
-          </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
-          </svg>
+          <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
         </button>
       </div>
     </div>
@@ -423,16 +436,36 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   padding: 0;
   border: none;
-  border-radius: 5px;
-  color: #e0e0e0;
+  border-radius: 8px;
+  color: #cbd5e1;
   background: none;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.ctrl-btn:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.12); }
-.ctrl-btn:disabled { opacity: 0.3; cursor: default; }
-.active-btn { color: #22d3a6; background: rgba(34, 211, 166, 0.12); }
+.ctrl-btn:hover:not(:disabled) { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
+.ctrl-btn:disabled { opacity: 0.35; cursor: default; }
+.active-btn { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
+
+  .loop-mode-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    color: #cbd5e1;
+    background: none;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .loop-mode-btn:hover {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.08);
+  }
 
 .time-display {
   color: #ccc;
@@ -447,16 +480,16 @@ onBeforeUnmount(() => {
   height: 28px;
   padding: 0 7px;
   border: none;
-  border-radius: 5px;
-  color: rgba(255, 255, 255, 0.62);
+  border-radius: 8px;
+  color: rgba(203, 213, 225, 0.8);
   background: transparent;
   cursor: pointer;
   font-size: 10px;
   font-weight: 600;
 }
 
-.ab-loop-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
-.ab-loop-btn.active { color: #22d3a6; background: rgba(34, 211, 166, 0.12); }
+.ab-loop-btn:hover { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
+.ab-loop-btn.active { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
 
 .volume-slider {
   width: 68px;
@@ -488,8 +521,8 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 0 7px;
   border: none;
-  border-radius: 6px;
-  color: #e0e0e0;
+  border-radius: 8px;
+  color: #cbd5e1;
   background: transparent;
   cursor: pointer;
   font-size: 12px;
@@ -498,7 +531,7 @@ onBeforeUnmount(() => {
 }
 
 .speed-trigger:hover,
-.speed-trigger[aria-expanded="true"] { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.speed-trigger[aria-expanded="true"] { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
 .speed-trigger svg { width: 12px; height: 12px; transition: transform 0.2s ease; }
 .speed-trigger svg.expanded { transform: rotate(180deg); }
 
@@ -571,16 +604,16 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 6px 9px;
   border: none;
-  border-radius: 6px;
-  color: rgba(255, 255, 255, 0.76);
+  border-radius: 8px;
+  color: rgba(203, 213, 225, 0.82);
   background: transparent;
   cursor: pointer;
   font-size: 11px;
   text-align: left;
 }
 
-.menu-action:hover { color: #fff; background: rgba(255, 255, 255, 0.09); }
-.menu-action.active { color: #22d3a6; background: rgba(34, 211, 166, 0.1); }
+.menu-action:hover { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
+.menu-action.active { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
 .menu-action small { color: rgba(255, 255, 255, 0.36); font-size: 8px; }
 
 .menu-separator { height: 1px; margin: 6px 4px; background: rgba(255, 255, 255, 0.08); }
@@ -597,8 +630,8 @@ onBeforeUnmount(() => {
   flex: 1;
   padding: 0 5px;
   border: none;
-  border-radius: 5px;
-  color: rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  color: rgba(203, 213, 225, 0.75);
   background: rgba(255, 255, 255, 0.055);
   cursor: pointer;
   font-size: 9px;
@@ -606,11 +639,11 @@ onBeforeUnmount(() => {
 
 .size-options button:hover,
 .aspect-options button:hover,
-.transform-actions button:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.transform-actions button:hover { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
 
 .size-options button.active,
 .aspect-options button.active,
-.transform-actions button.active { color: #22d3a6; background: rgba(34, 211, 166, 0.14); }
+.transform-actions button.active { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
 
 .aspect-options { display: grid; grid-template-columns: repeat(3, 1fr); }
 .settings-section { margin-top: 10px; }
