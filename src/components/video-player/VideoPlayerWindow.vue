@@ -334,6 +334,16 @@ function formatTime(seconds: number) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  // Escape 优先处理：不因按钮焦点被吞掉
+  if (event.code === 'Escape') {
+    event.preventDefault()
+    if (showPlaylist.value) showPlaylist.value = false
+    else if (showInfoPanel.value) showInfoPanel.value = false
+    else if (showShortcuts.value) closeShortcuts()
+    else void exitFullscreen()
+    return
+  }
+
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return
   switch (event.code) {
     case 'Space': event.preventDefault(); togglePlay(); break
@@ -350,12 +360,25 @@ function onKeyDown(event: KeyboardEvent) {
     case 'BracketLeft': setLoopStart(); break
     case 'BracketRight': setLoopEnd(); break
     case 'KeyR': clearABLoop(); break
-    case 'Escape':
-      if (showPlaylist.value) showPlaylist.value = false
-      else if (showInfoPanel.value) showInfoPanel.value = false
-      else if (showShortcuts.value) closeShortcuts()
-      else if (isFullscreen.value) toggleFullscreen()
-      break
+  }
+}
+
+function blurActiveControl() {
+  const active = document.activeElement
+  if (active instanceof HTMLElement) active.blur()
+}
+
+async function exitFullscreen() {
+  try {
+    const appWindow = getCurrentWindow()
+    const currentlyFullscreen = isFullscreen.value || await appWindow.isFullscreen()
+    if (!currentlyFullscreen) return
+    await appWindow.setFullscreen(false)
+    isFullscreen.value = await appWindow.isFullscreen()
+    blurActiveControl()
+  } catch (error) {
+    console.error('Exit fullscreen failed:', error)
+    showToast('退出全屏失败，请重试', 'error')
   }
 }
 
@@ -365,6 +388,7 @@ async function toggleFullscreen() {
     const nextFullscreen = !(await appWindow.isFullscreen())
     await appWindow.setFullscreen(nextFullscreen)
     isFullscreen.value = await appWindow.isFullscreen()
+    blurActiveControl()
   } catch (error) {
     console.error('Fullscreen failed:', error)
     showToast('切换全屏失败，请重试', 'error')
@@ -921,6 +945,7 @@ onBeforeUnmount(() => {
           <div class="shortcut"><kbd>R</kbd><span>清除 A-B 循环</span></div>
           <div class="shortcut"><kbd>M</kbd><span>静音</span></div>
           <div class="shortcut"><kbd>F</kbd><span>全屏</span></div>
+          <div class="shortcut"><kbd>Esc</kbd><span>退出全屏</span></div>
           <div class="shortcut"><kbd>C</kbd><span>快速截图</span></div>
         </div>
       </div>

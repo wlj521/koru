@@ -76,7 +76,15 @@ const aspectOptions: { value: AspectMode; label: string }[] = [
   { value: '4:3', label: '4:3' },
 ]
 const isSeeking = ref(false)
+const volumeActive = ref(false)
 const activeMenu = ref<PopupMenu | null>(null)
+
+const volumeTrackStyle = computed(() => {
+  const value = Math.max(0, Math.min(1, props.isMuted ? 0 : props.volume)) * 100
+  return {
+    background: `linear-gradient(to right, #5eead4 0%, #5eead4 ${value}%, rgba(255, 255, 255, 0.25) ${value}%, rgba(255, 255, 255, 0.25) 100%)`,
+  }
+})
 
 const formattedCurrentTime = computed(() => formatTime(props.currentTime))
 const formattedDuration = computed(() => formatTime(props.duration))
@@ -149,6 +157,19 @@ function onVolumeInput(e: Event) {
   emit('setVolume', parseFloat((e.target as HTMLInputElement).value))
 }
 
+function onVolumeDragStart() {
+  volumeActive.value = true
+
+  function onUp() {
+    volumeActive.value = false
+    document.removeEventListener('mouseup', onUp)
+    document.removeEventListener('touchend', onUp)
+  }
+
+  document.addEventListener('mouseup', onUp)
+  document.addEventListener('touchend', onUp)
+}
+
 function setActiveMenu(menu: PopupMenu | null) {
   if (activeMenu.value === menu) return
   activeMenu.value = menu
@@ -200,31 +221,7 @@ onBeforeUnmount(() => {
 
     <div class="controls-row">
       <div class="controls-left">
-        <button class="ctrl-btn" type="button" title="上一个视频" :disabled="!hasPrevious" @click="emit('previous')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
-        </button>
-
-        <button class="ctrl-btn" type="button" :title="isPlaying ? '暂停 (Space)' : '播放 (Space)'" @click="emit('togglePlay')">
-          <svg v-if="!isPlaying" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-        </button>
-
-        <button class="ctrl-btn" type="button" title="下一个视频" :disabled="!hasNext" @click="emit('next')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
-          </button>
-          <button class="loop-mode-btn" type="button" :title="loopModeTitle" @click.stop="emit('toggleLoopMode')">
-            <!-- 顺序播放 -->
-            <svg v-if="loopMode === 'none'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-            <!-- 单曲循环 -->
-            <svg v-else-if="loopMode === 'single'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15" font-size="7" font-weight="bold" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg>
-            <!-- 列表循环 -->
-            <svg v-else-if="loopMode === 'list'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-            <!-- 随机播放 -->
-            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
-          </button>
-
-          <span class="time-display">{{ formattedCurrentTime }} / {{ formattedDuration }}</span>
-
+        <span class="time-display">{{ formattedCurrentTime }} / {{ formattedDuration }}</span>
         <button
           class="ab-loop-btn"
           :class="{ active: abLoopState !== 'none' }"
@@ -236,23 +233,55 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div class="controls-right">
-        <button class="ctrl-btn" type="button" :title="isMuted ? '取消静音 (M)' : '静音 (M)'" @click="emit('toggleMute')">
-          <svg v-if="isMuted || volume === 0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-          <svg v-else-if="volume < 0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <div class="controls-center">
+        <button class="ctrl-btn" type="button" title="上一个视频" :disabled="!hasPrevious" @click="emit('previous')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20L9 12l10-8v16zM5 19V5"/></svg>
         </button>
-        <input
-          class="volume-slider"
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          :value="isMuted ? 0 : volume"
-          title="音量"
-          @input="onVolumeInput"
-        />
 
+        <button class="ctrl-btn play-btn" type="button" :title="isPlaying ? '暂停 (Space)' : '播放 (Space)'" @click="emit('togglePlay')">
+          <svg v-if="!isPlaying" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+
+        <button class="ctrl-btn" type="button" title="下一个视频" :disabled="!hasNext" @click="emit('next')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8V4zM19 5v14"/></svg>
+        </button>
+
+        <button class="loop-mode-btn" type="button" :title="loopModeTitle" @click.stop="emit('toggleLoopMode')">
+          <!-- 顺序播放 -->
+          <svg v-if="loopMode === 'none'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <!-- 单曲循环 -->
+          <svg v-else-if="loopMode === 'single'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15" font-size="7" font-weight="bold" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg>
+          <!-- 列表循环 -->
+          <svg v-else-if="loopMode === 'list'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <!-- 随机播放 -->
+          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+        </button>
+        <div class="volume-control" :class="{ expanded: volumeActive }">
+          <div class="volume-slider-wrap">
+            <div class="volume-slider-panel">
+              <input
+                class="volume-slider"
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                :value="isMuted ? 0 : volume"
+                :style="volumeTrackStyle"
+                :aria-valuetext="`${Math.round((isMuted ? 0 : volume) * 100)}%`"
+                title="音量"
+                @input="onVolumeInput"
+                @mousedown="onVolumeDragStart"
+                @touchstart.passive="onVolumeDragStart"
+              />
+            </div>
+          </div>
+          <button class="ctrl-btn" type="button" :title="isMuted ? '取消静音 (M)' : '静音 (M)'" @click="emit('toggleMute')">
+            <svg v-if="isMuted || volume === 0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            <svg v-else-if="volume < 0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+        </div>
         <div class="menu-control speed-control">
           <button
             class="speed-trigger"
@@ -270,7 +299,6 @@ onBeforeUnmount(() => {
 
           <Transition name="popup-menu">
             <div v-if="activeMenu === 'speed'" class="popup-card speed-menu" role="menu" @click.stop>
-              <div class="popup-title">播放速度</div>
               <button
                 v-for="rate in speedOptions"
                 :key="rate"
@@ -286,7 +314,9 @@ onBeforeUnmount(() => {
             </div>
           </Transition>
         </div>
+      </div>
 
+      <div class="controls-right">
         <button class="ctrl-btn" :class="{ 'active-btn': playlistVisible }" type="button" title="播放列表" @click="emit('togglePlaylist')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7" /><path d="m16 15 5 3-5 3v-6Z" /></svg>
         </button>
@@ -352,7 +382,7 @@ onBeforeUnmount(() => {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><rect x="11" y="11" width="10" height="7" rx="1" fill="currentColor" stroke="none" opacity="0.8"/></svg>
         </button>
 
-        <button class="ctrl-btn" type="button" :title="isFullscreen ? '退出全屏 (F)' : '全屏 (F)'" @click="emit('toggleFullscreen')">
+        <button class="ctrl-btn" type="button" :title="isFullscreen ? '退出全屏 (F / Esc)' : '全屏 (F)'" @click="emit('toggleFullscreen')">
           <svg v-if="!isFullscreen" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
           <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
         </button>
@@ -362,6 +392,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.controls-bar button:focus,
+.controls-bar button:focus-visible,
+.controls-bar input:focus,
+.controls-bar input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .controls-bar {
   position: absolute;
   right: 0;
@@ -410,14 +448,15 @@ onBeforeUnmount(() => {
 .loop-marker.end { color: #fbbf24; background: #fbbf24; }
 
 .controls-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 2px 0 4px;
 }
 
 .controls-left,
+.controls-center,
 .controls-right {
   min-width: 0;
   display: flex;
@@ -425,7 +464,12 @@ onBeforeUnmount(() => {
   gap: 5px;
 }
 
-.controls-right { justify-content: flex-end; }
+.controls-left { justify-self: start; }
+.controls-center {
+  justify-self: center;
+  gap: 4px;
+}
+.controls-right { justify-self: end; justify-content: flex-end; }
 
 .ctrl-btn {
   width: 32px;
@@ -440,12 +484,20 @@ onBeforeUnmount(() => {
   color: #cbd5e1;
   background: none;
   cursor: pointer;
+  outline: none;
   transition: background 0.2s ease, color 0.2s ease;
 }
 
 .ctrl-btn:hover:not(:disabled) { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
+.ctrl-btn:focus,
+.ctrl-btn:focus-visible { outline: none; box-shadow: none; }
 .ctrl-btn:disabled { opacity: 0.35; cursor: default; }
 .active-btn { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
+
+.ctrl-btn.play-btn {
+  width: 38px;
+  height: 38px;
+}
 
   .loop-mode-btn {
     width: 32px;
@@ -491,48 +543,125 @@ onBeforeUnmount(() => {
 .ab-loop-btn:hover { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
 .ab-loop-btn.active { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
 
+.volume-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.volume-slider-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 2px);
+  z-index: 40;
+  padding-bottom: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.volume-control:hover .volume-slider-wrap,
+.volume-control:focus-within .volume-slider-wrap,
+.volume-control.expanded .volume-slider-wrap {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.volume-slider-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 112px;
+  padding: 12px 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  background: rgba(20, 20, 28, 0.97);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.45), inset 0 1px rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px);
+}
+
 .volume-slider {
-  width: 68px;
+  width: 88px;
   height: 4px;
-  appearance: none;
-  border-radius: 2px;
+  margin: 0;
+  border: none;
+  border-radius: 999px;
   outline: none;
   background: rgba(255, 255, 255, 0.25);
   cursor: pointer;
+  accent-color: #5eead4;
+  transform: rotate(-90deg);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.volume-slider::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: transparent;
 }
 
 .volume-slider::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
-  appearance: none;
+  margin-top: -4px;
+  border: none;
   border-radius: 50%;
-  background: #60a5fa;
+  background: #5eead4;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.volume-slider::-moz-range-track {
+  width: 100%;
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: #5eead4;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
   cursor: pointer;
 }
 
 .menu-control { position: relative; flex-shrink: 0; }
 
 .speed-trigger {
-  min-width: 60px;
+  min-width: 32px;
   height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 7px;
+  gap: 1px;
+  padding: 0 4px;
   border: none;
   border-radius: 8px;
   color: #cbd5e1;
-  background: transparent;
+  background: none;
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .speed-trigger:hover,
 .speed-trigger[aria-expanded="true"] { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
-.speed-trigger svg { width: 12px; height: 12px; transition: transform 0.2s ease; }
+.speed-trigger svg { width: 10px; height: 10px; flex-shrink: 0; transition: transform 0.2s ease; }
 .speed-trigger svg.expanded { transform: rotate(180deg); }
 
 .popup-card {
@@ -571,13 +700,30 @@ onBeforeUnmount(() => {
 }
 
 .popup-title.compact { margin-top: 6px; }
-.speed-menu { width: 84px; }
-.speed-menu::after { right: 22px; }
+
+.speed-menu {
+  right: auto;
+  left: 50%;
+  width: 58px;
+  padding: 6px 4px;
+  translate: -50% 0;
+}
+
+.speed-menu::after {
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.speed-menu .popup-title {
+  margin: 2px 4px 4px;
+  text-align: center;
+}
 
 .speed-option {
   width: 100%;
-  height: 30px;
-  padding: 0 12px;
+  height: 28px;
+  padding: 0 4px;
   border: none;
   border-radius: 6px;
   color: rgba(255, 255, 255, 0.74);
@@ -586,7 +732,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  text-align: left;
+  text-align: center;
 }
 
 .speed-option:hover { color: #fff; background: rgba(255, 255, 255, 0.09); }
@@ -655,17 +801,21 @@ onBeforeUnmount(() => {
 .popup-menu-enter-from,
 .popup-menu-leave-to { opacity: 0; transform: translateY(6px) scale(0.96); }
 
+.speed-menu.popup-menu-enter-active,
+.speed-menu.popup-menu-leave-active { transform-origin: center bottom; }
+
 @media (max-width: 780px) {
-  .volume-slider { display: none; }
   .controls-left,
+  .controls-center,
   .controls-right { gap: 3px; }
-  .speed-trigger { min-width: 56px; padding: 0 5px; }
+  .speed-trigger { min-width: 30px; padding: 0 3px; }
 }
 
 @media (max-width: 680px) {
   .time-display { font-size: 10px; }
-  .controls-row { gap: 5px; }
+  .controls-row { gap: 4px; }
   .ctrl-btn { width: 30px; }
+  .play-btn { width: 34px; height: 34px; }
   .ab-loop-btn { min-width: 34px; padding: 0 4px; }
 }
 </style>
