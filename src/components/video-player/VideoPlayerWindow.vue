@@ -233,7 +233,13 @@ function seek(time: number) {
 
 function setVolume(value: number) {
   volume.value = Math.max(0, Math.min(1, value))
-  if (videoRef.value) videoRef.value.volume = volume.value
+  if (videoRef.value) {
+    videoRef.value.volume = volume.value
+    if (volume.value > 0 && isMuted.value) {
+      isMuted.value = false
+      videoRef.value.muted = false
+    }
+  }
 }
 
 function setPlaybackRate(rate: number) {

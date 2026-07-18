@@ -79,12 +79,9 @@ const isSeeking = ref(false)
 const volumeActive = ref(false)
 const activeMenu = ref<PopupMenu | null>(null)
 
-const volumeTrackStyle = computed(() => {
-  const value = Math.max(0, Math.min(1, props.isMuted ? 0 : props.volume)) * 100
-  return {
-    background: `linear-gradient(to right, #5eead4 0%, #5eead4 ${value}%, rgba(255, 255, 255, 0.25) ${value}%, rgba(255, 255, 255, 0.25) 100%)`,
-  }
-})
+const volumePercent = computed(() =>
+  Math.round(Math.max(0, Math.min(1, props.isMuted ? 0 : props.volume)) * 100),
+)
 
 const formattedCurrentTime = computed(() => formatTime(props.currentTime))
 const formattedDuration = computed(() => formatTime(props.duration))
@@ -153,20 +150,40 @@ function onProgressDrag(e: MouseEvent) {
   document.addEventListener('mouseup', onUp)
 }
 
-function onVolumeInput(e: Event) {
-  emit('setVolume', parseFloat((e.target as HTMLInputElement).value))
+function volumeFromClientY(rail: HTMLElement, clientY: number) {
+  const rect = rail.getBoundingClientRect()
+  if (rect.height <= 0) return 0
+  const ratio = 1 - (clientY - rect.top) / rect.height
+  return Math.max(0, Math.min(1, ratio))
 }
 
-function onVolumeDragStart() {
+function onVolumeRailPointer(e: MouseEvent | TouchEvent, rail: HTMLElement) {
+  const clientY = 'touches' in e ? e.touches[0]?.clientY : e.clientY
+  if (clientY == null) return
+  emit('setVolume', volumeFromClientY(rail, clientY))
+}
+
+function onVolumeDragStart(e: MouseEvent | TouchEvent) {
+  const rail = (e.currentTarget as HTMLElement)
   volumeActive.value = true
+  onVolumeRailPointer(e, rail)
+
+  function onMove(ev: MouseEvent | TouchEvent) {
+    if ('touches' in ev) ev.preventDefault()
+    onVolumeRailPointer(ev, rail)
+  }
 
   function onUp() {
     volumeActive.value = false
+    document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', onUp)
+    document.removeEventListener('touchmove', onMove)
     document.removeEventListener('touchend', onUp)
   }
 
+  document.addEventListener('mousemove', onMove)
   document.addEventListener('mouseup', onUp)
+  document.addEventListener('touchmove', onMove, { passive: false })
   document.addEventListener('touchend', onUp)
 }
 
@@ -260,20 +277,23 @@ onBeforeUnmount(() => {
         <div class="volume-control" :class="{ expanded: volumeActive }">
           <div class="volume-slider-wrap">
             <div class="volume-slider-panel">
-              <input
-                class="volume-slider"
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                :value="isMuted ? 0 : volume"
-                :style="volumeTrackStyle"
-                :aria-valuetext="`${Math.round((isMuted ? 0 : volume) * 100)}%`"
+              <div
+                class="volume-rail"
+                role="slider"
+                tabindex="0"
                 title="音量"
-                @input="onVolumeInput"
-                @mousedown="onVolumeDragStart"
-                @touchstart.passive="onVolumeDragStart"
-              />
+                :aria-valuemin="0"
+                :aria-valuemax="100"
+                :aria-valuenow="volumePercent"
+                :aria-valuetext="`${volumePercent}%`"
+                @mousedown.prevent="onVolumeDragStart"
+                @touchstart.prevent="onVolumeDragStart"
+              >
+                <div class="volume-rail-track">
+                  <div class="volume-rail-fill" :style="{ height: volumePercent + '%' }" />
+                  <div class="volume-rail-thumb" :style="{ bottom: volumePercent + '%' }" />
+                </div>
+              </div>
             </div>
           </div>
           <button class="ctrl-btn" type="button" :title="isMuted ? '取消静音 (M)' : '静音 (M)'" @click="emit('toggleMute')">
@@ -584,57 +604,45 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(18px);
 }
 
-.volume-slider {
-  width: 88px;
-  height: 4px;
-  margin: 0;
-  border: none;
-  border-radius: 999px;
+.volume-rail {
+  width: 24px;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   outline: none;
+  touch-action: none;
+}
+
+.volume-rail-track {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  overflow: visible;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.25);
-  cursor: pointer;
-  accent-color: #5eead4;
-  transform: rotate(-90deg);
-  appearance: none;
-  -webkit-appearance: none;
 }
 
-.volume-slider::-webkit-slider-runnable-track {
-  width: 100%;
-  height: 4px;
+.volume-rail-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   border-radius: 999px;
-  background: transparent;
+  background: #5eead4;
 }
 
-.volume-slider::-webkit-slider-thumb {
+.volume-rail-thumb {
+  position: absolute;
+  left: 50%;
   width: 12px;
   height: 12px;
-  margin-top: -4px;
-  border: none;
   border-radius: 50%;
   background: #5eead4;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.volume-slider::-moz-range-track {
-  width: 100%;
-  height: 4px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-}
-
-.volume-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border: none;
-  border-radius: 50%;
-  background: #5eead4;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
+  transform: translate(-50%, 50%);
+  pointer-events: none;
 }
 
 .menu-control { position: relative; flex-shrink: 0; }
