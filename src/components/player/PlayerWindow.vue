@@ -47,9 +47,20 @@ function loadID3(filePath: string) {
 function onTimeUpdate() { if (audioRef.value) store.updateCurrentTime(audioRef.value.currentTime) }
 function onLoadedMetadata() { if (audioRef.value) store.duration = audioRef.value.duration }
 function onEnded() {
-  if (store.repeatMode === 'one') { store.seek(0); store.play() }
-  else if (store.repeatMode === 'all' || store.currentIndex < store.playlist.length - 1) store.nextTrack()
-  else store.pause()
+  if (store.repeatMode === 'one') {
+    store.seek(0)
+    store.play()
+    return
+  }
+  if (
+    store.repeatMode === 'all'
+    || store.repeatMode === 'shuffle'
+    || store.currentIndex < store.playlist.length - 1
+  ) {
+    store.nextTrack()
+    return
+  }
+  store.pause()
 }
 function onPlayError(e: Event) {
   const a = e.target as HTMLAudioElement

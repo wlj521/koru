@@ -97,14 +97,14 @@ const emit = defineEmits<{
   justify-content: center;
   padding: 0;
   border: none;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(203, 213, 225, 0.7);
   background: transparent;
   cursor: pointer;
 }
 
 .window-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .window-btn svg {

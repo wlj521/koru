@@ -16,7 +16,7 @@ export interface AudioTask {
   created_at: string
 }
 
-export type RepeatMode = 'none' | 'all' | 'one'
+export type RepeatMode = 'none' | 'all' | 'one' | 'shuffle'
 
 export const usePlayerStore = defineStore('player', () => {
   // Metadata
@@ -34,7 +34,6 @@ export const usePlayerStore = defineStore('player', () => {
   const duration = ref(0)
   const volume = ref(0.75)
   const playbackRate = ref(1)
-  const shuffle = ref(false)
   const repeatMode = ref<RepeatMode>('all')
 
   // Playlist
@@ -124,15 +123,23 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   function cycleRepeat() {
-    const modes: RepeatMode[] = ['none', 'all', 'one']
+    const modes: RepeatMode[] = ['none', 'all', 'one', 'shuffle']
     const idx = modes.indexOf(repeatMode.value)
     repeatMode.value = modes[(idx + 1) % modes.length]
   }
 
   function nextTrack() {
     if (playlist.value.length === 0) return
-    if (shuffle.value) {
-      currentIndex.value = Math.floor(Math.random() * playlist.value.length)
+    if (repeatMode.value === 'shuffle') {
+      if (playlist.value.length === 1) {
+        currentIndex.value = 0
+      } else {
+        let next = currentIndex.value
+        while (next === currentIndex.value) {
+          next = Math.floor(Math.random() * playlist.value.length)
+        }
+        currentIndex.value = next
+      }
     } else {
       currentIndex.value = (currentIndex.value + 1) % playlist.value.length
     }
@@ -145,8 +152,16 @@ export const usePlayerStore = defineStore('player', () => {
       seek(0)
       return
     }
-    if (shuffle.value) {
-      currentIndex.value = Math.floor(Math.random() * playlist.value.length)
+    if (repeatMode.value === 'shuffle') {
+      if (playlist.value.length === 1) {
+        currentIndex.value = 0
+      } else {
+        let prev = currentIndex.value
+        while (prev === currentIndex.value) {
+          prev = Math.floor(Math.random() * playlist.value.length)
+        }
+        currentIndex.value = prev
+      }
     } else {
       currentIndex.value =
         (currentIndex.value - 1 + playlist.value.length) % playlist.value.length
@@ -203,7 +218,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   return {
     filePath, title, artist, album, coverUrl, lyrics, currentLyricIndex,
-    isPlaying, currentTime, duration, volume, playbackRate, shuffle, repeatMode,
+    isPlaying, currentTime, duration, volume, playbackRate, repeatMode,
     playlist, currentIndex, currentTrack, speedOptions,
     setAudioElement, setMetadata, updateCurrentTime, seek,
     play, pause, togglePlay, setVolume,

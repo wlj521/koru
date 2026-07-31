@@ -14,6 +14,9 @@ import VideoTitleBar from './VideoTitleBar.vue'
 type AspectMode = 'contain' | 'cover' | 'fill' | '16:9' | '4:3'
 type ScreenshotAction = 'quick' | 'copy' | 'saveAs'
 type ScreenshotSize = 'source' | 'display'
+type LoopMode = 'none' | 'single' | 'list' | 'shuffle'
+
+
 
 interface DownloadedVideoTask {
   id: number
@@ -90,6 +93,9 @@ const flipped = ref(false)
 const loopStart = ref<number | null>(null)
 const loopEnd = ref<number | null>(null)
 const screenshotSize = ref<ScreenshotSize>('source')
+
+const loopMode = ref<LoopMode>('none')
+
 
 const toastMessage = ref('')
 const toastType = ref<'success' | 'error'>('success')
@@ -227,7 +233,13 @@ function seek(time: number) {
 
 function setVolume(value: number) {
   volume.value = Math.max(0, Math.min(1, value))
-  if (videoRef.value) videoRef.value.volume = volume.value
+  if (videoRef.value) {
+    videoRef.value.volume = volume.value
+    if (volume.value > 0 && isMuted.value) {
+      isMuted.value = false
+      videoRef.value.muted = false
+    }
+  }
 }
 
 function setPlaybackRate(rate: number) {
@@ -276,6 +288,20 @@ function closeShortcuts() {
   showShortcuts.value = false
 }
 
+function toggleLoopMode() {
+    const modes: LoopMode[] = ['none', 'single', 'list', 'shuffle']
+    const currentIndex = modes.indexOf(loopMode.value)
+    loopMode.value = modes[(currentIndex + 1) % modes.length]
+    
+    const modeNames: Record<LoopMode, string> = {
+      'none': '顺序播放',
+      'single': '单曲循环',
+      'list': '列表循环',
+      'shuffle': '随机播放'
+    }
+    showToast(`播放模式：${modeNames[loopMode.value]}`)
+  }
+
 function clearABLoop(showMessage = true) {
   loopStart.value = null
   loopEnd.value = null
@@ -314,6 +340,16 @@ function formatTime(seconds: number) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  // Escape 优先处理：不因按钮焦点被吞掉
+  if (event.code === 'Escape') {
+    event.preventDefault()
+    if (showPlaylist.value) showPlaylist.value = false
+    else if (showInfoPanel.value) showInfoPanel.value = false
+    else if (showShortcuts.value) closeShortcuts()
+    else void exitFullscreen()
+    return
+  }
+
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return
   switch (event.code) {
     case 'Space': event.preventDefault(); togglePlay(); break
@@ -325,16 +361,30 @@ function onKeyDown(event: KeyboardEvent) {
     case 'KeyF': toggleFullscreen(); break
     case 'KeyC': takeScreenshot('quick', screenshotSize.value); break
     case 'KeyP': previousVideo(); break
+    case 'KeyL': toggleLoopMode(); break
     case 'KeyN': nextVideo(); break
     case 'BracketLeft': setLoopStart(); break
     case 'BracketRight': setLoopEnd(); break
     case 'KeyR': clearABLoop(); break
-    case 'Escape':
-      if (showPlaylist.value) showPlaylist.value = false
-      else if (showInfoPanel.value) showInfoPanel.value = false
-      else if (showShortcuts.value) closeShortcuts()
-      else if (isFullscreen.value) toggleFullscreen()
-      break
+  }
+}
+
+function blurActiveControl() {
+  const active = document.activeElement
+  if (active instanceof HTMLElement) active.blur()
+}
+
+async function exitFullscreen() {
+  try {
+    const appWindow = getCurrentWindow()
+    const currentlyFullscreen = isFullscreen.value || await appWindow.isFullscreen()
+    if (!currentlyFullscreen) return
+    await appWindow.setFullscreen(false)
+    isFullscreen.value = await appWindow.isFullscreen()
+    blurActiveControl()
+  } catch (error) {
+    console.error('Exit fullscreen failed:', error)
+    showToast('退出全屏失败，请重试', 'error')
   }
 }
 
@@ -344,6 +394,7 @@ async function toggleFullscreen() {
     const nextFullscreen = !(await appWindow.isFullscreen())
     await appWindow.setFullscreen(nextFullscreen)
     isFullscreen.value = await appWindow.isFullscreen()
+    blurActiveControl()
   } catch (error) {
     console.error('Fullscreen failed:', error)
     showToast('切换全屏失败，请重试', 'error')
@@ -492,6 +543,8 @@ async function captureScreenshot(size: ScreenshotSize) {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法生成截图文件')), 'image/png')
   })
 }
+
+
 
 function screenshotFileName() {
   const baseName = fileNameFromPath(currentFilePath.value)
@@ -812,6 +865,8 @@ onBeforeUnmount(() => {
       :loop-start="loopStart"
       :loop-end="loopEnd"
       :screenshot-size="screenshotSize"
+      :loop-mode="loopMode"
+
       :class="{ visible: showControls }"
       @toggle-play="togglePlay"
       @previous="previousVideo"
@@ -831,6 +886,8 @@ onBeforeUnmount(() => {
       @toggle-flip="flipped = !flipped"
       @screenshot="takeScreenshot"
       @set-screenshot-size="screenshotSize = $event"
+      @toggle-loop-mode="toggleLoopMode"
+
       @seek-start="isSeeking = true"
       @seek-end="isSeeking = false"
       @popup-menu-change="onPopupMenuChange"
@@ -894,6 +951,7 @@ onBeforeUnmount(() => {
           <div class="shortcut"><kbd>R</kbd><span>清除 A-B 循环</span></div>
           <div class="shortcut"><kbd>M</kbd><span>静音</span></div>
           <div class="shortcut"><kbd>F</kbd><span>全屏</span></div>
+          <div class="shortcut"><kbd>Esc</kbd><span>退出全屏</span></div>
           <div class="shortcut"><kbd>C</kbd><span>快速截图</span></div>
         </div>
       </div>
