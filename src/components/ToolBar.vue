@@ -162,7 +162,7 @@ async function openGuide() {
     <div class="toolbar-spacer"></div>
 
     <div class="toolbar-group">
-      <button class="tb-btn" type="button" title="选项" @click="showOptionsDialog = true">
+      <button class="tb-btn accent" type="button" title="选项" @click="showOptionsDialog = true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/>
@@ -170,7 +170,7 @@ async function openGuide() {
         <span>选项</span>
       </button>
 
-      <button class="tb-btn" type="button" title="使用指南" @click="openGuide">
+      <button class="tb-btn accent" type="button" title="使用指南" @click="openGuide">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
           <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
@@ -179,7 +179,7 @@ async function openGuide() {
       </button>
 
       <div class="theme-popover-wrapper">
-        <button class="tb-btn" type="button" title="切换主题" @click="showThemeSwitcher = !showThemeSwitcher">
+        <button class="tb-btn accent" type="button" title="切换主题" @click="showThemeSwitcher = !showThemeSwitcher">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
           </svg>
@@ -271,9 +271,10 @@ async function openGuide() {
 
 .tb-btn:hover:not(:disabled) svg { opacity: 1; }
 
-.tb-btn.tb-btn-add:hover:not(:disabled) {
+.tb-btn.tb-btn-add:hover:not(:disabled),
+.tb-btn.accent:hover:not(:disabled) {
   color: #01c2c3;
-  background: rgba(1, 194, 195, 0.10);
+  background: rgba(1, 194, 195, 0.06);
 }
 
 .tb-btn:active:not(:disabled) {

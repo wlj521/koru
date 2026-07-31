@@ -222,8 +222,8 @@ function toggleNode(key: string) {
 }
 
 .nav-item:hover {
-  color: var(--color-text);
-  background: var(--color-panel-hover);
+  color: #01c2c3;
+  background: rgba(1, 194, 195, 0.06);
 }
 
 .nav-item.active {
