@@ -15,7 +15,7 @@ export interface ThemeMeta {
 
 const THEME_COLORS: Record<ThemeName, { background: [number, number, number]; text: [number, number, number]; primary: [number, number, number] }> = {
   yanhui: { background: [12, 13, 17], text: [240, 241, 244], primary: [96, 165, 250] },
-  wubai:  { background: [247, 248, 250], text: [26, 29, 33], primary: [37, 99, 235] },
+  wubai:  { background: [255, 255, 255], text: [26, 29, 33], primary: [37, 99, 235] },
 }
 
 export const THEMES: ThemeMeta[] = [
@@ -31,7 +31,7 @@ export const THEMES: ThemeMeta[] = [
     name: 'wubai',
     label: '浅色',
     description: 'Light Mode',
-    bgPreview: '#F7F8FA',
+    bgPreview: '#FFFFFF',
     accentPreview: '#2563EB',
     textPreview: '#1A1D21',
   },

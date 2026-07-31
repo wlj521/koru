@@ -85,7 +85,7 @@ impl AppState {
             app_handle: Arc::new(Mutex::new(None)),
             // Default wubai light theme colors
             theme_colors: Arc::new(RwLock::new(native_titlebar::ThemeColors {
-                background: [247, 248, 250],
+                background: [255, 255, 255],
                 text: [26, 29, 33],
                 primary: [37, 99, 235],
             })),
@@ -813,7 +813,7 @@ pub fn run() {
                 }
                 // Apply default (wubai light) titlebar colors so the native chrome matches the theme on first paint
                 let default_colors = native_titlebar::ThemeColors {
-                    background: [247, 248, 250],
+                    background: [255, 255, 255],
                     text: [26, 29, 33],
                     primary: [37, 99, 235],
                 };

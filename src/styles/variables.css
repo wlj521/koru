@@ -145,7 +145,7 @@
 
   --color-accent-teal: #10B981;
 
-  --color-bg: #F7F8FA;
+  --color-bg: #FFFFFF;
   --color-panel: #FFFFFF;
   --color-panel-strong: #FFFFFF;
   --color-panel-hover: rgba(240, 242, 245, 0.9);
@@ -223,7 +223,7 @@
 
   --color-progress-fill: linear-gradient(135deg, #2563EB, #10B981);
 
-  --bg-gradient: #F7F8FA;
+  --bg-gradient: #FFFFFF;
   --bg-noise-opacity: 0;
 
   --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
