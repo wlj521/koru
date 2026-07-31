@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
 }
 
 .progress-bar:hover .progress-track { height: 6px; }
-.progress-filled { height: 100%; border-radius: 2px; background: #60a5fa; }
+.progress-filled { height: 100%; border-radius: 2px; background: var(--color-progress-fill); }
 
 .loop-marker {
   position: absolute;

@@ -244,7 +244,7 @@ function toggleNode(key: string) {
   width: 3px;
   height: 16px;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #60A5FA, #34D399);
+  background: linear-gradient(180deg, #01c2c3, #60A5FA);
 }
 
 .nav-item.child {

@@ -9,7 +9,7 @@
   --color-primary-text: #ffffff;
   --color-primary-soft: rgba(96, 165, 250, 0.12);
   --color-primary-glow: transparent;
-  --color-primary-gradient: linear-gradient(135deg, #60A5FA, #34D399);
+  --color-primary-gradient: linear-gradient(135deg, #01c2c3, #60A5FA);
 
   --color-accent-teal: #34D399;
 
@@ -85,11 +85,11 @@
   --color-input-focus-ring: rgba(96, 165, 250, 0.12);
   --color-contextmenu-bg: rgba(18, 19, 24, 0.94);
 
-  --color-selected-bg: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
+  --color-selected-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
   --color-selected-border: rgba(96, 165, 250, 0.30);
-  --color-active-sidebar-bg: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
+  --color-active-sidebar-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
 
-  --color-progress-fill: linear-gradient(135deg, #60A5FA, #34D399);
+  --color-progress-fill: linear-gradient(135deg, #01c2c3, #60A5FA);
 
   --bg-gradient: #0C0D11;
   --bg-noise-opacity: 0;
@@ -142,7 +142,7 @@
   --color-primary-text: #ffffff;
   --color-primary-soft: rgba(37, 99, 235, 0.08);
   --color-primary-glow: transparent;
-  --color-primary-gradient: linear-gradient(135deg, #2563EB, #10B981);
+  --color-primary-gradient: linear-gradient(135deg, #01c2c3, #2563EB);
 
   --color-accent-teal: #10B981;
 
@@ -218,11 +218,11 @@
   --color-input-focus-ring: rgba(37, 99, 235, 0.10);
   --color-contextmenu-bg: rgba(255, 255, 255, 0.92);
 
-  --color-selected-bg: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
+  --color-selected-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
   --color-selected-border: rgba(37, 99, 235, 0.25);
-  --color-active-sidebar-bg: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
+  --color-active-sidebar-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
 
-  --color-progress-fill: linear-gradient(135deg, #2563EB, #10B981);
+  --color-progress-fill: linear-gradient(135deg, #01c2c3, #2563EB);
 
   --bg-gradient: #FFFFFF;
   --bg-noise-opacity: 0;
