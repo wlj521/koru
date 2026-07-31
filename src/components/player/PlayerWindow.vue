@@ -162,7 +162,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(animFrame); window.removeEventListe
 }
 .art-wrapper::before {
   content: ''; position: absolute; inset: -1px; border-radius: 17px; z-index: 1;
-  background: linear-gradient(135deg, rgba(96,165,250,0.2), rgba(52,211,153,0.2));
+  background: linear-gradient(135deg, rgba(1,194,195,0.2), rgba(96,165,250,0.2));
   pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
 }
 .art-wrapper.playing::before { opacity: 1; }

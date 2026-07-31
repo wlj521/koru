@@ -50,7 +50,7 @@ const store = usePlayerStore()
   padding: 8px 12px; border-radius: 8px; cursor: pointer;
   transition: background 0.12s ease;
 }
-.track-item:hover { background: var(--color-panel-hover); }
+.track-item:hover { background: rgba(1, 194, 195, 0.06); }
 .track-item.active { background: var(--color-primary-soft); }
 .idx {
   width: 20px; text-align: center; flex-shrink: 0;
