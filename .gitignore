@@ -42,3 +42,4 @@ src-tauri/nsis/browser-integration.nsh
 # Codex
 .codex-run/
 .claude/
+koru.code-workspace
