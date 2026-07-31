@@ -461,7 +461,7 @@ onMounted(() => {
   flex-direction: column;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid var(--glass-border);
+  border: var(--glass-border-width) solid var(--glass-border);
   border-radius: 10px;
   background: var(--glass-bg);
   box-shadow: var(--shadow-lg), var(--glass-shadow);

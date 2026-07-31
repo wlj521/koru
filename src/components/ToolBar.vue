@@ -324,7 +324,7 @@ async function openGuide() {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  border: var(--glass-border-width) solid var(--glass-border);
   box-shadow: var(--shadow-md);
 }
 </style>
