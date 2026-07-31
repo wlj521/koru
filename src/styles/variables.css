@@ -4,10 +4,10 @@
 
 /* ─── Default theme  ─── */
 :root {
-  --color-primary: #60A5FA;
-  --color-primary-hover: #93C5FD;
+  --color-primary: #01c2c3;
+  --color-primary-hover: #33CDCE;
   --color-primary-text: #ffffff;
-  --color-primary-soft: rgba(96, 165, 250, 0.12);
+  --color-primary-soft: rgba(1, 194, 195, 0.12);
   --color-primary-glow: transparent;
   --color-primary-gradient: linear-gradient(135deg, #01c2c3, #60A5FA);
 
@@ -37,11 +37,11 @@
   --color-error-btn-border-hover: rgba(239, 68, 68, 0.28);
   --color-warning-box-bg: rgba(245, 158, 11, 0.12);
   --color-warning-box-border: rgba(245, 158, 11, 0.20);
-  --color-info: #60A5FA;
+  --color-info: #01c2c3;
 
-  --color-status-downloading: #60A5FA;
-  --color-status-downloading-bg: rgba(96, 165, 250, 0.12);
-  --color-status-downloading-border: rgba(96, 165, 250, 0.18);
+  --color-status-downloading: #01c2c3;
+  --color-status-downloading-bg: rgba(1, 194, 195, 0.12);
+  --color-status-downloading-border: rgba(1, 194, 195, 0.18);
   --color-status-completed: #10B981;
   --color-status-completed-bg: rgba(16, 185, 129, 0.12);
   --color-status-completed-border: rgba(16, 185, 129, 0.18);
@@ -82,11 +82,11 @@
   --color-input-bg: rgba(255, 255, 255, 0.04);
   --color-input-border: rgba(255, 255, 255, 0.08);
   --color-input-focus-border: var(--color-primary);
-  --color-input-focus-ring: rgba(96, 165, 250, 0.12);
+  --color-input-focus-ring: rgba(1, 194, 195, 0.14);
   --color-contextmenu-bg: rgba(18, 19, 24, 0.94);
 
   --color-selected-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
-  --color-selected-border: rgba(96, 165, 250, 0.30);
+  --color-selected-border: rgba(1, 194, 195, 0.30);
   --color-active-sidebar-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
 
   --color-progress-fill: linear-gradient(135deg, #01c2c3, #60A5FA);
@@ -121,7 +121,7 @@
   --shadow-sm: 0 1px 2px rgba(1, 194, 195, 0.16);
   --shadow-md: 0 4px 12px rgba(1, 194, 195, 0.20);
   --shadow-lg: 0 8px 32px rgba(1, 194, 195, 0.24);
-  --shadow-glow-primary: 0 0 20px rgba(96, 165, 250, 0.2);
+  --shadow-glow-primary: 0 0 20px rgba(1, 194, 195, 0.25);
 
   --glass-bg: rgba(18, 19, 24, 0.80);
   --glass-border: rgba(255, 255, 255, 0.12);
@@ -137,10 +137,10 @@
    Light
    ═══════════════════════════════════════ */
 [data-theme="wubai"] {
-  --color-primary: #2563EB;
-  --color-primary-hover: #3B82F6;
+  --color-primary: #01c2c3;
+  --color-primary-hover: #2EC8C9;
   --color-primary-text: #ffffff;
-  --color-primary-soft: rgba(37, 99, 235, 0.08);
+  --color-primary-soft: rgba(1, 194, 195, 0.08);
   --color-primary-glow: transparent;
   --color-primary-gradient: linear-gradient(135deg, #01c2c3, #2563EB);
 
@@ -170,11 +170,11 @@
   --color-error-btn-border-hover: rgba(220, 38, 38, 0.24);
   --color-warning-box-bg: rgba(245, 158, 11, 0.06);
   --color-warning-box-border: rgba(245, 158, 11, 0.14);
-  --color-info: #2563EB;
+  --color-info: #01c2c3;
 
-  --color-status-downloading: #2563EB;
-  --color-status-downloading-bg: rgba(37, 99, 235, 0.08);
-  --color-status-downloading-border: rgba(37, 99, 235, 0.14);
+  --color-status-downloading: #01c2c3;
+  --color-status-downloading-bg: rgba(1, 194, 195, 0.08);
+  --color-status-downloading-border: rgba(1, 194, 195, 0.14);
   --color-status-completed: #10B981;
   --color-status-completed-bg: rgba(16, 185, 129, 0.08);
   --color-status-completed-border: rgba(16, 185, 129, 0.14);
@@ -215,11 +215,11 @@
   --color-input-bg: #FFFFFF;
   --color-input-border: rgba(0, 0, 0, 0.08);
   --color-input-focus-border: var(--color-primary);
-  --color-input-focus-ring: rgba(37, 99, 235, 0.10);
+  --color-input-focus-ring: rgba(1, 194, 195, 0.12);
   --color-contextmenu-bg: rgba(255, 255, 255, 0.92);
 
   --color-selected-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
-  --color-selected-border: rgba(37, 99, 235, 0.25);
+  --color-selected-border: rgba(1, 194, 195, 0.30);
   --color-active-sidebar-bg: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
 
   --color-progress-fill: linear-gradient(135deg, #01c2c3, #2563EB);
@@ -232,7 +232,7 @@
   --shadow-sm: 0 1px 3px rgba(1, 194, 195, 0.12);
   --shadow-md: 0 4px 12px rgba(1, 194, 195, 0.14);
   --shadow-lg: 0 8px 32px rgba(1, 194, 195, 0.16);
-  --shadow-glow-primary: 0 0 20px rgba(37, 99, 235, 0.08);
+  --shadow-glow-primary: 0 0 20px rgba(1, 194, 195, 0.16);
 
   --glass-bg: rgba(255, 255, 255, 0.82);
   --glass-border: rgba(0, 0, 0, 0.14);

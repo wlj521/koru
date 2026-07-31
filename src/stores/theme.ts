@@ -24,7 +24,7 @@ export const THEMES: ThemeMeta[] = [
     label: '深色',
     description: 'Dark Mode',
     bgPreview: '#0C0D11',
-    accentPreview: '#60A5FA',
+    accentPreview: '#01c2c3',
     textPreview: '#F0F1F4',
   },
   {
@@ -32,7 +32,7 @@ export const THEMES: ThemeMeta[] = [
     label: '浅色',
     description: 'Light Mode',
     bgPreview: '#FFFFFF',
-    accentPreview: '#2563EB',
+    accentPreview: '#01c2c3',
     textPreview: '#1A1D21',
   },
 ]

@@ -228,11 +228,11 @@ function toggleNode(key: string) {
 
 .nav-item.active {
   color: var(--color-text);
-  background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
+  background: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
 }
 
 [data-theme="wubai"] .nav-item.active {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
+  background: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
 }
 
 .nav-item.active::before {

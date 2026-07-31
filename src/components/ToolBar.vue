@@ -272,8 +272,8 @@ async function openGuide() {
 .tb-btn:hover:not(:disabled) svg { opacity: 1; }
 
 .tb-btn.tb-btn-add:hover:not(:disabled) {
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
+  color: #01c2c3;
+  background: rgba(1, 194, 195, 0.10);
 }
 
 .tb-btn:active:not(:disabled) {
@@ -287,8 +287,8 @@ async function openGuide() {
 }
 
 .tb-btn.primary {
-  color: var(--color-primary-text);
-  background: var(--color-primary);
+  color: #ffffff;
+  background: #01c2c3;
   font-weight: 600;
 }
 

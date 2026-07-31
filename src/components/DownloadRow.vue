@@ -148,18 +148,18 @@ function formatDownloadTime(value: string): string {
 
 .table-row.selected {
   border-color: transparent;
-  background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(52, 211, 153, 0.08));
-  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.3);
+  background: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(1, 194, 195, 0.3);
 }
 
 [data-theme="wubai"] .table-row.selected {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(16, 185, 129, 0.05));
-  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.25);
+  background: linear-gradient(135deg, rgba(1, 194, 195, 0.08), rgba(37, 99, 235, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(1, 194, 195, 0.25);
 }
 
 .table-row.selected:hover {
-  background: linear-gradient(135deg, rgba(96, 165, 250, 0.18), rgba(52, 211, 153, 0.12));
-  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4);
+  background: linear-gradient(135deg, rgba(1, 194, 195, 0.18), rgba(96, 165, 250, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(1, 194, 195, 0.4);
 }
 
 .file-cell {

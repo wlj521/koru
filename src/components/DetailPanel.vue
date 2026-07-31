@@ -330,10 +330,10 @@ function formatDate(value: string | null): string {
   justify-content: center;
   gap: 8px;
   margin: 14px 16px 0;
-  border: 1px solid rgba(96, 165, 250, 0.3);
+  border: 1px solid rgba(1, 194, 195, 0.3);
   border-radius: var(--radius-sm);
-  color: var(--primary, #60A5FA);
-  background: rgba(96, 165, 250, 0.06);
+  color: var(--primary, #01c2c3);
+  background: rgba(1, 194, 195, 0.06);
   cursor: pointer;
   font-size: var(--font-size-xs);
   font-weight: 500;
@@ -341,8 +341,8 @@ function formatDate(value: string | null): string {
 }
 
 .play-btn:hover {
-  border-color: rgba(96, 165, 250, 0.5);
-  background: rgba(96, 165, 250, 0.12);
+  border-color: rgba(1, 194, 195, 0.5);
+  background: rgba(1, 194, 195, 0.12);
 }
 
 .delete-btn {
