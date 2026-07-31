@@ -571,7 +571,7 @@ fn decrypt_aes128_cbc(
     if key.len() != 16 {
         return Err(format!("加密密钥长度异常: {}（应为 16）", key.len()));
     }
-    if data.len() % 16 != 0 {
+    if !data.len().is_multiple_of(16) {
         return Err(format!("加密分片大小不是 16 的倍数: {}", data.len()));
     }
     if data.is_empty() {
