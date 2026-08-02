@@ -633,6 +633,8 @@ Section WebView2
 SectionEnd
 
 Section Install
+  ; Don't print per-file extraction text (e.g. "Extracting: koru.exe")
+  SetDetailsPrint none
   SetOutPath $INSTDIR
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
