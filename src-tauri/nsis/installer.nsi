@@ -25,8 +25,9 @@ ManifestDPIAwareness PerMonitorV2
 ${StrCase}
 ${StrLoc}
 
-; Hide the collapsible "details" log area of the installer
+; Hide the collapsible "details" log area of the installer and uninstaller
 ShowInstDetails nevershow
+ShowUninstDetails nevershow
 
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
@@ -773,6 +774,9 @@ Function un.onInit
 FunctionEnd
 
 Section Uninstall
+
+  ; Don't print per-file removal text in the uninstaller details area
+  SetDetailsPrint none
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
