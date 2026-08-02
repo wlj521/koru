@@ -1,5 +1,6 @@
 @import './variables.css';
 @import './dialog.css';
+@import './window.css';
 
 *, html, body {
   box-sizing: border-box;

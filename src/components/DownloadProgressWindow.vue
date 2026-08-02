@@ -315,17 +315,17 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="controls">
-          <button class="action-button" type="button" @click="detailsVisible = !detailsVisible">
+          <button class="w-btn" type="button" @click="detailsVisible = !detailsVisible">
             {{ detailsVisible ? '隐藏线程细节' : '显示线程细节' }}
           </button>
           <div class="spacer"></div>
-          <button v-if="statusKey === 'paused'" class="action-button" type="button" @click="resume">
+          <button v-if="statusKey === 'paused'" class="w-btn w-btn--primary" type="button" @click="resume">
             继续
           </button>
-          <button v-else class="action-button" type="button" :disabled="statusKey !== 'downloading'" @click="pause">
+          <button v-else class="w-btn w-btn--primary" type="button" :disabled="statusKey !== 'downloading'" @click="pause">
             暂停
           </button>
-          <button class="action-button danger" type="button" @click="cancel">取消</button>
+          <button class="w-btn w-btn--danger" type="button" @click="cancel">取消</button>
         </div>
 
         <section v-if="detailsVisible" class="details">
@@ -630,32 +630,9 @@ onBeforeUnmount(() => {
   flex: 1;
 }
 
-.download-progress .action-button {
-  min-width: 100px;
-  height: 32px;
-  border: 1px solid var(--color-input-border);
-  border-radius: 6px;
-  color: var(--color-text-secondary);
-  background: var(--color-input-bg);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-
-.download-progress .action-button:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-primary);
-}
-
-.download-progress .action-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.download-progress .action-button.danger:hover {
-  color: var(--color-status-failed);
-  border-color: var(--color-status-failed);
+/* 按钮样式由共享 src/styles/window.css（w-btn 体系）提供；此处加宽按钮 */
+.download-progress .controls .w-btn {
+  min-width: 120px;
 }
 
 .download-progress .details {

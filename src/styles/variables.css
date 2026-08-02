@@ -11,6 +11,13 @@
   --color-primary-glow: transparent;
   --color-primary-gradient: linear-gradient(135deg, #01c2c3, #60A5FA);
 
+  /* 极光蓝（#01c2c3）浅色版本：下载弹窗主按钮 */
+  --aurora-gradient: linear-gradient(135deg, #33CDCE, #A5EDEE);
+  --aurora-text: #053F40;
+  --aurora-glow: rgba(1, 194, 195, 0.40);
+  /* 极光蓝超浅色：下拉框 hover/focus 背景 */
+  --aurora-soft: rgba(1, 194, 195, 0.10);
+
   --color-accent-teal: #34D399;
 
   --color-bg: #0C0D11;
@@ -143,6 +150,13 @@
   --color-primary-soft: rgba(1, 194, 195, 0.08);
   --color-primary-glow: transparent;
   --color-primary-gradient: linear-gradient(135deg, #01c2c3, #2563EB);
+
+  /* 极光蓝（#01c2c3）浅色版本：下载弹窗主按钮 */
+  --aurora-gradient: linear-gradient(135deg, #2EC8C9, #9CE8E9);
+  --aurora-text: #064B4C;
+  --aurora-glow: rgba(1, 194, 195, 0.35);
+  /* 极光蓝超浅色：下拉框 hover/focus 背景 */
+  --aurora-soft: rgba(1, 194, 195, 0.08);
 
   --color-accent-teal: #10B981;
 
