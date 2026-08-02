@@ -33,6 +33,7 @@
     "icon": ["icons/tarui-desktop-32.png", "icons/tarui-desktop-128.png", "icons/icon.ico"],
     "windows": {
       "nsis": {
+        "template": "nsis/installer.nsi",
         "languages": ["SimpChinese", "English"],
         "installerHooks": "nsis/browser-integration.nsh"
       },
