@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "koru"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "aes",
  "async-stream",
@@ -2351,6 +2351,7 @@ dependencies = [
  "tower-http 0.7.0",
  "urlencoding",
  "uuid",
+ "webview2-com",
  "winreg 0.56.0",
 ]
 

@@ -1,6 +1,6 @@
 [package]
 name = "koru"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 default-run = "koru"
 
@@ -39,6 +39,7 @@ raw-window-handle = "0.6"
 urlencoding = "2"
 aes = "0.8"
 hex = "0.4"
+webview2-com = "0.38"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
