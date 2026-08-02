@@ -19,17 +19,21 @@ _ext_copy:
   File /r "${RESOURCE_DIR}\extension\*.*"
 _ext_done:
 
-  ; --- Native Messaging Host ---
-  CreateDirectory "$LOCALAPPDATA\Koru\NativeMessagingHosts"
-  SetOutPath "$LOCALAPPDATA\Koru\NativeMessagingHosts"
+  ; --- Native Messaging Host (installed alongside Koru.exe so the host can
+  ; locate the desktop app via its own executable path) ---
+  CreateDirectory "$INSTDIR\NativeMessagingHosts"
+  SetOutPath "$INSTDIR\NativeMessagingHosts"
   File /nonfatal "${RESOURCE_DIR}\nmh\${NATIVE_HOST_EXE}"
 
   ; --- Generate manifest.json ---
-  FileOpen $0 "$LOCALAPPDATA\Koru\NativeMessagingHosts\${NATIVE_HOST_NAME}.json" w
+  FileOpen $0 "$INSTDIR\NativeMessagingHosts\${NATIVE_HOST_NAME}.json" w
   FileWrite $0 '{$\r$\n'
   FileWrite $0 '  "name": "${NATIVE_HOST_NAME}",$\r$\n'
   FileWrite $0 '  "description": "Koru Native Messaging Host",$\r$\n'
-  FileWrite $0 '  "path": "$LOCALAPPDATA\\Koru\\NativeMessagingHosts\\${NATIVE_HOST_EXE}",$\r$\n'
+  ; Relative path: manifest and host exe always share a directory, and NSIS
+  ; cannot escape $INSTDIR's backslashes for JSON, so an absolute path here
+  ; would produce invalid JSON.
+  FileWrite $0 '  "path": "${NATIVE_HOST_EXE}",$\r$\n'
   FileWrite $0 '  "type": "stdio",$\r$\n'
   FileWrite $0 '  "allowed_origins": [${BROWSER_EXTENSION_ALLOWED_ORIGINS}]$\r$\n'
   FileWrite $0 '}$\r$\n'
@@ -37,13 +41,15 @@ _ext_done:
 
   ; --- Registry (Chrome + Edge) ---
   WriteRegStr HKCU "Software\Google\Chrome\NativeMessagingHosts\${NATIVE_HOST_NAME}" \
-    "" "$LOCALAPPDATA\Koru\NativeMessagingHosts\${NATIVE_HOST_NAME}.json"
+    "" "$INSTDIR\NativeMessagingHosts\${NATIVE_HOST_NAME}.json"
   WriteRegStr HKCU "Software\Microsoft\Edge\NativeMessagingHosts\${NATIVE_HOST_NAME}" \
-    "" "$LOCALAPPDATA\Koru\NativeMessagingHosts\${NATIVE_HOST_NAME}.json"
+    "" "$INSTDIR\NativeMessagingHosts\${NATIVE_HOST_NAME}.json"
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
   RMDir /r "$LOCALAPPDATA\Koru\Extension"
+  RMDir /r "$INSTDIR\NativeMessagingHosts"
+  ; Clean up host files left by installers before the directory layout change
   RMDir /r "$LOCALAPPDATA\Koru\NativeMessagingHosts"
   DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\${NATIVE_HOST_NAME}"
   DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\${NATIVE_HOST_NAME}"

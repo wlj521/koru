@@ -114,7 +114,12 @@ pub(crate) fn installed_extension_dir() -> PathBuf {
 }
 
 fn native_host_install_dir() -> PathBuf {
-    koru_data_dir().join("NativeMessagingHosts")
+    // nmh 与 Koru.exe 同装于安装目录（与用户选择的目录无关）
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(koru_data_dir)
+        .join("NativeMessagingHosts")
 }
 
 pub(crate) fn native_host_install_path() -> PathBuf {

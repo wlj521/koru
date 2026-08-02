@@ -144,7 +144,7 @@ release/
 |------|------|
 | SQLite 数据库 | `%APPDATA%\Koru\tasks.db` |
 | 浏览器扩展 | `%LOCALAPPDATA%\Koru\Extension\` |
-| Native Messaging Host | `%LOCALAPPDATA%\Koru\NativeMessagingHosts\`（`koru-nmh.exe` + manifest，Chrome/Edge 注册表） |
+| Native Messaging Host | 安装目录 `NativeMessagingHosts\`（与 Koru.exe 同目录，`koru-nmh.exe` + manifest，Chrome/Edge 注册表） |
 | HTTP API | `127.0.0.1:17320`（端口写入 `%TEMP%\koru-port.txt`） |
 | 本地配置 | `%LOCALAPPDATA%\Koru\file-types.json` 等 |
 

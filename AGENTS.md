@@ -82,7 +82,7 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 - SQLite DB: `%APPDATA%\Koru\tasks.db`
 - 浏览器扩展: `%LOCALAPPDATA%\Koru\Extension\`
-- Native Messaging Host: `%LOCALAPPDATA%\Koru\NativeMessagingHosts\`
+- Native Messaging Host: 安装目录 `NativeMessagingHosts\`（与 Koru.exe 同目录）
 - HTTP API port: `%TEMP%\koru-port.txt` (written at startup)
 - Tauri dev server: `http://localhost:1420`
 - Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
