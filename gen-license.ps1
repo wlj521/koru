@@ -4,4 +4,4 @@
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot/src-tauri
-cargo run --bin license-gen -- issue --private ../license-private.key --now
+cargo run --manifest-path ..\tools\license-gen\Cargo.toml -- issue --private ../license-private.key --now
