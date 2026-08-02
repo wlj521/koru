@@ -1,17 +1,12 @@
 import * as esbuild from 'esbuild'
-import { copyFileSync, readdirSync, existsSync, unlinkSync, watch as fsWatch } from 'fs'
+import { copyFileSync, readdirSync, existsSync, rmSync, watch as fsWatch } from 'fs'
 
 const isWatch = process.argv.includes('--watch')
 
-// Clean dist/ (remove stale files, keep directory)
+// Clean dist/ (remove stale files and directories, keep dist/ itself)
 if (existsSync('dist')) {
   for (const file of readdirSync('dist')) {
-    if (file !== 'platforms') unlinkSync(`dist/${file}`)
-  }
-  if (existsSync('dist/platforms')) {
-    for (const file of readdirSync('dist/platforms')) {
-      unlinkSync(`dist/platforms/${file}`)
-    }
+    rmSync(`dist/${file}`, { recursive: true, force: true })
   }
 }
 
@@ -33,17 +28,22 @@ const buildConfigs = [
   },
   {
     ...commonOptions,
-    entryPoints: [
-      'src/content.ts',
-      'src/platforms/youtube-main.ts',
-      'src/platforms/bilibili-main.ts',
-      'src/platforms/douyin-main.ts',
-      'src/platforms/kuaishou-main.ts',
-      'src/platforms/tiktok-main.ts',
-      'src/platforms/xiaohongshu-main.ts',
-      'src/platforms/generic-main.ts',
-    ],
-    outdir: 'dist',
+    entryPoints: ['src/content.ts'],
+    outfile: 'dist/content.js',
+    format: 'iife',
+  },
+  {
+    // All platform scripts bundled into one file via the aggregator entry, so
+    // dist/ exposes no platform-named files.
+    ...commonOptions,
+    entryPoints: ['src/platforms-all.ts'],
+    outfile: 'dist/platforms.js',
+    format: 'iife',
+  },
+  {
+    ...commonOptions,
+    entryPoints: ['src/platforms/generic-main.ts'],
+    outfile: 'dist/generic.js',
     format: 'iife',
   },
 ]

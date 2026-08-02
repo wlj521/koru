@@ -12,38 +12,8 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.bilibili.com/video/*", "*://*.bilibili.com/bangumi/*"],
-      "js": ["dist/platforms/bilibili-main.js"],
-      "run_at": "document_idle",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["*://*.xiaohongshu.com/*"],
-      "js": ["dist/platforms/xiaohongshu-main.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["*://*.douyin.com/*", "*://*.iesdouyin.com/*"],
-      "js": ["dist/platforms/douyin-main.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["*://youtube.com/*", "*://*.youtube.com/*", "*://youtu.be/*"],
-      "js": ["dist/platforms/youtube-main.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["*://*.kuaishou.com/*", "*://*.gifshow.com/*"],
-      "js": ["dist/platforms/kuaishou-main.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["*://*.tiktok.com/*"],
-      "js": ["dist/platforms/tiktok-main.js"],
+      "matches": ["<all_urls>"],
+      "js": ["dist/platforms.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -61,7 +31,7 @@
         "*://*.gifshow.com/*",
         "*://*.tiktok.com/*"
       ],
-      "js": ["dist/platforms/generic-main.js"],
+      "js": ["dist/generic.js"],
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true
