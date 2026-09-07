@@ -30,7 +30,7 @@ const modeLabel: Record<string, string> = {
         </div>
 
         <div v-else-if="job.status === 'failed'" class="job-footer">
-          <span class="job-error">{{ job.error }}</span>
+          <span class="job-error" :title="job.error">{{ job.error }}</span>
           <button type="button" class="job-btn" @click="dismissJob(job.id)">关闭</button>
         </div>
 

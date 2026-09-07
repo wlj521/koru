@@ -10,7 +10,7 @@ import {
 import {
   isBypassed, isHostDisabled, hostFromUrl,
   persistDisabledHosts, loadStorageState, setupStorageListener,
-  setActionState, safeSendTabMessage, safeGetTab,
+  setActionState, broadcastEnabledState, safeGetTab,
   syncFileTypes, handleDownloadIntercept,
   inferFilenameFromLink, showNotification,
   checkTauriHealth,
@@ -140,7 +140,16 @@ function connectSse(delay = 1000) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'GET_HOST_STATE') {
-    sendResponse({ enabled: !isHostDisabled(sender.tab?.url), disabledHosts: [...disabledHosts] })
+    // 内容脚本据此决定是否注入按钮：全局关闭时也必须报 disabled，否则新打开/刷新的
+    // 页面会绕过 OFF 状态。开关值直接读 storage——SW 冷启动时 loadStorageState() 的
+    // 回调可能晚于本条消息，用模块变量会误报"启用"（与 onDeterminingFilename 同一写法）。
+    const hostDisabled = isHostDisabled(sender.tab?.url)
+    chrome.storage.local.get([GLOBAL_INTERCEPT_KEY], (stored) => {
+      sendResponse({
+        enabled: stored[GLOBAL_INTERCEPT_KEY] !== true && !hostDisabled,
+        disabledHosts: [...disabledHosts],
+      })
+    })
     return true
   }
 
@@ -287,9 +296,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 
   }
-  // Every branch above is synchronous or fire-and-forget; none call sendResponse
-  // asynchronously, so return false to let Chrome close the message port at once
-  // (returning true would leak an unanswered port and reject the sender's promise).
+  // Every branch that reaches here is synchronous or fire-and-forget; none call
+  // sendResponse asynchronously, so return false to let Chrome close the message
+  // port at once (returning true would leak an unanswered port and reject the
+  // sender's promise). GET_HOST_STATE keeps its own `return true` above.
   return false
 })
 
@@ -341,9 +351,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 })
 
-chrome.action.onClicked.addListener((tab) => {
-  if (tab.id === undefined) return
-
+chrome.action.onClicked.addListener(() => {
   setGlobalInterceptDisabled(!globalInterceptDisabled)
   chrome.storage.local.set({ [GLOBAL_INTERCEPT_KEY]: globalInterceptDisabled })
 
@@ -357,11 +365,7 @@ chrome.action.onClicked.addListener((tab) => {
     persistDisabledHosts()
   }
 
-  setActionState(tab.id, tab.url)
-  safeSendTabMessage(tab.id, {
-    type: 'SET_HOST_ENABLED',
-    enabled: !globalInterceptDisabled,
-  })
+  broadcastEnabledState()
 })
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {

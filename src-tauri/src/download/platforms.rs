@@ -316,22 +316,23 @@ pub(crate) async fn download_bilibili_dash(
     }
 
     let client = crate::download::http::media_http_client()?;
-    let response = crate::download::http::apply_media_headers(
-        client.get(&url),
-        &url,
-        Some("bilibili"),
-        Some(&url),
-        task.request_headers.as_deref(),
-    )
-    .send()
-    .await
-    .map_err(|e| format!("fetch bilibili page: {e}"))?;
+    let response =
+        crate::download::http::send_media_request(&client, "fetch bilibili page", &url, |client| {
+            crate::download::http::apply_media_headers(
+                client.get(&url),
+                &url,
+                Some("bilibili"),
+                Some(&url),
+                task.request_headers.as_deref(),
+            )
+        })
+        .await?;
 
     if !response.status().is_success() {
-        return Err(format!(
+        return Err(crate::download::http::with_route_note(format!(
             "fetch bilibili page got HTTP {}",
             response.status()
-        ));
+        )));
     }
 
     let html = response

@@ -218,6 +218,8 @@ function dispatchBilibiliVideo() {
   const playInfo = readBilibiliPlayInfo()
   const formats = collectBilibiliFormats(playInfo)
   if (formats.length === 0) return
+  // 页面内嵌的 __playinfo__ 也可能是切 P 之后残留的旧内容，同样按流地址校验一次
+  if (!formatsBelongToCurrentPage(formats, currentPageIdentity())) return
 
   dispatchDetail({
     platform: 'bilibili',
@@ -227,12 +229,84 @@ function dispatchBilibiliVideo() {
   })
 }
 
-function dispatchBilibiliPayload(payload: unknown) {
+// 当前页面的视频身份。DASH 响应体里没有任何视频标识（只有 dash/quality/timelength），
+// 只能拿"发起请求时的 URL 参数"和页面自身的 bvid/cid 对齐。
+function currentPageIdentity() {
+  const state = readBilibiliInitialState()
+  const bvid = (
+    String(state?.bvid || state?.videoData?.bvid || '') || readBvidFromLocation()
+  ).toUpperCase()
+  const cids = new Set<string>()
+  const addCid = (value: unknown) => {
+    if (value) cids.add(String(value))
+  }
+  addCid(state?.videoData?.cid)
+  addCid(state?.cid)
+  const pages = Array.isArray(state?.videoData?.pages) ? state.videoData.pages : []
+  for (const page of pages) addCid(page?.cid)
+  // 分P 切换时 __INITIAL_STATE__ 不一定同步，用 URL 的 p= / index_N.html 再定位一次
+  const pageIndex = Number(
+    /[?&]p=(\d+)/i.exec(window.location.search)?.[1] || /\/index_(\d+)\.html/i.exec(window.location.pathname)?.[1] || 1,
+  ) || 1
+  addCid(pages[pageIndex - 1]?.cid)
+  for (const ep of Array.isArray(state?.epList) ? state.epList : []) addCid(ep?.cid)
+  addCid(state?.playerInfo?.cid)
+  return { bvid, cids }
+}
+
+function readBvidFromLocation() {
+  return /\/(BV[\w]+)/i.exec(window.location.pathname)?.[1] || ''
+}
+
+// 播放器会在当前页面上预取"下一个推荐视频"的 playurl，而那个响应和当前视频的响应长得
+// 一模一样。不做归属判断，别的视频的流就会不断混进当前页候选项——下载下来的内容
+// 对不上，文件名却还用当前页标题。两处信号都只在"能确定比较对象"时才判定，判不了就
+// 放行：宁可多留候选项，也不能让按钮在番剧等页面上失效。
+function playurlBelongsToCurrentPage(
+  requestUrl: string,
+  identity: ReturnType<typeof currentPageIdentity>,
+) {
+  let params: URLSearchParams
+  try {
+    params = new URL(requestUrl, window.location.href).searchParams
+  } catch {
+    return true
+  }
+  const bvid = (params.get('bvid') || '').toUpperCase()
+  if (bvid && identity.bvid) return bvid === identity.bvid
+  const cid = params.get('cid') || ''
+  if (cid && identity.cids.size > 0) return identity.cids.has(cid)
+  return true
+}
+
+// 兜底：老播放器把参数放在 POST body 里，URL 上什么标识都没有。B站的 m4s 路径形如
+// /upgcxcode/40/35/<cid>/<cid>-1-30032.m4s，内嵌的正是 cid，可以直接按流地址判归属。
+function formatsBelongToCurrentPage(
+  formats: BiliFormat[],
+  identity: ReturnType<typeof currentPageIdentity>,
+) {
+  if (identity.cids.size === 0) return true
+  const embedded = new Set<string>()
+  for (const format of formats) {
+    const match = /\/(\d{9,})-\d+-\d+\.(?:m4s|mp4|flv|f4v)(?:[?#]|$)/i.exec(format.url || '')
+    if (match) embedded.add(match[1])
+  }
+  if (embedded.size === 0) return true
+  for (const cid of embedded) {
+    if (identity.cids.has(cid)) return true
+  }
+  return false
+}
+
+function dispatchBilibiliPayload(payload: unknown, requestUrl = '') {
+  const identity = currentPageIdentity()
+  if (!playurlBelongsToCurrentPage(requestUrl, identity)) return
   let data = payload
   if (typeof payload === 'string') {
     try { data = JSON.parse(payload) } catch { return }
   }
   const formats = collectBilibiliFormats(data)
+  if (formats.length > 0 && !formatsBelongToCurrentPage(formats, identity)) return
   const subtitles = collectBilibiliSubtitles(data)
   if (formats.length === 0 && subtitles.length === 0) return
 
@@ -246,7 +320,7 @@ function dispatchBilibiliPayload(payload: unknown) {
 
 interceptApiCalls(
   BILIBILI_API_PATTERNS,
-  (text) => dispatchBilibiliPayload(text),
+  (text, url) => dispatchBilibiliPayload(text, url),
   { maxSize: 5 * 1024 * 1024, urlKey: '__videoToolBilibiliUrl' },
 )
 

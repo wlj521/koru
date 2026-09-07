@@ -43,12 +43,19 @@ pub(crate) fn is_bilibili_page_url(url: &str) -> bool {
 }
 
 pub(crate) fn is_bilibili_media_url(url: &str) -> bool {
-    url.to_ascii_lowercase().contains("bilivideo.com")
+    // B站 CDN 有两套顶级域：*.bilivideo.com（境内主站）和 *.mcdn.bilivideo.cn
+    // / *.m2cdn.bilivideo.cn（海外/镜像，常带 :8082 端口）。只看 .com 会把海外
+    // 出口 IP 拿到的直链判成"非 B站媒体"，音视频配对随之失效（下载结果无声）。
+    let lower = url.to_ascii_lowercase();
+    lower.contains("bilivideo.com") || lower.contains("bilivideo.cn")
 }
 
 pub(crate) fn infer_platform_from_url(url: &str) -> Option<String> {
     let lower = url.to_ascii_lowercase();
-    if lower.contains("bilibili.com") || lower.contains("bilivideo.com") {
+    if lower.contains("bilibili.com")
+        || lower.contains("bilivideo.com")
+        || lower.contains("bilivideo.cn")
+    {
         Some("bilibili".to_string())
     } else if lower.contains("xiaohongshu.com")
         || lower.contains("xhscdn.com")
@@ -65,5 +72,36 @@ pub(crate) fn infer_platform_from_url(url: &str) -> Option<String> {
         Some("tiktok".to_string())
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OVERSEAS_VIDEO: &str = "https://xy113x207x85x155xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/40/35/41367833540/41367833540-1-30032.m4s?agrr=1&os=bcache";
+    const OVERSEAS_AUDIO: &str = "https://xy113x207x85x133xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/40/35/41367833540/41367833540-1-30216.m4s?agrr=1&os=bcache";
+    const MAINLAND_VIDEO: &str = "https://cn-gddg-ct-01-12.bilivideo.com/upgcxcode/40/35/41367833540/41367833540-1-30033.m4s?e=abc";
+
+    #[test]
+    fn bilibili_media_url_covers_both_cdns() {
+        assert!(is_bilibili_media_url(MAINLAND_VIDEO));
+        assert!(is_bilibili_media_url(OVERSEAS_VIDEO));
+        assert!(is_bilibili_media_url(OVERSEAS_AUDIO));
+        assert!(!is_bilibili_media_url(
+            "https://www.bilibili.com/video/BV16mtN69Eya"
+        ));
+    }
+
+    #[test]
+    fn bilibili_media_urls_infer_bilibili_platform() {
+        assert_eq!(
+            infer_platform_from_url(OVERSEAS_AUDIO).as_deref(),
+            Some("bilibili")
+        );
+        assert_eq!(
+            infer_platform_from_url(MAINLAND_VIDEO).as_deref(),
+            Some("bilibili")
+        );
     }
 }

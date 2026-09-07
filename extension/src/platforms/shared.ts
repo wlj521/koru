@@ -108,9 +108,13 @@ export function watchVideoElements(opts: {
   window.addEventListener('beforeunload', () => obs.disconnect())
 }
 
+// `onPayload` also receives the REQUEST url: some platforms' API responses carry no
+// video identity of their own (B站 playurl DASH has no bvid/aid), and the player
+// prefetches the NEXT video's playurl on the same page — without the request URL that
+// payload is indistinguishable from the current one and pollutes the candidate list.
 export function interceptApiCalls(
   patterns: RegExp[],
-  onPayload: (text: string) => void,
+  onPayload: (text: string, requestUrl: string) => void,
   options?: { maxSize?: number; urlKey?: string },
 ) {
   const maxSize = options?.maxSize ?? 8 * 1024 * 1024
@@ -123,7 +127,7 @@ export function interceptApiCalls(
     const response = await originalFetch.apply(this, args)
     if (patterns.some(pattern => pattern.test(url))) {
       response.clone().text().then((text) => {
-        if (text.length <= maxSize) onPayload(text)
+        if (text.length <= maxSize) onPayload(text, url)
       }).catch(() => {})
     }
     return response
@@ -142,7 +146,7 @@ export function interceptApiCalls(
       const xhr = this as XMLHttpRequest
       if (xhr.responseType && xhr.responseType !== 'text') return
       const text = String(xhr.responseText || '')
-      if (text.length <= maxSize) onPayload(text)
+      if (text.length <= maxSize) onPayload(text, url)
     })
     return (originalSend as any).apply(this, args)
   }

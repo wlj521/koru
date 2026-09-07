@@ -4,7 +4,7 @@ use std::sync::{Mutex, OnceLock};
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, RANGE, REFERER, USER_AGENT};
 
 use crate::download::types::{FileInfo, BROWSER_USER_AGENT};
-use crate::utils::proxy::configured_proxy_url;
+use crate::utils::proxy::{proxy_route_note, usable_proxy_url};
 use crate::utils::url::{is_bilibili_media_url, is_youtube_media_url};
 
 /// Cache of reqwest clients keyed by proxy configuration. reqwest::Client is
@@ -17,19 +17,35 @@ fn client_cache() -> &'static Mutex<HashMap<Option<String>, reqwest::Client>> {
 }
 
 pub(crate) fn media_http_client() -> Result<reqwest::Client, String> {
-    let proxy_url = configured_proxy_url();
+    client_for_proxy(usable_proxy_url().as_deref())
+}
+
+/// 永不走代理的客户端：代理端口活着却转发不通时用它重试一次。
+fn direct_client() -> Result<reqwest::Client, String> {
+    client_for_proxy(None)
+}
+
+fn client_for_proxy(proxy_url: Option<&str>) -> Result<reqwest::Client, String> {
+    let proxy_url = proxy_url.map(str::to_string);
     // Fast path: reuse a client already built for this proxy config.
     if let Ok(cache) = client_cache().lock() {
         if let Some(client) = cache.get(&proxy_url) {
             return Ok(client.clone());
         }
     }
-    let mut builder = reqwest::Client::builder();
-    if let Some(ref proxy_url) = proxy_url {
-        let proxy = reqwest::Proxy::all(proxy_url)
-            .map_err(|e| format!("configure proxy {proxy_url}: {e}"))?;
-        builder = builder.proxy(proxy);
-    }
+    let builder = reqwest::Client::builder();
+    let builder = match proxy_url.as_deref() {
+        Some(proxy_url) => match reqwest::Proxy::all(proxy_url) {
+            Ok(proxy) => builder.proxy(proxy),
+            Err(e) => {
+                eprintln!("[proxy] 代理配置 {proxy_url} 无法使用({e})，改用直连");
+                builder.no_proxy()
+            }
+        },
+        // 没有可用代理时必须显式关掉：reqwest 默认会自己读 HTTP(S)_PROXY，
+        // 一个残留的失效代理变量会让所有请求 connection refused。
+        None => builder.no_proxy(),
+    };
     let client = builder
         .build()
         .map_err(|e| format!("create HTTP client: {e}"))?;
@@ -39,6 +55,135 @@ pub(crate) fn media_http_client() -> Result<reqwest::Client, String> {
     Ok(client)
 }
 
+/// 用 `client` 发一次请求。失败/可疑时做两件事：
+/// 1. 把 reqwest 的底层 cause 链 + 本次走的链路（代理地址/代理端口不通/直连）一起
+///    报出来——光一句 "error sending request for url" 没法判断是代理死了还是站点拒了；
+/// 2. 走代理时如果拿到连接类错误，或代理自己回了 502/503/504（本地代理端口活着
+///    但没有出口的两种表现），再用直连试一次。
+pub(crate) async fn send_media_request<B>(
+    client: &reqwest::Client,
+    context: &str,
+    url: &str,
+    build: B,
+) -> Result<reqwest::Response, String>
+where
+    B: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+{
+    let proxy = usable_proxy_url();
+    let attempt = build(client).send().await;
+
+    let retry_direct = match (&attempt, &proxy) {
+        (Ok(response), Some(_)) => is_proxy_gateway_error(response.status()),
+        (Err(error), Some(_)) => error.is_connect() || error.is_timeout(),
+        _ => false,
+    };
+    if !retry_direct {
+        return attempt.map_err(|error| request_error(context, &error, None));
+    }
+
+    let reason = match &attempt {
+        Ok(response) => format!("代理返回 HTTP {}", response.status()),
+        Err(error) => format!("代理连接失败: {}", describe_request_error(error)),
+    };
+    let retry = match direct_client() {
+        Ok(direct) => build(&direct)
+            .send()
+            .await
+            .map_err(|error| describe_request_error(&error)),
+        Err(error) => Err(error),
+    };
+    // retry_direct 为真时 proxy 必然是 Some
+    let proxy = proxy.unwrap_or_default();
+    match retry {
+        Ok(response) => {
+            // 只做一次性兜底，不把代理"记仇"：真需要代理的站点（YouTube）可能只是
+            // 抖一下，记下来会让后续 60 秒全部直连失败。重试一次的代价只是一次本地 RTT。
+            eprintln!("[proxy] {reason}（代理 {proxy}）；{url} 由直连取回");
+            Ok(response)
+        }
+        Err(retry_detail) => match attempt {
+            // 代理回了网关错误：仍把原始响应交给上层，行为与不做兜底时一致
+            Ok(response) => {
+                eprintln!("[proxy] {reason}（代理 {proxy}），直连重试也失败({retry_detail})");
+                Ok(response)
+            }
+            Err(error) => Err(request_error(
+                context,
+                &error,
+                Some("已用直连重试，同样失败"),
+            )),
+        },
+    }
+}
+
+/// 代理回 5xx 网关类错误 = 它自己连不上目标，不代表目标站点拒绝服务。
+fn is_proxy_gateway_error(status: reqwest::StatusCode) -> bool {
+    matches!(
+        status,
+        reqwest::StatusCode::BAD_GATEWAY
+            | reqwest::StatusCode::SERVICE_UNAVAILABLE
+            | reqwest::StatusCode::GATEWAY_TIMEOUT
+    )
+}
+
+/// 给状态码类错误补一句链路说明：代理自己乱回的 4xx/5xx 和站点真的拒绝，处理办法完全不同。
+pub(crate) fn with_route_note(message: String) -> String {
+    format!("{message}（{}）", proxy_route_note())
+}
+
+/// 请求失败的完整描述 = 一句能看懂的症状 + reqwest 原始 cause 链 + 本次实际链路。
+fn request_error(context: &str, error: &reqwest::Error, extra_note: Option<&str>) -> String {
+    let raw = describe_request_error(error);
+    let hint = network_hint(&raw);
+    let dash = if hint.is_empty() { "" } else { " — " };
+    let note = match extra_note {
+        Some(extra) => format!("（{}；{extra}）", proxy_route_note()),
+        None => format!("（{}）", proxy_route_note()),
+    };
+    format!("{context}: {hint}{dash}{raw}{note}")
+}
+
+/// 把底层错误翻译成"症状"；代理相关的事实由 `proxy_route_note()` 负责说，
+/// 两者拼在一起即可，这里不做任何猜测。判断不了就不加前缀，至少保留原始信息。
+fn network_hint(raw: &str) -> &'static str {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("getaddrinfo")
+        || lower.contains("no such host")
+        || lower.contains("name or service not known")
+        || lower.contains("dns error")
+        || lower.contains("failed to lookup")
+    {
+        "域名解析失败：网络不通或 DNS 不可用"
+    } else if lower.contains("10061")
+        || lower.contains("connection refused")
+        || lower.contains("积极拒绝")
+        || lower.contains("refused")
+    {
+        "连接被拒绝：对端端口没有监听"
+    } else if lower.contains("10060") || lower.contains("timed out") || lower.contains("timeout") {
+        "连接超时：网络不通，或被防火墙/安全软件拦截"
+    } else if lower.contains("certificate") || lower.contains("tls") || lower.contains("ssl") {
+        "TLS 握手失败：检查系统时间、证书，或代理是否做了 HTTPS 解密"
+    } else if lower.contains("connection aborted") || lower.contains("reset") {
+        "连接被中断：网络不稳定，或代理节点断开"
+    } else {
+        ""
+    }
+}
+
+/// `error sending request for url(...)` → 再拼上 `: tcp connect error: …(os error 10061)`
+/// 这类真正能看出原因的底层错误。
+fn describe_request_error(error: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut detail = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        detail = format!("{detail}: {next}");
+        cause = next.source();
+    }
+    detail
+}
+
 pub(crate) async fn get_file_info_with_headers(
     client: &reqwest::Client,
     url: &str,
@@ -46,40 +191,99 @@ pub(crate) async fn get_file_info_with_headers(
     referer: Option<&str>,
     request_headers: Option<&str>,
 ) -> Result<FileInfo, String> {
-    let resp = apply_media_headers(client.head(url), url, platform, referer, request_headers)
-        .send()
-        .await
-        .map_err(|e| format!("HEAD request failed: {e}"))?;
+    match head_file_info(client, url, platform, referer, request_headers).await {
+        Ok(info) => Ok(info),
+        // B站镜像 CDN(mcdn.bilivideo.cn，海外/代理出口常见) 对 HEAD 一律回 404，
+        // 但 GET Range: bytes=0-0 是正常的 206。退回这个 1 字节范围请求，仍能拿到
+        // 总大小并确认支持分段——否则 total_size=0 → segment_count=1，白白丢掉并发。
+        Err(head_error) => {
+            match ranged_get_file_info(client, url, platform, referer, request_headers).await {
+                Some(info) => Ok(info),
+                None => Err(head_error),
+            }
+        }
+    }
+}
+
+async fn head_file_info(
+    client: &reqwest::Client,
+    url: &str,
+    platform: Option<&str>,
+    referer: Option<&str>,
+    request_headers: Option<&str>,
+) -> Result<FileInfo, String> {
+    let resp = send_media_request(client, "HEAD request failed", url, |client| {
+        apply_media_headers(client.head(url), url, platform, referer, request_headers)
+    })
+    .await?;
 
     if !resp.status().is_success() {
-        return Err(format!("HEAD request got HTTP {}", resp.status()));
+        return Err(with_route_note(format!(
+            "HEAD request got HTTP {}",
+            resp.status()
+        )));
     }
 
-    let size = resp
-        .headers()
-        .get(reqwest::header::CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
+    let size = header_value(resp.headers(), reqwest::header::CONTENT_LENGTH)
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
-
-    let accept_ranges = resp
-        .headers()
-        .get(reqwest::header::ACCEPT_RANGES)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.eq_ignore_ascii_case("bytes"))
-        .unwrap_or(false);
-
-    let mime_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.to_string());
+    let accept_ranges = header_value(resp.headers(), reqwest::header::ACCEPT_RANGES)
+        .is_some_and(|v| v.eq_ignore_ascii_case("bytes"));
+    let mime_type = header_value(resp.headers(), reqwest::header::CONTENT_TYPE).map(str::to_string);
 
     Ok(FileInfo {
         size,
         accept_ranges,
         mime_type,
     })
+}
+
+/// `GET` 只取 1 字节来读元信息；拿不到（连不上/非 2xx）时返回 None。
+async fn ranged_get_file_info(
+    client: &reqwest::Client,
+    url: &str,
+    platform: Option<&str>,
+    referer: Option<&str>,
+    request_headers: Option<&str>,
+) -> Option<FileInfo> {
+    let resp = send_media_request(client, "range GET failed", url, |client| {
+        apply_media_headers(client.get(url), url, platform, referer, request_headers)
+            .header(RANGE, "bytes=0-0")
+    })
+    .await
+    .ok()?;
+    let status = resp.status();
+    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return None;
+    }
+    let headers = resp.headers();
+    // 206 的 Content-Range 尾部就是资源总长；200 说明范围被忽略，只能看 Content-Length。
+    let content_range = header_value(headers, reqwest::header::CONTENT_RANGE);
+    let size = content_range
+        .and_then(parse_content_range_total)
+        .or_else(|| {
+            header_value(headers, reqwest::header::CONTENT_LENGTH)
+                .and_then(|v| v.parse::<u64>().ok())
+        })
+        .unwrap_or(0);
+    Some(FileInfo {
+        size,
+        accept_ranges: status == reqwest::StatusCode::PARTIAL_CONTENT
+            || content_range.is_some_and(|value| parse_content_range_total(value).is_some()),
+        mime_type: header_value(headers, reqwest::header::CONTENT_TYPE).map(str::to_string),
+    })
+}
+
+fn header_value(
+    headers: &reqwest::header::HeaderMap,
+    name: reqwest::header::HeaderName,
+) -> Option<&str> {
+    headers.get(name)?.to_str().ok()
+}
+
+/// `bytes 0-0/5643583` → 5643583；未知长度(`*`)返回 None。
+fn parse_content_range_total(value: &str) -> Option<u64> {
+    value.rsplit('/').next()?.trim().parse::<u64>().ok()
 }
 
 pub(crate) fn apply_media_headers(
@@ -217,11 +421,11 @@ pub(crate) async fn probe_range_support(
     referer: Option<&str>,
     request_headers: Option<&str>,
 ) -> Result<bool, String> {
-    let response = apply_media_headers(client.get(url), url, platform, referer, request_headers)
-        .header(RANGE, "bytes=0-0")
-        .send()
-        .await
-        .map_err(|e| format!("range probe failed: {e}"))?;
+    let response = send_media_request(client, "range probe failed", url, |client| {
+        apply_media_headers(client.get(url), url, platform, referer, request_headers)
+            .header(RANGE, "bytes=0-0")
+    })
+    .await?;
     Ok(response.status() == reqwest::StatusCode::PARTIAL_CONTENT)
 }
 
@@ -245,7 +449,7 @@ fn default_media_referer(url: &str, platform: Option<&str>) -> Option<&'static s
         // Only allocate the lowercased URL when platform didn't match a known name.
         _ => {
             let lower = url.to_ascii_lowercase();
-            if lower.contains("bilivideo.com") {
+            if lower.contains("bilivideo") {
                 Some("https://www.bilibili.com/")
             } else if lower.contains("xhscdn.com") || lower.contains("sns-video") {
                 Some("https://www.xiaohongshu.com/")
@@ -269,7 +473,7 @@ fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static st
         "youtube" => Some("https://www.youtube.com"),
         _ => {
             let lower = url.to_ascii_lowercase();
-            if lower.contains("bilivideo.com") {
+            if lower.contains("bilivideo") {
                 Some("https://www.bilibili.com")
             } else if lower.contains("xhscdn.com") || lower.contains("sns-video") {
                 Some("https://www.xiaohongshu.com")
@@ -281,5 +485,37 @@ fn default_media_origin(url: &str, platform: Option<&str>) -> Option<&'static st
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_range_total_yields_the_full_size() {
+        assert_eq!(
+            parse_content_range_total("bytes 0-0/5643583"),
+            Some(5643583)
+        );
+        assert_eq!(parse_content_range_total("bytes */5643583"), Some(5643583));
+        // 未知总长
+        assert_eq!(parse_content_range_total("bytes 0-0/*"), None);
+        assert_eq!(parse_content_range_total(""), None);
+    }
+
+    #[test]
+    fn network_hint_translates_common_failures() {
+        assert!(network_hint(
+            "error sending request: tcp connect error: 由于目标计算机积极拒绝，无法连接。 (os error 10061)"
+        )
+        .contains("连接被拒绝"));
+        assert!(
+            network_hint("error sending request: dns error: Failed to lookup").contains("域名解析")
+        );
+        assert!(network_hint("operation timed out").contains("超时"));
+        assert!(network_hint("invalid peer certificate: UnknownIssuer").contains("TLS"));
+        // 认不出来的错误不要瞎猜，留原始信息
+        assert_eq!(network_hint("something exotic"), "");
     }
 }

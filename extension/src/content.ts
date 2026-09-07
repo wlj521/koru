@@ -726,6 +726,15 @@ async function init() {
   window.addEventListener('yt-navigate-start', handlePageNavigation)
   window.addEventListener('yt-page-data-updated', handlePageNavigation)
   window.addEventListener('yt-navigate-finish', handlePageNavigation)
+
+  // 先拿一次权威开关状态再动手：全局/本站 OFF 时不注册观察者、不注入按钮。
+  // 取不到状态(扩展上下文失效等)时按"启用"处理，与原有行为一致。
+  const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
+  if (state?.enabled === false) {
+    setExtensionEnabled(false)
+    return
+  }
+
   startObservers()
 
   if (detectPlatform() === 'youtube') {
@@ -733,11 +742,6 @@ async function init() {
   }
 
   scheduleRefresh(0)
-
-  const state = await safeSendMessage<{ enabled?: boolean }>({ type: 'GET_HOST_STATE' })
-  if (state?.enabled === false) {
-    setExtensionEnabled(false)
-  }
 }
 
 window.addEventListener('beforeunload', teardown)

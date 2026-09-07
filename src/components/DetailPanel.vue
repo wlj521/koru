@@ -314,6 +314,7 @@ function formatDate(value: string | null): string {
 }
 
 .error-box {
+  flex: 0 0 auto;
   margin: 12px 16px 0;
   padding: 10px;
   border: 1px solid var(--color-error-btn-border);
@@ -321,6 +322,12 @@ function formatDate(value: string | null): string {
   color: var(--color-error-light);
   background: var(--color-error-btn-bg);
   font-size: var(--font-size-sm);
+  /* 失败原因现在带完整 cause 链和几百字符的直链：必须能折行、能滚动画看，
+     不能被面板高度挤掉 */
+  max-height: 40%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
 
 .play-btn {

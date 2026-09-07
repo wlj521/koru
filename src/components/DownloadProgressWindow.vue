@@ -27,9 +27,27 @@ const statusText = computed(() => {
   }
   if (statusKey.value === 'paused') return '已暂停'
   if (statusKey.value === 'completed') return '下载完成'
-  if (statusKey.value === 'failed') return task.value?.error_message || '下载失败'
+  if (statusKey.value === 'failed') return failureTag(failureDetail.value)
   return '等待下载'
 })
+
+// 状态角标只有 160px 且单行省略，长错误塞进去就变成 "media request failed: e…"，
+// 等于没告诉用户任何东西。所以：角标放一个能看懂的短标签，完整原因单独换行显示。
+const failureDetail = computed(() =>
+  statusKey.value === 'failed' ? task.value?.error_message || '' : '',
+)
+
+function failureTag(message: string) {
+  if (!message) return '下载失败'
+  if (message.includes('连接被拒绝')) return '连接被拒绝'
+  if (message.includes('连接超时')) return '连接超时'
+  if (message.includes('域名解析失败')) return 'DNS 解析失败'
+  if (message.includes('TLS 握手失败')) return '证书/代理握手失败'
+  if (message.includes('连接被中断')) return '连接被中断'
+  const http = /got HTTP (\d{3})/.exec(message)
+  if (http) return `HTTP ${http[1]}`
+  return '下载失败'
+}
 
 const rawProgress = computed(() => {
   if (!task.value) return 0
@@ -263,11 +281,13 @@ onBeforeUnmount(() => {
             <div class="filename" :title="task.filename">{{ task.filename }}</div>
           </div>
         </div>
-        <span class="status-pill" :class="statusKey">{{ statusText }}</span>
+        <span class="status-pill" :class="statusKey" :title="failureDetail || undefined">{{ statusText }}</span>
       </header>
 
       <div class="body">
         <div class="url-strip" :title="task.url">{{ task.url }}</div>
+
+        <div v-if="failureDetail" class="error-box">{{ failureDetail }}</div>
 
         <div class="metrics">
           <div class="metric">
@@ -713,6 +733,10 @@ onBeforeUnmount(() => {
 
 .download-progress .error-box {
   flex: 0 0 auto;
+  /* 错误里带 500 字符的直链，没有断行点就会被横向裁掉；超长时自身滚动而不是撑破面板 */
+  max-height: 132px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 9px 10px;
   border: 1px solid var(--color-status-failed-border);
   border-radius: 5px;
@@ -720,6 +744,7 @@ onBeforeUnmount(() => {
   background: var(--color-status-failed-bg);
   font-size: 12px;
   line-height: 1.45;
+  white-space: normal;
 }
 
 @media (max-width: 760px) {

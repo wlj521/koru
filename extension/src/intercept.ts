@@ -216,6 +216,19 @@ export function safeSendTabMessage(tabId: number | undefined, message: unknown) 
   })
 }
 
+// 把开关的最新状态广播给所有标签页：角标逐 tab 重算，内容脚本立刻撤掉/恢复注入的
+// 下载按钮。只通知"被点击的那个 tab"会让其他已打开页面继续显示按钮。
+export function broadcastEnabledState() {
+  chrome.tabs.query({}, (tabs) => {
+    for (const tab of tabs) {
+      if (tab.id === undefined) continue
+      const enabled = !globalInterceptDisabled && !isHostDisabled(tab.url)
+      setActionState(tab.id, tab.url)
+      safeSendTabMessage(tab.id, { type: 'SET_HOST_ENABLED', enabled })
+    }
+  })
+}
+
 export function safeGetTab(tabId: number, callback: (tab: chrome.tabs.Tab) => void) {
   chrome.tabs.get(tabId, (tab) => {
     if (chrome.runtime.lastError || !tab) return

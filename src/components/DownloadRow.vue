@@ -108,7 +108,8 @@ function formatDownloadTime(value: string): string {
     <span class="col-time">{{ formatDownloadTime(task.created_at) }}</span>
     <span class="col-size">{{ formatSize(task.total_size) }}</span>
 
-    <span class="status-badge" :class="normalizedStatus()">
+    <!-- 失败原因在行里没有空间展示，挂到 badge 的 tooltip 上，鼠标停留即可看全文 -->
+    <span class="status-badge" :class="normalizedStatus()" :title="task.error_message || undefined">
       {{ statusLabels[normalizedStatus()] || task.status }}
     </span>
 

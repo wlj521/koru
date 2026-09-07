@@ -10,7 +10,7 @@ use tokio::sync::Semaphore;
 
 use crate::download::http::{
     apply_initial_media_range, apply_media_headers, get_file_info_with_headers, media_http_client,
-    probe_range_support, should_retry_without_range,
+    probe_range_support, send_media_request, should_retry_without_range, with_route_note,
 };
 use crate::download::types::*;
 use crate::task::store::TaskRow;
@@ -233,44 +233,44 @@ pub(crate) async fn download_direct_file(
         return Ok(DownloadResult::Completed(known_total));
     }
 
-    let mut request = apply_initial_media_range(
-        apply_media_headers(
-            client.get(&url),
+    let mut response = send_media_request(&client, "download request failed", &url, |client| {
+        let request = apply_initial_media_range(
+            apply_media_headers(
+                client.get(&url),
+                &url,
+                task.platform.as_deref(),
+                task.referer.as_deref(),
+                task.request_headers.as_deref(),
+            ),
             &url,
-            task.platform.as_deref(),
-            task.referer.as_deref(),
-            task.request_headers.as_deref(),
-        ),
-        &url,
-    );
-    if resume_from > 0 {
-        request = request.header(RANGE, format!("bytes={resume_from}-"));
-    }
-
-    let mut response = request
-        .send()
-        .await
-        .map_err(|e| format!("download request failed: {e}"))?;
+        );
+        if resume_from > 0 {
+            request.header(RANGE, format!("bytes={resume_from}-"))
+        } else {
+            request
+        }
+    })
+    .await?;
     let mut status = response.status();
     if should_retry_without_range(&url, status) {
         resume_from = 0;
-        response = apply_media_headers(
-            client.get(&url),
-            &url,
-            task.platform.as_deref(),
-            task.referer.as_deref(),
-            task.request_headers.as_deref(),
-        )
-        .send()
-        .await
-        .map_err(|e| format!("download retry failed: {e}"))?;
+        response = send_media_request(&client, "download retry failed", &url, |client| {
+            apply_media_headers(
+                client.get(&url),
+                &url,
+                task.platform.as_deref(),
+                task.referer.as_deref(),
+                task.request_headers.as_deref(),
+            )
+        })
+        .await?;
         status = response.status();
     }
     if resume_from > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
         resume_from = 0;
     }
     if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
-        return Err(format!("download got HTTP {status}"));
+        return Err(with_route_note(format!("download got HTTP {status}")));
     }
 
     let response_len = response.content_length().unwrap_or(0);
@@ -538,25 +538,30 @@ async fn download_segment_part(
         }
 
         let resume_from = start + existing_size;
-        let response =
-            match apply_media_headers(client.get(url), url, platform, referer, request_headers)
-                .header(RANGE, format!("bytes={resume_from}-{end}"))
-                .send()
-                .await
-            {
-                Ok(response) => response,
-                Err(_error) if attempt + 1 < MAX_SEGMENT_RETRIES => {
-                    tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
-                    continue;
-                }
-                Err(error) => return Err(format!("segment {index} request failed: {error}")),
-            };
+        let response = match send_media_request(
+            client,
+            &format!("segment {index} request failed"),
+            url,
+            |client| {
+                apply_media_headers(client.get(url), url, platform, referer, request_headers)
+                    .header(RANGE, format!("bytes={resume_from}-{end}"))
+            },
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(_error) if attempt + 1 < MAX_SEGMENT_RETRIES => {
+                tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
 
         if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-            return Err(format!(
+            return Err(with_route_note(format!(
                 "segment {index} range request got HTTP {}",
                 response.status()
-            ));
+            )));
         }
 
         let mut file = tokio::fs::OpenOptions::new()
@@ -816,44 +821,44 @@ pub(crate) async fn download_media_to_file(
         return Ok(DownloadResult::Completed(known_total));
     }
 
-    let mut request = apply_initial_media_range(
-        apply_media_headers(
-            client.get(url),
+    let mut response = send_media_request(&client, "media request failed", url, |client| {
+        let request = apply_initial_media_range(
+            apply_media_headers(
+                client.get(url),
+                url,
+                args.platform,
+                args.referer,
+                args.request_headers,
+            ),
             url,
-            args.platform,
-            args.referer,
-            args.request_headers,
-        ),
-        url,
-    );
-    if resume_from > 0 {
-        request = request.header(RANGE, format!("bytes={resume_from}-"));
-    }
-
-    let mut response = request
-        .send()
-        .await
-        .map_err(|e| format!("media request failed: {e}"))?;
+        );
+        if resume_from > 0 {
+            request.header(RANGE, format!("bytes={resume_from}-"))
+        } else {
+            request
+        }
+    })
+    .await?;
     let mut status = response.status();
     if should_retry_without_range(url, status) {
         resume_from = 0;
-        response = apply_media_headers(
-            client.get(url),
-            url,
-            args.platform,
-            args.referer,
-            args.request_headers,
-        )
-        .send()
-        .await
-        .map_err(|e| format!("media retry failed: {e}"))?;
+        response = send_media_request(&client, "media retry failed", url, |client| {
+            apply_media_headers(
+                client.get(url),
+                url,
+                args.platform,
+                args.referer,
+                args.request_headers,
+            )
+        })
+        .await?;
         status = response.status();
     }
     if resume_from > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
         resume_from = 0;
     }
     if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
-        return Err(format!("media request got HTTP {status}"));
+        return Err(with_route_note(format!("media request got HTTP {status}")));
     }
 
     let response_len = response.content_length().unwrap_or(0);
@@ -997,8 +1002,12 @@ pub(crate) fn choose_segment_count(size: u64) -> u32 {
 }
 
 pub(crate) fn is_bilibili_stream_pair_task(task: &TaskRow) -> bool {
+    // 扩展提交的 B站候选项天然是"视频流 + 音频流"配对：只要 task.url 不是页面 URL、
+    // 且带着 B站音频直链，就必须走配对下载(下两条流再合并)。历史上这里还额外要求
+    // url 命中 bilivideo 域名，海外/镜像 CDN(bilivideo.cn) 不匹配时退化成直下视频流,
+    // 产出的文件就没有声音。
     matches!(task.platform.as_deref(), Some("bilibili"))
-        && is_bilibili_media_url(&task.url)
+        && !is_bilibili_page_url(&task.url)
         && task.audio_url.as_deref().is_some_and(is_bilibili_media_url)
 }
 
@@ -1158,5 +1167,62 @@ async fn download_task_subtitles(
         if let Err(err) = result {
             eprintln!("subtitle download failed for {}: {err}", track.lang);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::task::store::{NewTask, TaskStore};
+
+    fn bilibili_task(url: &str, audio_url: Option<&str>) -> TaskRow {
+        let store = TaskStore::open_in_memory().unwrap();
+        let id = store
+            .insert_task(&NewTask {
+                url,
+                filename: "v.mp4",
+                save_path: "C:/tmp/v.mp4",
+                total_size: 0,
+                segments: 1,
+                mime_type: None,
+                platform: Some("bilibili"),
+                audio_url,
+                referer: Some("https://www.bilibili.com/"),
+                request_headers: None,
+                audio_request_headers: None,
+                format_selector: None,
+                subtitle_urls: None,
+                subtitle_langs: None,
+            })
+            .unwrap();
+        store.get_task(id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn overseas_dash_pair_routes_to_merge_path() {
+        // 回归：海外/镜像 CDN 的 .cn 直链曾被判成"非 B站媒体流"，退化成只下视频流
+        let video = "https://xy113x207x85x155xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/40/35/41367833540/41367833540-1-30032.m4s?agrr=1";
+        let audio = "https://xy113x207x85x133xy.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/40/35/41367833540/41367833540-1-30216.m4s?agrr=1";
+        assert!(is_bilibili_stream_pair_task(&bilibili_task(
+            video,
+            Some(audio)
+        )));
+        assert!(is_bilibili_stream_pair_task(&bilibili_task(
+            "https://cn-gddg-ct-01-12.bilivideo.com/upgcxcode/40/35/41367833540/41367833540-1-30033.m4s",
+            Some("https://cn-gddg-ct-01-12.bilivideo.com/upgcxcode/40/35/41367833540/41367833540-1-30280.m4s"),
+        )));
+    }
+
+    #[test]
+    fn bilibili_page_and_audio_only_are_not_pairs() {
+        // 页面 URL 走 __playinfo__ 解析；纯音频(mp3)选项没有音频副流
+        assert!(!is_bilibili_stream_pair_task(&bilibili_task(
+            "https://www.bilibili.com/video/BV16mtN69Eya",
+            Some("https://xxx.bilivideo.com/a.m4s"),
+        )));
+        assert!(!is_bilibili_stream_pair_task(&bilibili_task(
+            "https://xy113x207x85x133xy.mcdn.bilivideo.cn:8082/v1/resource/x-1-30216.m4s",
+            None,
+        )));
     }
 }

@@ -487,7 +487,8 @@ function isLikelyPlatformMediaUrl(url: string, platform: string) {
   const lower = url.toLowerCase()
   if (/\.(mp4|m4v|m4s|webm|m3u8|mpd)(\?|$)/i.test(lower)) return true
   if (lower.includes('mime=video')) return true
-  if (platform === 'bilibili') return lower.includes('bilivideo.com')
+  // B站 CDN 有 .com(境内) 和 .cn(海外/镜像 mcdn，常带 :8082) 两套顶级域
+  if (platform === 'bilibili') return lower.includes('bilivideo.com') || lower.includes('bilivideo.cn')
   if (platform === 'douyin') return lower.includes('douyinvod.com') || lower.includes('douyin.com/obj/')
   if (platform === 'xiaohongshu') {
     return lower.includes('sns-video') || (lower.includes('xhscdn') && lower.includes('video'))
@@ -540,7 +541,7 @@ function candidateScore(candidate: Candidate, platform: string) {
 
   if (platform === 'bilibili') {
     if (/bilibili\.com\/(video|bangumi)\//.test(lower)) score += 140
-    if (lower.includes('bilivideo.com') && !candidate.audioUrl) score -= 80
+    if (lower.includes('bilivideo') && !candidate.audioUrl) score -= 80
   }
   if (platform === 'xiaohongshu') {
     if (lower.includes('xhscdn') || lower.includes('sns-video')) score += 140

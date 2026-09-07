@@ -13,7 +13,7 @@ use crate::utils::mutex::SafeLock;
 use crate::download::engine::resolve_output_file_size;
 use crate::download::types::*;
 use crate::task::store::TaskRow;
-use crate::utils::proxy::configured_proxy_url;
+use crate::utils::proxy::usable_proxy_url;
 use crate::utils::url::is_youtube_page_url;
 use crate::AppState;
 
@@ -217,6 +217,14 @@ fn append_yt_dlp_std_headers_std(command: &mut std::process::Command, headers: O
     }
 }
 
+/// 代理在就用，代理配了但连不上(或压根没配)时显式传空串强制直连——
+/// yt-dlp 自己会读残留的 HTTP(S)_PROXY，不覆盖掉它只会 connection refused。
+fn append_proxy_arg(command: &mut std::process::Command) {
+    command
+        .arg("--proxy")
+        .arg(usable_proxy_url().unwrap_or_default());
+}
+
 pub(crate) async fn download_youtube_with_yt_dlp(
     state: &AppState,
     task: &TaskRow,
@@ -299,9 +307,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .arg("after_move:%(filepath)s")
         .arg("--no-quiet")
         .arg(&page_url);
-    if let Some(proxy) = configured_proxy_url() {
-        cmd.arg("--proxy").arg(proxy);
-    }
+    append_proxy_arg(&mut cmd);
     if let Some(referer) = task
         .referer
         .as_deref()
@@ -699,9 +705,7 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
         .arg("after_move:%(filepath)s")
         .arg("--no-quiet")
         .arg(&page_url);
-    if let Some(proxy) = configured_proxy_url() {
-        cmd.arg("--proxy").arg(proxy);
-    }
+    append_proxy_arg(&mut cmd);
 
     let mut child = cmd
         .stdout(std::process::Stdio::piped())
@@ -831,6 +835,7 @@ pub(crate) async fn list_youtube_subtitles(
         .arg(page_url);
 
     append_yt_dlp_std_headers_std(&mut cmd, request_headers);
+    append_proxy_arg(&mut cmd);
 
     let output = cmd
         .stdout(std::process::Stdio::piped())
