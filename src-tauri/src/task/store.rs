@@ -75,10 +75,6 @@ impl TaskStore {
                     downloaded INTEGER DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'pending',
                     retry_count INTEGER DEFAULT 0
-                );
-                CREATE TABLE IF NOT EXISTS settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
                 );",
             )
             .map_err(|e| format!("migrate: {e}"))?;
@@ -112,39 +108,6 @@ impl TaskStore {
                 .map_err(|e| format!("add column {column}: {e}"))?;
         }
 
-        Ok(())
-    }
-
-    pub fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
-        let result = self.conn.query_row(
-            "SELECT value FROM settings WHERE key = ?1",
-            params![key],
-            |row| row.get::<_, String>(0),
-        );
-
-        match result {
-            Ok(value) => Ok(Some(value)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(error) => Err(format!("get setting {key}: {error}")),
-        }
-    }
-
-    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
-        self.conn
-            .execute(
-                "INSERT INTO settings (key, value) VALUES (?1, ?2)
-                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![key, value],
-            )
-            .map_err(|error| format!("set setting {key}: {error}"))?;
-        Ok(())
-    }
-
-    #[allow(dead_code)]
-    pub fn delete_setting(&self, key: &str) -> Result<(), String> {
-        self.conn
-            .execute("DELETE FROM settings WHERE key = ?1", params![key])
-            .map_err(|error| format!("delete setting {key}: {error}"))?;
         Ok(())
     }
 
@@ -428,23 +391,14 @@ mod tests {
     use super::TaskStore;
 
     #[test]
-    fn settings_helpers_round_trip_values() {
+    fn open_in_memory_creates_schema() {
         let store = TaskStore::open_in_memory().expect("open test store");
 
-        assert_eq!(store.get_setting("license_code").unwrap(), None);
-        store.set_setting("license_code", "KORU1.test.sig").unwrap();
-        assert_eq!(
-            store.get_setting("license_code").unwrap(),
-            Some("KORU1.test.sig".to_string())
-        );
-        store
-            .set_setting("license_code", "KORU1.changed.sig")
-            .unwrap();
-        assert_eq!(
-            store.get_setting("license_code").unwrap(),
-            Some("KORU1.changed.sig".to_string())
-        );
-        store.delete_setting("license_code").unwrap();
-        assert_eq!(store.get_setting("license_code").unwrap(), None);
+        let count: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks", [], |row| row.get(0))
+            .expect("query tasks");
+
+        assert_eq!(count, 0);
     }
 }

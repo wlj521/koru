@@ -5,21 +5,7 @@ import { invoke } from '@tauri-apps/api/core'
 const emit = defineEmits<{ close: [] }>()
 
 // ===== Tabs =====
-const activeTab = ref<'browser' | 'intercept' | 'license'>('browser')
-
-type LicenseState = 'trial' | 'trial_ended' | 'activated' | 'expired'
-
-interface LicenseStatus {
-  state: LicenseState
-  trial_started_at: string
-  trial_days_used: number
-  trial_days_remaining: number
-  trial_completed_downloads: number
-  trial_completed_downloads_remaining: number
-  plan: string | null
-  order: string | null
-  expires_at: string | null
-}
+const activeTab = ref<'browser' | 'intercept'>('browser')
 
 // ===== File type management =====
 const fileTypes = ref<string[]>([])
@@ -90,51 +76,6 @@ function toggleIntercept() {
   saveFileTypes()
 }
 
-// ===== License =====
-const licenseStatus = ref<LicenseStatus | null>(null)
-const licenseCode = ref('')
-const licenseMessage = ref('')
-const activatingLicense = ref(false)
-
-function licenseStateText(state: LicenseState) {
-  if (state === 'activated') return '已激活'
-  if (state === 'expired') return '授权已过期'
-  if (state === 'trial_ended') return '试用已结束'
-  return '试用中'
-}
-
-function licenseHint(status: LicenseStatus | null) {
-  if (!status) return '正在读取授权状态...'
-  if (status.state === 'activated') return status.expires_at ? `Pro 授权，到期时间 ${status.expires_at}` : 'Pro 永久授权'
-  if (status.state === 'expired') return '授权已过期，请输入新的激活码'
-  if (status.state === 'trial_ended') return '试用额度已用完，请激活后继续创建下载任务'
-  return `剩余 ${status.trial_days_remaining} 天，剩余 ${status.trial_completed_downloads_remaining} 次成功下载`
-}
-
-async function loadLicenseStatus() {
-  try {
-    licenseStatus.value = await invoke<LicenseStatus>('get_license_status')
-  } catch (error) {
-    licenseMessage.value = String(error)
-  }
-}
-
-async function activateLicense() {
-  const code = licenseCode.value.trim()
-  if (!code || activatingLicense.value) return
-  activatingLicense.value = true
-  licenseMessage.value = ''
-  try {
-    licenseStatus.value = await invoke<LicenseStatus>('activate_license', { code })
-    licenseCode.value = ''
-    licenseMessage.value = '激活成功'
-  } catch (error) {
-    licenseMessage.value = String(error)
-  } finally {
-    activatingLicense.value = false
-  }
-}
-
 // ===== Browser integration =====
 interface BrowserIntegrationInfo {
   extensionPath: string
@@ -181,7 +122,6 @@ async function openBrowserEdge() {
 onMounted(async () => {
   await refreshInfo()
   await loadFileTypes()
-  await loadLicenseStatus()
   try {
     extensionUpdated.value = await invoke<boolean>('check_extension_update')
   } catch {}
@@ -229,18 +169,6 @@ onMounted(async () => {
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
             下载拦截
-          </button>
-          <button
-            class="tab-item"
-            :class="{ active: activeTab === 'license' }"
-            type="button"
-            @click="activeTab = 'license'"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="tab-icon">
-              <rect x="3" y="11" width="18" height="10" rx="2"/>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-            授权
           </button>
         </div>
 
@@ -334,63 +262,6 @@ onMounted(async () => {
             />
             <button class="k-btn" type="button" @click="addFileType">添加</button>
           </div>
-        </div>
-
-        <!-- Tab: License -->
-        <div v-if="activeTab === 'license'" class="k-dialog__body">
-          <p class="guide-text">
-            未激活版本可试用 7 天，或成功完成 50 次下载。任一额度用完后，需要激活 Koru 才能继续创建新的下载任务。
-          </p>
-
-          <section class="option-section">
-            <label class="option-label">授权状态</label>
-            <div class="license-status-row">
-              <span class="license-badge" :class="licenseStatus?.state || 'trial'">
-                {{ licenseStatus ? licenseStateText(licenseStatus.state) : '读取中' }}
-              </span>
-              <span class="license-hint">{{ licenseHint(licenseStatus) }}</span>
-            </div>
-          </section>
-
-          <section v-if="licenseStatus && licenseStatus.state !== 'activated'" class="option-section license-grid">
-            <div>
-              <span class="option-label">试用天数</span>
-              <strong>{{ licenseStatus.trial_days_used }} / 7</strong>
-            </div>
-            <div>
-              <span class="option-label">成功下载</span>
-              <strong>{{ licenseStatus.trial_completed_downloads }} / 50</strong>
-            </div>
-          </section>
-
-          <section v-if="licenseStatus && licenseStatus.state === 'activated'" class="option-section license-grid">
-            <div v-if="licenseStatus.order">
-              <span class="option-label">订单</span>
-              <strong>{{ licenseStatus.order }}</strong>
-            </div>
-            <div v-if="licenseStatus.plan">
-              <span class="option-label">版本</span>
-              <strong>{{ licenseStatus.plan }}</strong>
-            </div>
-          </section>
-
-          <section class="option-section">
-            <label class="option-label" for="license-code">激活码</label>
-            <textarea
-              id="license-code"
-              v-model="licenseCode"
-              class="license-input"
-              placeholder="粘贴 KORU1 开头的激活码"
-              rows="4"
-            />
-            <div class="action-row">
-              <button class="k-btn k-btn--primary" type="button" :disabled="!licenseCode.trim() || activatingLicense" @click="activateLicense">
-                {{ activatingLicense ? '激活中...' : '激活' }}
-              </button>
-              <button class="k-btn" type="button" @click="loadLicenseStatus">刷新状态</button>
-            </div>
-            <p v-if="licenseMessage" class="license-message">{{ licenseMessage }}</p>
-          </section>
         </div>
 
         <footer class="k-dialog__footer">
@@ -624,70 +495,5 @@ onMounted(async () => {
   flex: 1;
   height: 30px;
   font-size: 11px;
-}
-
-/* ===== License tab ===== */
-.license-status-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.license-badge {
-  padding: 4px 8px;
-  border-radius: 999px;
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.license-badge.trial_ended,
-.license-badge.expired {
-  color: var(--color-error-light);
-  background: var(--color-error-btn-bg);
-}
-
-.license-hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.license-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.license-grid strong {
-  display: block;
-  margin-top: 4px;
-  color: var(--color-text);
-  font-size: 13px;
-}
-
-.license-input {
-  min-height: 86px;
-  resize: vertical;
-  padding: 10px;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-md);
-  outline: none;
-  color: var(--color-text);
-  background: var(--color-input-bg);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.license-input:focus {
-  border-color: var(--color-primary);
-}
-
-.license-message {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
 }
 </style>

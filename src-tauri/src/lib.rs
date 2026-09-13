@@ -1,7 +1,6 @@
 mod api;
 mod download;
 mod file_types;
-mod license;
 mod media;
 mod native_titlebar;
 mod player;
@@ -582,25 +581,6 @@ async fn list_subtitles(
 }
 
 // ---------------------------------------------------------------------------
-// License IPC commands
-// ---------------------------------------------------------------------------
-
-#[tauri::command]
-async fn get_license_status(
-    state: tauri::State<'_, AppState>,
-) -> Result<license::LicenseStatus, String> {
-    license::get_license_status(&state.store.safe_lock())
-}
-
-#[tauri::command]
-async fn activate_license(
-    code: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<license::LicenseStatus, String> {
-    license::activate_license(&state.store.safe_lock(), &code)
-}
-
-// ---------------------------------------------------------------------------
 // Core business logic (IPC-facing)
 // ---------------------------------------------------------------------------
 
@@ -670,11 +650,6 @@ pub(crate) async fn create_download_task(
     );
     let destination = resolve_destination(&filename, save_path.as_deref());
     let destination_text = destination.to_string_lossy().to_string();
-
-    {
-        let store = state.store.safe_lock();
-        license::ensure_can_create_download(&store)?;
-    }
 
     let id = state.store.safe_lock().insert_task(&task::store::NewTask {
         url: &url,
@@ -792,8 +767,6 @@ pub fn run() {
             collect_video_files,
             probe_video_info,
             open_video_player,
-            get_license_status,
-            activate_license,
         ])
         .setup(move |app| {
             let port = 17320u16;

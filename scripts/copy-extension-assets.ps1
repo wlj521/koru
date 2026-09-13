@@ -22,4 +22,10 @@ function Copy-ExtensionRuntimeAssets {
     Copy-Item -LiteralPath (Join-Path $Source "dist") -Destination $Destination -Recurse
     Copy-Item -LiteralPath (Join-Path $Source "manifest.json") -Destination $Destination
     Copy-Item -Path (Join-Path $Source "*.png") -Destination $Destination
+
+    # version.txt marks the installed extension version; NSIS (browser-integration.nsh)
+    # strips exactly 2 chars after FileRead, so the file must end with CRLF.
+    $manifest = Get-Content -LiteralPath (Join-Path $Source "manifest.json") -Raw | ConvertFrom-Json
+    Set-Content -LiteralPath (Join-Path $Destination "version.txt") `
+        -Value "$($manifest.version)`r`n" -NoNewline -Encoding Ascii
 }

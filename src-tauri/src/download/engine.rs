@@ -120,7 +120,6 @@ pub(crate) async fn run_download_task(
         DownloadResult::Completed(downloaded_size) => {
             let store = state.store.safe_lock();
             store.mark_completed(task.id, downloaded_size)?;
-            crate::license::record_completed_trial_download(&store)?;
         }
         DownloadResult::Paused => state.store.safe_lock().mark_paused(task.id)?,
     }

@@ -15,7 +15,6 @@ IDM 风格的多线程视频下载管理器（Windows 桌面端），支持通�
 - **内置播放器**：音频播放器 + 视频播放器窗口，支持播放列表
 - **多窗口架构**：主窗口 / 下载确认 / 下载进度 / 下载完成 / 播放器独立窗口，主窗口关闭最小化到系统托盘
 - **双主题**：浅色/深色主题切换，原生标题栏配色联动
-- **授权系统**：试用（7 天或 50 次成功下载）+ ed25519 签名激活码
 
 ## 下载能力
 
@@ -66,11 +65,9 @@ src-tauri/          # Rust 后端（Tauri）
     api/            # 本地 HTTP API（axum）
     media/          # ffmpeg 封装（ffmpeg.rs / transcode.rs 转码）
     task/           # SQLite 持久化（store.rs）
-    license/        # 授权校验（ed25519）
     player/         # 音频/视频播放器命令
     system/         # 系统托盘
     utils/          # 路径 / 代理 / URL / 浏览器集成 / 文件名
-    bin/            # license-gen.rs 激活码生成工具
     lib.rs          # Tauri 入口 + IPC 命令注册
     main.rs         # 启动入口
     native_titlebar.rs / window.rs / file_types.rs
@@ -121,6 +118,10 @@ release/            # 打包输出目录（pnpm build:release）
 pnpm build:release
 ```
 
+发版前需要手动同步版本号，以下文件需保持一致（无自动同步步骤）：
+
+- `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`extension/package.json`、`extension/manifest.json`
+
 流程（`scripts/build-release.ps1`）：
 
 1. 校验 pnpm / cargo / node 依赖，必要时自动 `pnpm install`
@@ -150,19 +151,6 @@ release/
 
 - 主窗口关闭时最小化到系统托盘（托盘菜单恢复 / 退出），单实例运行，重复启动会恢复主窗口
 - 启动时对比捆绑扩展版本与已安装扩展版本，不一致时在「浏览器集成」对话框提示更新
-
-## 授权
-
-- **试用**：首次使用起 7 天，或累计 50 次成功下载（先到为准），到期后需激活
-- **激活码**：`KORU1.xxx.yyy`，ed25519 签名，粘贴到「设置 > 授权」即可激活；支持有效期（可过期）
-- **生成激活码**（仅仓库所有者，用于给付费用户发码）：
-
-```bash
-# 在项目根目录执行
-powershell -File gen-license.ps1
-```
-
-- 私钥文件 `license-private.key` 严禁泄露；安装包与发布产物不含私钥和发码工具
 
 ## 技术说明 / 已知问题
 
