@@ -39,6 +39,10 @@ src-tauri/nsis/browser-integration.nsh
 .docs/
 .superpowers/
 
+# License private keys
+license-private.key
+*.private.key
+
 # Codex
 .codex-run/
 .claude/
