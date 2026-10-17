@@ -4,1327 +4,1419 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Koru 使用指南</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* ═══════════════ Koru 设计令牌（与 variables.css 一致） ═══════════════ */
 :root {
-  --color-primary: #01c2c3;
-  --color-primary-hover: #33CDCE;
-  --color-primary-text: #ffffff;
-  --color-primary-soft: rgba(1, 194, 195, 0.12);
-  --color-primary-gradient: linear-gradient(135deg, #01c2c3, #60A5FA);
-
-  --color-bg: #0C0D11;
-  --color-panel: rgba(18, 19, 24, 0.75);
-  --color-panel-hover: rgba(30, 32, 40, 0.85);
-
-  --color-text: #F0F1F4;
-  --color-text-secondary: #A1A5B0;
-  --color-text-muted: #5A5E6E;
-
-  --color-border: rgba(255, 255, 255, 0.06);
-  --color-border-strong: rgba(255, 255, 255, 0.12);
-
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-error: #EF4444;
-
-  --status-downloading: #01c2c3;
-  --status-downloading-bg: rgba(1, 194, 195, 0.12);
-  --status-completed: #10B981;
-  --status-completed-bg: rgba(16, 185, 129, 0.12);
-  --status-paused: #F59E0B;
-  --status-paused-bg: rgba(245, 158, 11, 0.12);
-
-  --file-video: #34D399;
-  --file-audio: #F472B6;
-  --file-doc: #60A5FA;
-  --file-prog: #A78BFA;
-  --file-arch: #FBBF24;
-
-  --glass-bg: rgba(18, 19, 24, 0.80);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-blur: blur(20px) saturate(1.4);
-  --glass-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 32px rgba(1, 194, 195, 0.18);
-  --shadow-lg: 0 8px 32px rgba(1, 194, 195, 0.24);
-  --shadow-glow-primary: 0 0 20px rgba(1, 194, 195, 0.25);
-
+  color-scheme: dark;
+  --teal: #01c2c3;
+  --teal-soft: rgba(1, 194, 195, 0.12);
+  --blue: #60a5fa;
+  --gradient: linear-gradient(135deg, #01c2c3, #60a5fa);
+  --bg: #0c0d11;
+  --bg-raised: #121318;
+  --panel: rgba(18, 19, 24, 0.82);
+  --panel-strong: #17191f;
+  --text: #f0f1f4;
+  --text-secondary: #a1a5b0;
+  --text-muted: #686d7b;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --font-sans: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
   --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-
-  --font-sans: 'DM Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Consolas', monospace;
-
-  --bg-glow: radial-gradient(ellipse 80% 55% at 22% -5%, rgba(1, 194, 195, 0.14) 0%, transparent 60%),
-             radial-gradient(ellipse 60% 40% at 90% 20%, rgba(96, 165, 250, 0.10) 0%, transparent 55%);
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow: 0 18px 60px rgba(0, 0, 0, 0.34);
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
-html { scroll-behavior: smooth; scroll-padding-top: 76px; }
-
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 92px; }
 body {
-  background: var(--color-bg);
-  color: var(--color-text);
+  margin: 0;
+  min-width: 320px;
+  color: var(--text);
+  background:
+    radial-gradient(ellipse 55% 34% at 14% 0%, rgba(1, 194, 195, 0.13), transparent 70%),
+    radial-gradient(ellipse 48% 34% at 88% 12%, rgba(96, 165, 250, 0.1), transparent 68%),
+    var(--bg);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
-
-/* 顶部氛围光晕 */
-.page-glow {
+body::before {
+  content: "";
   position: fixed;
   inset: 0;
-  z-index: 0;
   pointer-events: none;
-  background: var(--bg-glow);
+  opacity: 0.16;
+  background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, #000, transparent 65%);
+}
+::selection { color: #04292a; background: #6ee7e8; }
+a { color: inherit; }
+code, kbd { font-family: var(--font-mono); }
+code {
+  padding: 0.18em 0.42em;
+  border: 1px solid rgba(1, 194, 195, 0.18);
+  border-radius: 5px;
+  color: #8eeff0;
+  background: rgba(1, 194, 195, 0.08);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+kbd {
+  display: inline-block;
+  padding: 0.1em 0.42em;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--panel-strong);
+  font-size: 0.8em;
+  line-height: 1.5;
 }
 
-::selection { background: var(--color-primary); color: #fff; }
-
-a { color: inherit; text-decoration: none; }
-
-.container { position: relative; z-index: 1; max-width: 1060px; margin: 0 auto; padding: 0 28px; }
-
-/* ═══════════ 顶部导航 ═══════════ */
-.topnav {
+.topbar {
   position: fixed;
+  z-index: 50;
   top: 0;
   left: 0;
   right: 0;
-  z-index: 100;
-  height: 60px;
+  height: 68px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(12, 13, 17, 0.82);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+.topbar__inner {
+  width: min(1180px, calc(100% - 40px));
+  height: 100%;
+  margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--color-border);
-  background: rgba(12, 13, 17, 0.72);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  gap: 22px;
 }
-.topnav .brand {
+.brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.4px;
-  white-space: nowrap;
+  letter-spacing: 0.01em;
+  text-decoration: none;
 }
-.topnav .brand .logo {
-  width: 26px;
-  height: 26px;
+.brand__mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--gradient);
+  box-shadow: 0 0 22px rgba(1, 194, 195, 0.28);
+}
+.brand__mark svg { width: 17px; height: 17px; }
+.brand small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav::-webkit-scrollbar { display: none; }
+.nav a {
+  padding: 7px 11px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.nav a:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+.nav a.active { color: var(--teal); background: var(--teal-soft); }
+.version {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+
+.hero {
+  position: relative;
+  padding: 150px 0 82px;
+  overflow: hidden;
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  right: 1%;
+  top: 112px;
+  width: 330px;
+  height: 330px;
+  border: 1px solid rgba(1, 194, 195, 0.12);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 46px rgba(1,194,195,0.018), inset 0 0 0 92px rgba(96,165,250,0.018);
+  pointer-events: none;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 20px;
+  color: var(--teal);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.eyebrow::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  background: var(--teal);
+}
+.hero h1 {
+  max-width: 760px;
+  margin: 0;
+  font-size: clamp(42px, 6.2vw, 76px);
+  font-weight: 750;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+.hero h1 em {
+  color: transparent;
+  background: var(--gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  font-style: normal;
+}
+.hero__lead {
+  max-width: 650px;
+  margin: 24px 0 0;
+  color: var(--text-secondary);
+  font-size: 17px;
+  line-height: 1.8;
+}
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 32px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  background: rgba(255,255,255,0.035);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.button:hover { color: var(--text); border-color: var(--teal); transform: translateY(-1px); }
+.button--primary {
+  color: #043334;
+  border-color: transparent;
+  background: linear-gradient(135deg, #65e5e6, #8bd4ff);
+  box-shadow: 0 8px 26px rgba(1, 194, 195, 0.2);
+}
+.button--primary:hover { color: #043334; box-shadow: 0 10px 30px rgba(1, 194, 195, 0.3); }
+.button svg { width: 16px; height: 16px; }
+.hero__platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 44px;
+}
+.platform {
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: rgba(255,255,255,0.02);
+  font-size: 12px;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.quick-card {
+  position: relative;
+  min-height: 170px;
+  padding: 21px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.quick-card::before {
+  content: attr(data-step);
+  position: absolute;
+  top: 8px;
+  right: 13px;
+  color: rgba(255,255,255,0.035);
+  font-family: var(--font-mono);
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 1;
+}
+.quick-card__icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 17px;
+  border-radius: 9px;
+  color: var(--teal);
+  background: var(--teal-soft);
+}
+.quick-card__icon svg { width: 18px; height: 18px; }
+.quick-card h3 { margin: 0 0 6px; font-size: 15px; }
+.quick-card p { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.65; }
+
+.section {
+  padding: 82px 0;
+  border-top: 1px solid var(--border);
+}
+.section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(280px, 1.05fr);
+  align-items: end;
+  gap: 40px;
+  margin-bottom: 34px;
+}
+.section-kicker {
+  margin-bottom: 10px;
+  color: var(--teal);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.section h2 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.16;
+}
+.section-head p {
+  max-width: 570px;
+  margin: 0 0 2px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  margin: 22px 0;
+  padding: 15px 17px;
+  border: 1px solid rgba(1, 194, 195, 0.19);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: rgba(1, 194, 195, 0.055);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.notice__icon {
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: var(--color-primary-gradient);
-  box-shadow: var(--shadow-glow-primary);
-  color: #fff;
-}
-.topnav .brand .logo svg { width: 14px; height: 14px; }
-.topnav .links {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-}
-.topnav .links a {
-  padding: 6px 11px;
-  border-radius: 999px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-.topnav .links a:hover { color: var(--color-text); background: var(--color-panel-hover); }
-.topnav .links a.active { color: var(--color-primary); background: var(--color-primary-soft); font-weight: 600; }
-.topnav .ver {
-  padding: 4px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  color: var(--color-text-muted);
+  color: #032e2f;
+  background: var(--teal);
   font-family: var(--font-mono);
   font-size: 12px;
-  white-space: nowrap;
+  font-weight: 800;
 }
+.notice strong { color: var(--text); }
+.notice--warning {
+  border-color: rgba(245, 158, 11, 0.22);
+  background: rgba(245, 158, 11, 0.06);
+}
+.notice--warning .notice__icon { color: #241600; background: var(--warning); }
 
-/* ═══════════ HERO ═══════════ */
-.hero {
-  position: relative;
-  z-index: 1;
-  min-height: 92vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 120px 28px 90px;
-}
-.hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 14px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  background: var(--glass-bg);
-  margin-bottom: 26px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-}
-.hero-badge .new {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--color-primary-gradient);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-}
-.hero h1 {
-  font-size: clamp(2.6rem, 6vw, 4.2rem);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  margin-bottom: 18px;
-}
-.hero h1 .accent {
-  background: var(--color-primary-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.hero-sub {
-  max-width: 560px;
-  color: var(--color-text-secondary);
-  font-size: 16px;
-  line-height: 1.7;
-  margin-bottom: 30px;
-}
-.hero-platforms { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.platform-tag {
-  padding: 7px 16px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  background: var(--glass-bg);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  transition: border-color 0.15s ease, color 0.15s ease;
-}
-.platform-tag:hover { border-color: var(--color-primary); color: var(--color-primary); }
-.hero-scroll {
-  position: absolute;
-  bottom: 26px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--color-text-muted);
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  animation: bob 2s ease-in-out infinite;
-}
-@keyframes bob { 0%,100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(6px); } }
-
-/* ═══════════ 章节 ═══════════ */
-.section { padding: 72px 0; }
-.section + .section { border-top: 1px solid var(--color-border); }
-.section-head { margin-bottom: 40px; }
-.section-no {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  color: var(--color-primary);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-}
-.section-no::after { content: ''; width: 56px; height: 1px; background: linear-gradient(to right, var(--color-primary), transparent); }
-.section-title {
-  font-size: clamp(1.7rem, 3.4vw, 2.4rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  margin-bottom: 12px;
-}
-.section-desc {
-  max-width: 620px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  line-height: 1.7;
-}
-.section-sub {
-  margin: 48px 0 20px;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-/* ═══════════ 玻璃卡片 ═══════════ */
-.glass {
-  border: var(--glass-border) 0.5px solid;
-  background: var(--glass-bg);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-}
-.card {
-  padding: 24px;
+.browser-guide {
+  margin-top: 28px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
+  background: rgba(18, 19, 24, 0.9);
+  box-shadow: var(--shadow);
 }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-.card-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 960px) { .card-grid--4 { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .card-grid--4 { grid-template-columns: 1fr; } }
-.card .icon {
-  width: 42px;
-  height: 42px;
+.browser-guide__top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 21px 24px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(120deg, rgba(255,255,255,0.035), transparent 70%);
+}
+.browser-logo {
+  width: 43px;
+  height: 43px;
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
-  border-radius: var(--radius-md);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
 }
-.card .icon svg { width: 21px; height: 21px; }
-.card h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-.card p { color: var(--color-text-secondary); font-size: 13px; line-height: 1.65; }
+.browser-logo img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.browser-guide__title { flex: 1; min-width: 0; }
+.browser-guide__title h3 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
+.browser-guide__title p { margin: 2px 0 0; color: var(--text-muted); font-size: 12px; }
+.browser-badge {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: 999px;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.08);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+.browser-guide__body { padding: 25px 24px 28px; }
+.browser-guide__body > p { margin: 0 0 19px; color: var(--text-secondary); font-size: 13px; }
 
-/* ═══════════ 步骤 ═══════════ */
-.steps { display: flex; flex-direction: column; }
-.step { display: grid; grid-template-columns: 56px 1fr; gap: 0; }
-.step-ind { display: flex; flex-direction: column; align-items: center; }
-.step-num {
-  width: 40px;
-  height: 40px;
+.stepper { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 15px;
+  padding-bottom: 26px;
+  counter-increment: step;
+}
+.step:last-child { padding-bottom: 0; }
+.step::before {
+  content: counter(step, decimal-leading-zero);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+  border: 1px solid rgba(1, 194, 195, 0.28);
+  border-radius: 50%;
+  color: var(--teal);
+  background: #111317;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+.step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 34px;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(var(--border-strong), var(--border));
+}
+.step__content { min-width: 0; padding-top: 4px; }
+.step__content h4 { margin: 0 0 5px; font-size: 15px; font-weight: 650; }
+.step__content p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
+.step__content p + p { margin-top: 7px; }
+.step__hint {
+  display: block;
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-left: 2px solid rgba(1,194,195,0.45);
+  color: var(--text-muted);
+  background: rgba(255,255,255,0.025);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.address {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: #9ceff0;
+  background: rgba(0,0,0,0.22);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.address svg { width: 13px; height: 13px; flex: 0 0 auto; color: var(--teal); }
+.path-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 11px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(0,0,0,0.2);
+}
+.path-card code { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: #a5e8ea; font-size: 12px; }
+.copy-button {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: rgba(255,255,255,0.04);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+.copy-button:hover { color: var(--teal); border-color: rgba(1,194,195,0.4); }
+.copy-button.copied { color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
+.guide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 23px;
+  padding-top: 19px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.guide-footer span { display: inline-flex; align-items: center; gap: 6px; }
+.guide-footer i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(16,185,129,0.5);
+}
+
+.compare {
+  width: 100%;
+  margin-top: 24px;
+  border-collapse: collapse;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.compare th, .compare td { padding: 12px 15px; border-bottom: 1px solid var(--border); text-align: left; }
+.compare th { color: var(--text-muted); background: rgba(255,255,255,0.025); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.compare tr:last-child td { border-bottom: 0; }
+.compare td:first-child { color: var(--text-secondary); }
+.compare td { color: var(--text); }
+
+.success-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 22px;
+}
+.success-item {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.success-item__top { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.success-item__top span {
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--color-primary-gradient);
-  color: #fff;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: var(--shadow-glow-primary);
-  position: relative;
-  z-index: 2;
-}
-.step-line { flex: 1; width: 1px; background: var(--color-border-strong); }
-.step:last-child .step-line { display: none; }
-.step-body { padding: 2px 0 34px; }
-.step-body h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-.step-body p { color: var(--color-text-secondary); font-size: 13px; line-height: 1.7; max-width: 620px; }
-.code-block {
-  margin-top: 10px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  background: var(--color-panel);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  display: inline-block;
-}
-
-/* ═══════════ 高亮点 ═══════════ */
-.highlight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-.highlight-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  background: var(--color-panel);
-}
-.highlight-item .hi { flex: 0 0 auto; font-size: 17px; margin-top: 1px; }
-.highlight-item h4 { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
-.highlight-item p { color: var(--color-text-muted); font-size: 12px; line-height: 1.55; }
-
-/* ═══════════ 提示条 ═══════════ */
-.tip {
-  display: flex;
-  gap: 12px;
-  padding: 16px 18px;
-  border: 1px solid rgba(1, 194, 195, 0.18);
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 1.65;
-  margin-top: 28px;
-}
-.tip .tic { flex: 0 0 auto; }
-.tip strong { color: var(--color-text); font-weight: 600; }
-
-/* ═══════════ 应用 mockup ═══════════ */
-.app-mockup {
-  margin: 34px 0;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-panel);
-  box-shadow: var(--shadow-lg);
-}
-.mock-titlebar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--color-border);
-  background: rgba(255, 255, 255, 0.02);
-}
-.mock-dots { display: flex; gap: 7px; }
-.mock-dot { width: 11px; height: 11px; border-radius: 50%; }
-.mock-dot.r { background: #ff5f57; } .mock-dot.y { background: #febc2e; } .mock-dot.g { background: #28c840; }
-.mock-title { flex: 1; text-align: center; color: var(--color-text-muted); font-size: 12px; font-weight: 500; }
-.mock-body { display: grid; grid-template-columns: 220px 1fr 280px; min-height: 360px; }
-@media (max-width: 900px) { .mock-body { grid-template-columns: 220px 1fr; } .mock-detail { display: none; } }
-@media (max-width: 720px) { .mock-body { grid-template-columns: 1fr; } .mock-sidebar { display: none; } }
-
-/* 工具栏 mockup（与 ToolBar 一致：透明按钮 + 16px SVG 图标） */
-.mock-toolbar { display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--color-border); background: rgba(255,255,255,0.01); height: 44px; }
-.mk-tb-btn {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 8px;
-  color: var(--color-text-secondary);
-  background: transparent;
+  color: #042f24;
+  background: var(--success);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: pointer;
+  font-weight: 800;
 }
-.mk-tb-btn svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.7; }
-.mk-tb-btn:hover { color: var(--color-text); background: var(--color-panel-hover); }
-.mk-tb-btn:hover svg { opacity: 1; }
-.mk-tb-btn.add:hover { color: #01c2c3; background: rgba(1, 194, 195, 0.06); }
-.mk-tb-btn.danger:hover { color: var(--color-error-light); background: rgba(239, 68, 68, 0.08); }
-.mk-tb-sep { width: 1px; height: 24px; margin: 0 6px; background: var(--color-border); }
-.mk-tb-spacer { flex: 1; }
+.success-item h4 { margin: 0; font-size: 13px; }
+.success-item p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.65; }
 
-/* 侧栏 */
-.mock-sidebar { border-right: 1px solid var(--color-border); padding: 6px 6px; background: rgba(255,255,255,0.01); overflow: hidden; }
-.mk-label { padding: 4px 8px 6px; color: var(--color-text-muted); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.mk-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 8px;
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  position: relative;
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
-.mk-item .ic { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.6; }
-.mk-item .ic svg { width: 15px; height: 15px; }
-.mk-item .b { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--color-panel); color: var(--color-text-muted); font-family: var(--font-mono); font-size: 10px; font-weight: 500; text-align: center; line-height: 1.6; }
-.mk-item.active {
-  color: var(--color-text);
-  background: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
+.feature {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
 }
-.mk-item.active .ic { opacity: 1; }
-.mk-item.active .b { background: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08)); color: var(--color-primary); }
-.mk-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 16px;
-  border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, #01c2c3, #60A5FA);
-}
-.mk-item.child { margin-left: 24px; position: relative; }
-.mk-item.child::after { content: ''; position: absolute; left: -12px; top: 0; bottom: 0; width: 1px; background: var(--color-border); }
-
-/* 列表（与 DownloadTable / DownloadRow 一致） */
-.mock-main { padding: 6px 8px; min-width: 0; }
-.mk-table-head, .mk-row { display: grid; grid-template-columns: minmax(140px, 1fr) 100px 64px 86px 64px; gap: 8px; align-items: center; }
-.mk-table-head { color: var(--color-text-muted); font-size: 11px; font-weight: 400; letter-spacing: 0.02em; border-bottom: 1px solid var(--color-border); height: 34px; padding: 0 20px; }
-.mk-row {
-  min-height: 42px;
-  margin-bottom: 2px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.mk-row:hover { background: var(--color-panel-hover); border-color: var(--color-border); }
-.mk-row.selected {
-  border-color: transparent;
-  background: linear-gradient(135deg, rgba(1, 194, 195, 0.12), rgba(96, 165, 250, 0.08));
-  box-shadow: inset 0 0 0 1px rgba(1, 194, 195, 0.3);
-}
-.mk-file { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.mk-file .fi {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
+.feature__icon {
+  width: 33px;
+  height: 33px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  color: var(--teal);
+  background: var(--teal-soft);
 }
-.mk-file .fi svg { width: 18px; height: 18px; }
-.mk-file .fn { color: var(--color-text); font-size: 13px; font-weight: 400; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fi.video { color: var(--file-video); background: rgba(52, 211, 153, 0.12); }
-.fi.audio { color: var(--file-audio); background: rgba(244, 114, 182, 0.12); }
-.fi.arch { color: var(--file-arch); background: rgba(251, 191, 36, 0.12); }
-.fi.doc { color: var(--file-doc); background: rgba(96, 165, 250, 0.12); }
-.mk-sub { color: var(--color-text-muted); font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
-.mk-sub.source { font-family: var(--font-sans); }
-.mk-status { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; }
-.mk-status .dot { width: 6px; height: 6px; border-radius: 50%; }
-.mk-status.dl { color: var(--status-downloading); background: var(--status-downloading-bg); }
-.mk-status.dl .dot { background: var(--status-downloading); }
-.mk-status.ok { color: var(--status-completed); background: var(--status-completed-bg); }
-.mk-status.ok .dot { background: var(--status-completed); }
-.mk-status.pz { color: var(--status-paused); background: var(--status-paused-bg); }
-.mk-status.pz .dot { background: var(--status-paused); }
+.feature__icon svg { width: 17px; height: 17px; }
+.feature h3 { margin: 0 0 5px; font-size: 14px; }
+.feature p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.7; }
 
-/* 详情面板 mockup（与 DetailPanel 一致） */
-.mock-detail { border-left: 1px solid var(--color-border); background: rgba(255,255,255,0.01); display: flex; flex-direction: column; min-width: 0; }
-.md-header { padding: 16px 16px 14px; border-bottom: 1px solid var(--color-border); }
-.md-eyebrow { display: block; margin-bottom: 6px; color: var(--color-primary); font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.md-title { font-size: 14px; font-weight: 400; line-height: 1.35; color: var(--color-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.md-progress { padding: 12px 16px; border-bottom: 1px solid var(--color-border); }
-.md-progress .row { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-muted); font-size: 11px; font-weight: 500; }
-.md-progress .row strong { color: var(--color-primary); font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
-.md-track { height: 4px; margin-top: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
-.md-track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary-gradient); }
-.md-list { flex: 1; overflow: hidden; padding: 0 16px; }
-.md-item { display: flex; flex-direction: column; gap: 3px; padding: 9px 0; border-bottom: 1px solid var(--color-border); }
-.md-item:last-child { border-bottom: none; }
-.md-item dt { color: var(--color-text-muted); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.md-item dd { color: var(--color-text-secondary); font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.md-delete { margin: 12px 16px; height: 34px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid rgba(239, 68, 68, 0.16); border-radius: 8px; color: var(--color-error); background: rgba(239, 68, 68, 0.08); font-size: 12px; font-weight: 500; }
-.md-delete svg { width: 14px; height: 14px; }
-
-/* 进度窗 mockup（新版样式） */
-.progress-mock { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.pm-header { display: flex; align-items: center; gap: 12px; }
-.pm-pct {
-  min-width: 54px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-gradient);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  text-align: center;
-  box-shadow: var(--shadow-glow-primary);
+.workflow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 22px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--border);
 }
-.pm-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pm-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-@media (max-width: 560px) { .pm-metrics { grid-template-columns: repeat(2, 1fr); } }
-.pm-metric { padding: 9px 11px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-panel); }
-.pm-metric span { display: block; color: var(--color-text-muted); font-size: 10px; margin-bottom: 3px; }
-.pm-metric strong { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
-.pm-bar { height: 10px; border-radius: 999px; background: var(--color-panel); overflow: hidden; }
-.pm-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary-gradient); box-shadow: 0 0 18px rgba(1,194,195,0.35); }
-.pm-phase { display: grid; grid-template-columns: 32px 1fr 38px; align-items: center; gap: 10px; }
-.pm-phase + .pm-phase { margin-top: 6px; }
-.pm-phase .pl { color: var(--color-text-muted); font-size: 12px; text-align: right; }
-.pm-phase .pb { height: 8px; border-radius: 999px; background: var(--color-panel); overflow: hidden; }
-.pm-phase .pb > span { display: block; height: 100%; border-radius: inherit; }
-.pm-phase:nth-child(1) .pb > span { background: var(--color-primary-gradient); }
-.pm-phase:nth-child(2) .pb > span { background: var(--color-success); }
-.pm-phase .pt { font-family: var(--font-mono); font-size: 12px; text-align: right; color: var(--color-text-secondary); }
-.pm-controls { display: flex; align-items: center; gap: 10px; }
-.pm-spacer { flex: 1; }
+.workflow__item { padding: 19px; background: var(--bg-raised); }
+.workflow__item small { color: var(--teal); font-family: var(--font-mono); font-size: 10px; }
+.workflow__item h4 { margin: 7px 0 4px; font-size: 13px; }
+.workflow__item p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.65; }
 
-/* 极光蓝按钮（与下载弹窗一致） */
-.btn {
-  height: 32px;
-  padding: 0 16px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-panel);
-  color: var(--color-text-secondary);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color .15s, border-color .15s;
+.usage-note {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 1px;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--border);
 }
-.btn:hover { color: var(--color-text); border-color: var(--color-primary); }
-.btn--primary {
-  color: #053F40;
-  background: linear-gradient(135deg, #33CDCE, #A5EDEE);
-  border-color: transparent;
-  font-weight: 600;
-}
-.btn--primary:hover { color: #053F40; border-color: transparent; box-shadow: 0 0 14px rgba(1, 194, 195, 0.40); }
-.btn--danger:hover { color: var(--color-error); border-color: var(--color-error); }
+.usage-note__good, .usage-note__bad { padding: 19px 21px; background: var(--bg-raised); }
+.usage-note h4 { display: flex; align-items: center; gap: 7px; margin: 0 0 5px; font-size: 13px; }
+.usage-note h4::before { content: "✓"; color: var(--success); font-family: var(--font-mono); }
+.usage-note__bad h4::before { content: "!"; color: var(--warning); }
+.usage-note p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.7; }
 
-/* 浏览器浮层按钮 mockup */
-.browser-mock { position: relative; border-radius: var(--radius-lg); overflow: hidden; margin: 30px 0; border: 1px solid var(--color-border-strong); background: var(--color-panel); box-shadow: var(--shadow-lg); }
-.bm-addr { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-bottom: 1px solid var(--color-border); }
-.bm-addr .url { flex: 1; height: 26px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 6px; background: rgba(255,255,255,0.03); font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
-.bm-stage { position: relative; min-height: 300px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.05), transparent 70%); }
-.bm-stage .play { color: rgba(255,255,255,0.18); }
-.bm-float { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.bm-btn {
-  height: 34px;
-  padding: 0 14px;
+.browser-shot {
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: #101218;
+  box-shadow: var(--shadow);
+}
+.browser-shot__bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,0.025);
+}
+.browser-shot__dots { display: flex; gap: 5px; }
+.browser-shot__dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+.browser-shot__url {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: rgba(0,0,0,0.22);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-shot__stage {
+  position: relative;
+  min-height: 315px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(96,165,250,0.09), transparent 64%),
+    linear-gradient(135deg, #11141b, #0b0d12);
+}
+.browser-shot__video {
+  width: min(510px, 70%);
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(255,255,255,0.055), rgba(255,255,255,0.018));
+}
+.browser-shot__play {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: rgba(255,255,255,0.7);
+  background: rgba(255,255,255,0.08);
+}
+.browser-shot__play svg { width: 22px; height: 22px; margin-left: 3px; }
+.browser-shot__button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid rgba(255,255,255,0.14);
-  border-radius: var(--radius-sm);
-  background: rgba(30, 32, 40, 0.92);
-  box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 10px 28px rgba(0,0,0,0.25);
-  color: #fff;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  backdrop-filter: blur(8px);
+  gap: 7px;
+  padding: 9px 13px;
+  border: 1px solid rgba(1,194,195,0.35);
+  border-radius: 8px;
+  color: #dffeff;
+  background: rgba(13, 61, 63, 0.92);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  font-size: 12px;
+  font-weight: 600;
 }
-.bm-qlist {
-  width: 300px;
+.browser-shot__button svg { width: 14px; height: 14px; }
+.browser-shot__menu {
+  position: absolute;
+  top: 60px;
+  right: 16px;
+  width: 255px;
   padding: 6px;
-  border-radius: var(--radius-md);
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(0,0,0,0.28);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  color: #1d2329;
+  background: #f7f8fa;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.36);
+  font-size: 11px;
 }
-.bm-qopt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-.bm-qopt:hover { background: #f4f4f5; }
-.bm-qopt.reco { background: #effaf3; }
-.bm-qtag { flex: 0 0 auto; min-width: 40px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: #fff; font-size: 11px; font-weight: 600; }
-.bm-qmeta { flex: 1; min-width: 0; }
-.bm-qmeta .t { font-size: 12px; font-weight: 600; color: #1a1a1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bm-qmeta .s { font-size: 10px; color: #888; margin-top: 1px; }
-.bm-qsep { height: 1px; background: #eee; margin: 3px 6px; }
+.browser-shot__option { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; }
+.browser-shot__option + .browser-shot__option { border-top: 1px solid #eceef1; border-radius: 0; }
+.browser-shot__option b {
+  min-width: 42px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: #fff;
+  background: #28746b;
+  font-size: 9px;
+  text-align: center;
+}
+.browser-shot__option:nth-child(2) b { background: #4f6f9c; }
+.browser-shot__option:nth-child(3) b { background: #80564f; }
+.browser-shot__option span { color: #5e6670; }
+.browser-shot__option small { display: block; color: #9aa1aa; font-size: 9px; }
+.browser-shot__caption { padding: 11px 14px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 11px; }
+.browser-shot__caption strong { color: var(--text-secondary); }
 
-/* 扩展流程 */
-.flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 14px; align-items: center; margin: 30px 0; }
-@media (max-width: 720px) { .flow { grid-template-columns: 1fr; } .flow-arrow { transform: rotate(90deg); } }
-.flow-node { padding: 22px 18px; border-radius: var(--radius-md); text-align: center; }
-.flow-node .fi2 { width: 46px; height: 46px; display: grid; place-items: center; margin: 0 auto 12px; border-radius: var(--radius-md); background: var(--color-primary-soft); color: var(--color-primary); }
-.flow-node .fi2 svg { width: 22px; height: 22px; }
-.flow-node h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-.flow-node p { color: var(--color-text-muted); font-size: 12px; line-height: 1.55; }
-.flow-arrow { color: var(--color-text-muted); font-size: 18px; }
+.confirm-shot {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: #111319;
+  box-shadow: var(--shadow);
+}
+.confirm-shot__window {
+  max-width: 620px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #17191f;
+}
+.confirm-shot__title { padding: 12px 15px; border-bottom: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; }
+.confirm-shot__body { display: grid; gap: 9px; padding: 14px 15px; }
+.confirm-shot__field { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 9px; color: var(--text-muted); font-size: 10px; }
+.confirm-shot__input { padding: 7px 9px; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); background: rgba(255,255,255,0.035); font-family: var(--font-mono); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.confirm-shot__actions { display: flex; justify-content: flex-end; gap: 7px; padding: 10px 15px; border-top: 1px solid var(--border); background: rgba(0,0,0,0.16); }
+.confirm-shot__button { padding: 6px 11px; border: 1px solid var(--border-strong); border-radius: 6px; color: var(--text-secondary); font-size: 10px; }
+.confirm-shot__button--primary { color: #043334; border-color: transparent; background: linear-gradient(135deg, #65e5e6, #8bd4ff); font-weight: 700; }
+.confirm-shot__caption { margin-top: 12px; color: var(--text-muted); font-size: 11px; text-align: center; }
 
-/* 主题预览 */
-.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-@media (max-width: 640px) { .theme-grid { grid-template-columns: 1fr; } }
-.theme-card { border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border-strong); }
-.tp { padding: 18px; height: 170px; }
-.theme-card.dark .tp { background: #0C0D11; }
-.theme-card.light .tp { background: #F2F4F7; }
-.tp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
-.tp-dot { width: 9px; height: 9px; border-radius: 50%; }
-.theme-card.dark .tp-dot:nth-child(1), .theme-card.light .tp-dot:nth-child(1) { background: #ff5f57; }
-.theme-card.dark .tp-dot:nth-child(2), .theme-card.light .tp-dot:nth-child(2) { background: #febc2e; }
-.theme-card.dark .tp-dot:nth-child(3), .theme-card.light .tp-dot:nth-child(3) { background: #28c840; }
-.tp-bar { height: 5px; border-radius: 999px; margin-bottom: 10px; background: linear-gradient(90deg, #01c2c3, #60A5FA); }
-.tp-row { display: flex; gap: 6px; margin-bottom: 6px; }
-.tp-block { height: 26px; border-radius: 6px; }
-.tp-block:first-child { flex: 3; }
-.tp-block:last-child { flex: 1; }
-.theme-card.dark .tp-block { background: rgba(255,255,255,0.08); }
-.theme-card.light .tp-block { background: rgba(0,0,0,0.07); }
-.theme-label { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; border-top: 1px solid var(--color-border); background: var(--color-panel); font-size: 13px; font-weight: 600; }
-.theme-card .check { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--color-primary-gradient); }
-.theme-card .check svg { width: 11px; height: 11px; stroke: #fff; stroke-width: 3; fill: none; }
-.theme-card.dark .check { opacity: 1; } .theme-card.light .check { opacity: 0.35; }
+.method-compare {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.method {
+  position: relative;
+  padding: 19px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.method__tag { display: inline-block; margin-bottom: 9px; padding: 2px 7px; border-radius: 4px; color: var(--teal); background: var(--teal-soft); font-family: var(--font-mono); font-size: 9px; font-weight: 600; }
+.method h4 { margin: 0 0 4px; font-size: 13px; }
+.method p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.65; }
+.method--warn { border-color: rgba(245,158,11,0.2); }
+.method--warn .method__tag { color: var(--warning); background: rgba(245,158,11,0.09); }
 
-/* 分类卡（色块徽标） */
-.cat-dot { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--radius-sm); font-size: 16px; margin-bottom: 12px; }
-.d-video { background: rgba(52, 211, 153, 0.12); } .d-audio { background: rgba(244, 114, 182, 0.12); } .d-doc { background: rgba(96, 165, 250, 0.12); } .d-arch { background: rgba(251, 191, 36, 0.12); } .d-prog { background: rgba(167, 139, 250, 0.12); } .d-misc { background: rgba(1, 194, 195, 0.12); }
+.faq { border-top: 1px solid var(--border); }
+.faq__item { border-bottom: 1px solid var(--border); }
+.faq__question {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 18px 2px;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.faq__question::before { content: "?"; color: var(--teal); font-family: var(--font-mono); font-size: 12px; }
+.faq__question::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 400;
+  transition: transform 0.18s ease;
+}
+.faq__item.open .faq__question::after { transform: rotate(45deg); }
+.faq__answer { display: none; padding: 0 30px 19px 29px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+.faq__item.open .faq__answer { display: block; }
+.faq__answer p { margin: 0; }
+.faq__answer p + p { margin-top: 7px; }
+.faq__answer ol { margin: 8px 0 0; padding-left: 20px; }
+.faq__answer li + li { margin-top: 5px; }
 
-/* FAQ */
-.faq-item { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-panel); margin-bottom: 10px; overflow: hidden; }
-.faq-q { display: flex; align-items: center; gap: 12px; padding: 15px 18px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--color-text); }
-.faq-q .q { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: var(--color-primary-soft); color: var(--color-primary); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
-.faq-q .arr { margin-left: auto; color: var(--color-text-muted); transition: transform 0.2s; }
-.faq-item.open .faq-q .arr { transform: rotate(180deg); }
-.faq-a { display: none; padding: 0 18px 15px 54px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.7; }
-.faq-item.open .faq-a { display: block; }
-.faq-a code { font-family: var(--font-mono); font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--color-primary-soft); color: var(--color-primary); }
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 28px 0 42px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.footer strong { color: var(--text-secondary); font-weight: 600; }
 
-/* Footer */
-.footer { padding: 44px 0 56px; border-top: 1px solid var(--color-border); text-align: center; }
-.footer p { color: var(--color-text-muted); font-size: 12px; line-height: 1.8; }
-
-/* 滚动出现动画 */
-.reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.6s cubic-bezier(0.22,1,0.36,1), transform 0.6s cubic-bezier(0.22,1,0.36,1); }
-.reveal.in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1 !important; transform: none !important; } }
+@media (max-width: 900px) {
+  .quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-note, .method-compare { grid-template-columns: 1fr; }
+  .section-head { grid-template-columns: 1fr; gap: 14px; }
+  .success-panel { grid-template-columns: 1fr; }
+  .version { display: none; }
+}
+@media (max-width: 640px) {
+  body { font-size: 14px; }
+  .topbar { height: 60px; }
+  .topbar__inner, .shell { width: min(100% - 28px, 1180px); }
+  .topbar__inner { gap: 13px; }
+  .brand { font-size: 14px; }
+  .brand__mark { width: 29px; height: 29px; }
+  .brand small { display: none; }
+  .nav a { padding: 6px 9px; font-size: 12px; }
+  .hero { padding: 112px 0 60px; }
+  .hero::after { width: 200px; height: 200px; right: -80px; top: 95px; }
+  .hero h1 { font-size: clamp(38px, 12vw, 56px); }
+  .hero__lead { font-size: 15px; }
+  .quick-grid, .feature-grid, .workflow { grid-template-columns: 1fr; }
+  .browser-shot__stage { min-height: 330px; }
+  .browser-shot__video { width: 88%; }
+  .browser-shot__button { top: 12px; right: 12px; }
+  .browser-shot__menu { top: 56px; right: 12px; width: min(255px, calc(100% - 24px)); }
+  .quick-card { min-height: auto; }
+  .section { padding: 58px 0; }
+  .section h2 { font-size: 30px; }
+  .browser-guide__top { padding: 17px; gap: 12px; }
+  .browser-guide__body { padding: 20px 17px 23px; }
+  .browser-badge { display: none; }
+  .step { grid-template-columns: 33px minmax(0, 1fr); gap: 11px; }
+  .step::before { width: 30px; height: 30px; }
+  .step:not(:last-child)::after { left: 14px; top: 30px; }
+  .compare { display: block; overflow-x: auto; white-space: nowrap; }
+  .faq__answer { padding-left: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+}
 </style>
 </head>
 <body>
 
-<div class="page-glow"></div>
-
-<!-- ═══════════ 顶部导航 ═══════════ -->
-<nav class="topnav">
-  <div class="brand">
-    <span class="logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    </span>
-    Koru 使用指南
-  </div>
-  <div class="links" id="navLinks">
-    <a href="#overview" class="active">概览</a>
-    <a href="#ui">主界面</a>
-    <a href="#tutorial">教程</a>
-    <a href="#progress">下载进度</a>
-    <a href="#tasks">任务管理</a>
-    <a href="#categories">分类</a>
-    <a href="#themes">主题</a>
-    <a href="#advanced">高级功能</a>
-    <a href="#faq">常见问题</a>
-  </div>
-  <span class="ver">v2.0.0</span>
-</nav>
-
-<!-- ═══════════ HERO ═══════════ -->
-<header class="hero">
-  <div class="hero-badge">
-    <span class="new">使用指南</span>
-    <span>多线程下载管理器</span>
-  </div>
-  <h1>让 <span class="accent">下载</span> 快如闪电</h1>
-  <p class="hero-sub">浏览器一键抓取网页视频，多线程并发加速，独立弹窗实时进度，内置播放器与格式工具。</p>
-  <div class="hero-platforms">
-    <span class="platform-tag">YouTube</span>
-    <span class="platform-tag">Bilibili</span>
-    <span class="platform-tag">抖音</span>
-    <span class="platform-tag">TikTok</span>
-    <span class="platform-tag">快手</span>
-    <span class="platform-tag">小红书</span>
-    <span class="platform-tag">央视网</span>
-    <span class="platform-tag">通用 m3u8</span>
-  </div>
-  <div class="hero-scroll">向下滚动
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+<header class="topbar">
+  <div class="topbar__inner">
+    <a class="brand" href="#top">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+      </span>
+      <span>Koru 使用指南<small>DESKTOP DOWNLOAD MANAGER</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="指南导航">
+      <a href="#start" class="active">快速上手</a>
+      <a href="#browser">安装扩展</a>
+      <a href="#usage">使用方法</a>
+      <a href="#features">功能说明</a>
+      <a href="#faq">疑难解答</a>
+    </nav>
+    <span class="version">v2.0.2</span>
   </div>
 </header>
 
-<!-- ═══════════ 01 概览 ═══════════ -->
-<section class="section" id="overview">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">01 — 概览</div>
-      <h2 class="section-title">什么是 Koru？</h2>
-      <p class="section-desc">Koru 是一款现代化的桌面下载管理器，通过浏览器扩展实现一键抓取，覆盖视频、音频、普通文件与 HLS 流。</p>
-    </div>
+<main id="top">
+  <div class="shell">
+    <section class="hero">
+      <div class="eyebrow">Koru / User Guide</div>
+      <h1>下载，从此<br><em>少走弯路。</em></h1>
+      <p class="hero__lead">这份指南会带你完成 Koru 安装、在 Chrome 或 Microsoft Edge 中加载浏览器扩展，并掌握网页视频与普通文件的下载方式。首次使用建议按顺序阅读。</p>
+      <div class="hero__actions">
+        <a class="button button--primary" href="#browser">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          安装浏览器扩展
+        </a>
+        <a class="button" href="#faq">查看疑难解答</a>
+      </div>
+      <div class="hero__platforms" aria-label="支持的平台">
+        <span class="platform">YouTube</span>
+        <span class="platform">Bilibili</span>
+        <span class="platform">抖音</span>
+        <span class="platform">小红书</span>
+        <span class="platform">快手</span>
+        <span class="platform">TikTok</span>
+        <span class="platform">央视网</span>
+        <span class="platform">通用 HLS</span>
+      </div>
+    </section>
 
-    <div class="card-grid reveal">
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-        <h3>多线程高速下载</h3>
-        <p>分片多线程并发拉取，充分利用带宽；每个任务独立弹窗实时显示进度、速度与剩余时间。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-        <h3>浏览器扩展集成</h3>
-        <p>视频上方自动浮现下载按钮，支持多清晰度选择（4K / 1080P / 720P…），也可右键链接直接发送到 Koru。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></div>
-        <h3>智能分类管理</h3>
-        <p>按文件类型自动归类（视频 / 音乐 / 文档 / 程序…），支持自定义分类与独立保存路径。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7l4-4 4 4"/><circle cx="12" cy="21" r="1"/></svg></div>
-        <h3>YouTube 专属优化</h3>
-        <p>视频 + 音频流分开下载并自动合并，实时显示视频 / 音频 / 合并三阶段进度。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg></div>
-        <h3>双主题适配</h3>
-        <p>深色 / 浅色两套主题一键切换，玻璃拟态质感，适配不同使用环境。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
-        <h3>多窗口架构</h3>
-        <p>下载确认、进度、完成各自独立弹窗；关闭主窗口可最小化到系统托盘继续运行。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
-        <h3>内置音频播放器</h3>
-        <p>独立播放器窗口，支持 ID3 封面、LRC 歌词同步滚动、播放列表与多种播放模式。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-        <h3>HLS 并发下载</h3>
-        <p>8 路并行拉取 HLS 分片，自动重试与断点续传，比传统顺序下载快数倍。</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 02 主界面 ═══════════ -->
-<section class="section" id="ui">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">02 — 主界面</div>
-      <h2 class="section-title">界面布局一览</h2>
-      <p class="section-desc">主窗口采用三栏式布局：分类树、下载列表、详情面板，直观高效地管理所有任务。</p>
-    </div>
-
-    <div class="app-mockup reveal">
-      <div class="mock-titlebar">
-        <div class="mock-dots"><span class="mock-dot r"></span><span class="mock-dot y"></span><span class="mock-dot g"></span></div>
-        <span class="mock-title">Koru</span>
+    <section id="start" aria-labelledby="start-title">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">01 / Quick start</div>
+          <h2 id="start-title">先完成这四件事</h2>
+        </div>
+        <p>Koru 由桌面程序和浏览器扩展组成。桌面端负责下载，扩展负责识别网页中的视频。两者都就绪后，网页上才会出现下载入口。</p>
       </div>
 
-      <!-- 工具栏（与 ToolBar 一致：透明按钮 + SVG 图标） -->
-      <div class="mock-toolbar">
-        <button class="mk-tb-btn add">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-          新建任务
-        </button>
-        <div class="mk-tb-sep"></div>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          继续
-        </button>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
-          暂停
-        </button>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
-          全部停止
-        </button>
-        <div class="mk-tb-sep"></div>
-        <button class="mk-tb-btn danger">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          删除
-        </button>
-        <div class="mk-tb-sep"></div>
-        <div class="mk-tb-spacer"></div>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg>
-          选项
-        </button>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          指南
-        </button>
-        <button class="mk-tb-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-          主题
-        </button>
+      <div class="quick-grid">
+        <article class="quick-card" data-step="01">
+          <div class="quick-card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+          </div>
+          <h3>安装 Koru</h3>
+          <p>运行 <code>Koru_x.x.x_x64-setup.exe</code>，按安装向导完成安装，然后启动 Koru。</p>
+        </article>
+        <article class="quick-card" data-step="02">
+          <div class="quick-card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
+          <h3>加载扩展</h3>
+          <p>在 Chrome 或 Edge 的扩展管理页开启开发者模式，加载 <code>%LOCALAPPDATA%\Koru\Extension</code>。</p>
+        </article>
+        <article class="quick-card" data-step="03">
+          <div class="quick-card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8"/><path d="M12 18v4"/></svg>
+          </div>
+          <h3>保持 Koru 运行</h3>
+          <p>扩展需要把识别到的下载任务发送给桌面端。关闭主窗口只会最小化到托盘，不必退出程序。</p>
+        </article>
+        <article class="quick-card" data-step="04">
+          <div class="quick-card__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H4z"/><path d="M8 20h8"/><path d="M12 16v4"/><path d="M8 10l3 3 5-5"/></svg>
+          </div>
+          <h3>开始下载</h3>
+          <p>打开支持的视频页面，使用视频旁的下载按钮，或右键链接选择「Koru 下载」。</p>
+        </article>
       </div>
 
-      <div class="mock-body">
-        <!-- 分类侧栏（与 CategoryTree 一致：任务 / 状态 / 工具 + SVG 图标） -->
-        <div class="mock-sidebar">
-          <div class="mk-label" style="padding:14px 14px 12px; font-size:11px; letter-spacing:0.08em;">分类</div>
-          <div class="mk-label">任务</div>
-          <div class="mk-item active">
-            <span class="ic" style="color:var(--color-primary);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
-            全部任务 <span class="b">12</span>
+      <div class="notice">
+        <span class="notice__icon">i</span>
+        <div><strong>安装程序已经完成大部分浏览器配置。</strong>它会将扩展文件复制到本地，并注册 Chrome / Edge 与 Koru 之间的 Native Messaging 通道。你只需要在浏览器里手动加载一次扩展。这是 Chromium 浏览器对本地扩展的安全要求。</div>
+      </div>
+    </section>
+
+    <section class="section" id="browser" aria-labelledby="browser-title">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">02 / Browser extension</div>
+          <h2 id="browser-title">安装浏览器扩展</h2>
+        </div>
+        <p>Chrome 与 Edge 的操作几乎相同，但菜单名称和地址略有差异。选择你正在使用的浏览器，照着对应步骤做即可。</p>
+      </div>
+
+      <div class="notice">
+        <span class="notice__icon">i</span>
+        <div><strong>开始前：</strong>请先安装并启动一次 Koru，确认安装目录中存在 <code>%LOCALAPPDATA%\Koru\Extension\manifest.json</code>。如果找不到该目录，请重新运行 Koru 安装程序。</div>
+      </div>
+
+      <article class="browser-guide" aria-labelledby="chrome-title">
+        <div class="browser-guide__top">
+          <div class="browser-logo" aria-hidden="true"><img src="data:image/png;base64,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" alt=""></div>
+          <div class="browser-guide__title">
+            <h3 id="chrome-title">Google Chrome 安装教程</h3>
+            <p>适用于 Chrome 桌面版（Windows）</p>
           </div>
-          <div class="mk-item child">
-            <span class="ic" style="color:var(--file-arch);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M8 3v4"/><path d="M12 3v4"/><path d="M16 3v4"/><path d="M8 11h8"/></svg></span>
-            压缩文件 <span class="b">2</span>
-          </div>
-          <div class="mk-item child">
-            <span class="ic" style="color:var(--file-doc);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-            文档 <span class="b">2</span>
-          </div>
-          <div class="mk-item child">
-            <span class="ic" style="color:var(--file-audio);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-            音乐 <span class="b">3</span>
-          </div>
-          <div class="mk-item child">
-            <span class="ic" style="color:var(--file-video);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>
-            视频 <span class="b">5</span>
-          </div>
-          <div class="mk-label" style="margin-top:8px; padding-top:10px; border-top:1px solid var(--color-border);">状态</div>
-          <div class="mk-item">
-            <span class="ic" style="color:var(--color-primary);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></span>
-            未完成 <span class="b">4</span>
-          </div>
-          <div class="mk-item">
-            <span class="ic" style="color:var(--color-success);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
-            已完成 <span class="b">8</span>
-          </div>
-          <div class="mk-label" style="margin-top:8px; padding-top:10px; border-top:1px solid var(--color-border);">工具</div>
-          <div class="mk-item">
-            <span class="ic" style="color:var(--color-warning);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg></span>
-            站点抓取方案 <span class="b">0</span>
-          </div>
-          <div class="mk-item">
-            <span class="ic" style="color:var(--file-prog);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3h-8v4h8z"/></svg></span>
-            队列 <span class="b">0</span>
+          <span class="browser-badge">Chromium</span>
+        </div>
+        <div class="browser-guide__body">
+          <p>下面两种入口任选其一。从 Koru 内打开最省事，也可以直接在 Chrome 地址栏输入扩展管理地址。</p>
+          <ol class="stepper">
+            <li class="step">
+              <div class="step__content">
+                <h4>打开 Chrome 扩展管理页</h4>
+                <p>打开 Koru，点击工具栏右侧的「选项」，切换到「浏览器集成」，再点击「打开 Chrome」。或者直接在 Chrome 地址栏输入下面的地址并回车。</p>
+                <div class="address">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  chrome://extensions/
+                </div>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>打开右上角的「开发者模式」</h4>
+                <p>开启后，页面顶部会出现「加载已解压的扩展程序」等开发工具按钮。若已经开启，直接进行下一步。</p>
+                <span class="step__hint">如果按钮是灰色不可用，请确认你打开的是 <code>chrome://extensions/</code>，而不是普通网页。</span>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>点击「加载已解压的扩展程序」</h4>
+                <p>在弹出的文件夹选择窗口中，定位到下面的目录，选中 <code>Extension</code> 文件夹本身，然后点击「选择文件夹」。</p>
+                <div class="path-card">
+                  <code class="copy-path">%LOCALAPPDATA%\Koru\Extension</code>
+                  <button class="copy-button" type="button" data-copy="%LOCALAPPDATA%\Koru\Extension">复制</button>
+                </div>
+                <span class="step__hint">也可以在 Koru「选项 → 浏览器集成」中点击目录旁的「打开」，直接打开该文件夹。</span>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>确认扩展已启用</h4>
+                <p>扩展列表中出现名为「Koru」的卡片，且右下角开关为开启状态，即表示加载成功。建议点击浏览器工具栏的拼图图标，将 Koru 固定到工具栏，方便查看状态。</p>
+              </div>
+            </li>
+          </ol>
+          <div class="guide-footer">
+            <span><i></i> 成功标志：扩展列表出现 Koru</span>
+            <span><i></i> 无需登录或联网安装</span>
+            <span><i></i> 更新后需要点击一次「重新加载」</span>
           </div>
         </div>
+      </article>
 
-        <!-- 下载列表（与 DownloadTable / DownloadRow 一致） -->
-        <div class="mock-main">
-          <div class="mk-table-head"><span>文件名</span><span>下载时间</span><span style="text-align:right;">大小</span><span>状态</span><span style="text-align:right;">来源</span></div>
-          <div class="mk-row selected">
-            <div class="mk-file">
-              <span class="fi video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>
-              <span class="fn">4K 风景宣传片.mp4</span>
-            </div>
-            <span class="mk-sub">06-01 14:32</span><span class="mk-sub" style="text-align:right;">1.2 GB</span>
-            <span class="mk-status dl"><span class="dot"></span>下载中</span><span class="mk-sub source" style="text-align:right;">YouTube</span>
+      <article class="browser-guide" aria-labelledby="edge-title">
+        <div class="browser-guide__top">
+          <div class="browser-logo" aria-hidden="true"><img src="data:image/png;base64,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" alt=""></div>
+          <div class="browser-guide__title">
+            <h3 id="edge-title">Microsoft Edge 安装教程</h3>
+            <p>适用于 Edge 桌面版（Windows）</p>
           </div>
-          <div class="mk-row">
-            <div class="mk-file">
-              <span class="fi audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
-              <span class="fn">轻音乐合集.flac</span>
-            </div>
-            <span class="mk-sub">06-01 12:15</span><span class="mk-sub" style="text-align:right;">380 MB</span>
-            <span class="mk-status ok"><span class="dot"></span>已完成</span><span class="mk-sub source" style="text-align:right;">Bilibili</span>
-          </div>
-          <div class="mk-row">
-            <div class="mk-file">
-              <span class="fi video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>
-              <span class="fn">抖音热门舞蹈.mp4</span>
-            </div>
-            <span class="mk-sub">06-01 10:08</span><span class="mk-sub" style="text-align:right;">45 MB</span>
-            <span class="mk-status ok"><span class="dot"></span>已完成</span><span class="mk-sub source" style="text-align:right;">抖音</span>
-          </div>
-          <div class="mk-row">
-            <div class="mk-file">
-              <span class="fi arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M8 3v4"/><path d="M12 3v4"/><path d="M16 3v4"/><path d="M8 11h8"/></svg></span>
-              <span class="fn">project-v2.1.zip</span>
-            </div>
-            <span class="mk-sub">05-31 22:41</span><span class="mk-sub" style="text-align:right;">56 MB</span>
-            <span class="mk-status pz"><span class="dot"></span>已暂停</span><span class="mk-sub source" style="text-align:right;">—</span>
+          <span class="browser-badge">Chromium</span>
+        </div>
+        <div class="browser-guide__body">
+          <p>Edge 与 Chrome 使用同一套 Chromium 扩展机制。请注意 Edge 的扩展管理地址是 <code>edge://extensions/</code>。</p>
+          <ol class="stepper">
+            <li class="step">
+              <div class="step__content">
+                <h4>打开 Edge 扩展管理页</h4>
+                <p>打开 Koru，点击工具栏右侧的「选项」，切换到「浏览器集成」，再点击「打开 Edge」。或者直接在 Edge 地址栏输入下面的地址并回车。</p>
+                <div class="address">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  edge://extensions/
+                </div>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>打开左侧的「开发者模式」</h4>
+                <p>在扩展页左侧导航栏底部找到「开发者模式」开关并打开。不同 Edge 版本的开关位置可能在左侧栏或页面右侧。</p>
+                <span class="step__hint">开启后，页面会出现「加载解压缩的扩展」按钮。</span>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>点击「加载解压缩的扩展」</h4>
+                <p>在文件夹选择窗口中，定位到下面的目录，选中 <code>Extension</code> 文件夹本身，然后确认选择。</p>
+                <div class="path-card">
+                  <code class="copy-path">%LOCALAPPDATA%\Koru\Extension</code>
+                  <button class="copy-button" type="button" data-copy="%LOCALAPPDATA%\Koru\Extension">复制</button>
+                </div>
+                <span class="step__hint">Edge 的中文按钮名称是「加载解压缩的扩展」，英文版为 “Load unpacked”。</span>
+              </div>
+            </li>
+            <li class="step">
+              <div class="step__content">
+                <h4>确认扩展已启用</h4>
+                <p>扩展列表中会出现「Koru」，并显示为已启用。点击 Edge 工具栏的扩展图标，可以把 Koru 固定到显眼位置。</p>
+              </div>
+            </li>
+          </ol>
+          <div class="guide-footer">
+            <span><i></i> 成功标志：扩展列表出现 Koru</span>
+            <span><i></i> 支持 Edge 稳定版</span>
+            <span><i></i> 更新后需要点击一次「重新加载」</span>
           </div>
         </div>
+      </article>
 
-        <!-- 详情面板（与 DetailPanel 一致） -->
-        <div class="mock-detail">
-          <div class="md-header">
-            <span class="md-eyebrow">Inspector</span>
-            <div class="md-title">4K 风景宣传片.mp4</div>
-            <span class="mk-status dl" style="width:fit-content; margin-top:10px;"><span class="dot"></span>下载中</span>
+      <table class="compare" aria-label="Chrome 与 Edge 操作对照">
+        <thead>
+          <tr><th>操作</th><th>Google Chrome</th><th>Microsoft Edge</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>扩展管理地址</td><td><code>chrome://extensions/</code></td><td><code>edge://extensions/</code></td></tr>
+          <tr><td>开发者模式位置</td><td>页面右上角</td><td>页面左侧栏底部或右侧</td></tr>
+          <tr><td>加载按钮名称</td><td>加载已解压的扩展程序</td><td>加载解压缩的扩展</td></tr>
+          <tr><td>要选择的目录</td><td colspan="2"><code>%LOCALAPPDATA%\Koru\Extension</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3 style="margin:38px 0 4px;font-size:18px;">怎么确认已经装好了？</h3>
+      <div class="success-panel">
+        <div class="success-item">
+          <div class="success-item__top"><span>1</span><h4>扩展列表可见</h4></div>
+          <p>扩展管理页出现 Koru 卡片，状态为「已启用」，没有红色错误提示。</p>
+        </div>
+        <div class="success-item">
+          <div class="success-item__top"><span>2</span><h4>工具栏图标可见</h4></div>
+          <p>在拼图/扩展菜单中固定 Koru 后，工具栏会显示 Koru 图标。</p>
+        </div>
+        <div class="success-item">
+          <div class="success-item__top"><span>3</span><h4>网页按钮出现</h4></div>
+          <p>打开支持的视频页面并播放几秒，视频旁应出现「下载此视频」按钮。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="usage" aria-labelledby="usage-title">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">03 / Daily use</div>
+          <h2 id="usage-title">日常下载流程</h2>
+        </div>
+        <p>先判断你下载的是「网页里的视频」还是「普通文件」。网页视频优先用扩展，只有直链和受支持的平台页面才适合粘贴到「新建任务」。</p>
+      </div>
+
+      <div class="workflow">
+        <div class="workflow__item"><small>STEP 01</small><h4>保持桌面端运行</h4><p>Koru 在托盘运行即可。完全退出后，扩展无法把任务交给桌面端。</p></div>
+        <div class="workflow__item"><small>STEP 02</small><h4>在网页里点下载</h4><p>打开视频页面并播放几秒，点击视频旁的「下载此视频」，不要先点 Koru 的「新建任务」。</p></div>
+        <div class="workflow__item"><small>STEP 03</small><h4>选择清晰度</h4><p>在弹出的列表中选择画质、格式或音频。推荐项通常是最稳妥的选择。</p></div>
+        <div class="workflow__item"><small>STEP 04</small><h4>在 Koru 确认</h4><p>桌面端弹出「下载文件信息」窗口，确认分类和保存位置后点击「开始下载」。</p></div>
+      </div>
+
+      <div class="browser-shot" aria-label="浏览器扩展浮动下载按钮示意">
+        <div class="browser-shot__bar">
+          <span class="browser-shot__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="browser-shot__url">https://www.bilibili.com/video/BV...</span>
+        </div>
+        <div class="browser-shot__stage">
+          <div class="browser-shot__video" aria-hidden="true">
+            <span class="browser-shot__play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
           </div>
-          <div class="md-progress">
-            <div class="row"><span>任务进度</span><strong>67%</strong></div>
-            <div class="md-track"><span style="width:67%;"></span></div>
-          </div>
-          <div class="md-list">
-            <div class="md-item"><dt>文件大小</dt><dd>1.2 GB</dd></div>
-            <div class="md-item"><dt>已下载</dt><dd>806 MB</dd></div>
-            <div class="md-item"><dt>线程数</dt><dd>8</dd></div>
-            <div class="md-item"><dt>来源</dt><dd>YouTube</dd></div>
-            <div class="md-item"><dt>保存路径</dt><dd>D:\Downloads\Video\</dd></div>
-            <div class="md-item"><dt>创建时间</dt><dd>2026-06-01 14:32</dd></div>
-            <div class="md-item"><dt>完成时间</dt><dd>—</dd></div>
-          </div>
-          <button class="md-delete">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            删除任务
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="highlight-grid reveal">
-      <div class="highlight-item"><span class="hi">🧰</span><div><h4>工具栏</h4><p>新建任务、继续 / 暂停 / 全部停止、删除 / 全部删除，右侧为选项、指南、主题</p></div></div>
-      <div class="highlight-item"><span class="hi">🗂️</span><div><h4>分类侧栏</h4><p>任务 / 状态 / 工具三组，按类型、状态快速筛选，实时显示各分类计数</p></div></div>
-      <div class="highlight-item"><span class="hi">📋</span><div><h4>下载列表</h4><p>展示文件名、下载时间、大小、状态、来源，支持右键菜单操作</p></div></div>
-      <div class="highlight-item"><span class="hi">🪟</span><div><h4>详情面板</h4><p>选中任务后显示 Inspector 详情、任务进度、线程数、保存路径等信息</p></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 03 使用教程 ═══════════ -->
-<section class="section" id="tutorial">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">03 — 使用教程</div>
-      <h2 class="section-title">一键抓取网页视频</h2>
-      <p class="section-desc">安装应用 + 加载扩展，三步即可开始享受高速下载。</p>
-    </div>
-
-    <h3 class="section-sub">安装应用</h3>
-    <p class="section-desc" style="margin-bottom:0;">运行 Windows 安装包 <span class="code-block">Koru_x.x.x_x64-setup.exe</span>，按向导完成安装。</p>
-
-    <h3 class="section-sub">安装浏览器扩展</h3>
-    <div class="steps reveal">
-      <div class="step">
-        <div class="step-ind"><div class="step-num">1</div><div class="step-line"></div></div>
-        <div class="step-body">
-          <h3>打开选项菜单</h3>
-          <p>在 Koru 主界面点击工具栏的「选项」按钮，打开浏览器集成对话框，一键打开 Chrome / Edge 的扩展管理页。</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-ind"><div class="step-num">2</div><div class="step-line"></div></div>
-        <div class="step-body">
-          <h3>开启开发者模式</h3>
-          <p>在浏览器扩展管理页面右上角开启「开发者模式」。</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-ind"><div class="step-num">3</div><div class="step-line"></div></div>
-        <div class="step-body">
-          <h3>加载已解压的扩展程序</h3>
-          <p>点击「加载已解压的扩展程序」，选择扩展文件夹（或将文件夹拖入页面）。</p>
-          <div class="code-block">%LOCALAPPDATA%\Koru\Extension</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 浏览器浮层 mockup -->
-    <div class="browser-mock reveal">
-      <div class="bm-addr">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-text-muted);"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        <span class="url">youtube.com/watch?v=xxxxx</span>
-      </div>
-      <div class="bm-stage">
-        <svg class="play" width="56" height="56" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-        <div class="bm-float">
-          <div class="bm-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <div class="browser-shot__button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
             下载此视频
           </div>
-          <div class="bm-qlist">
-            <div class="bm-qopt">
-              <span class="bm-qtag" style="background:#d94526;">4K</span>
-              <div class="bm-qmeta"><div class="t">4K 风景宣传片 — Koru Demo</div><div class="s">1.2 GB / 15000 kbps / MP4</div></div>
-            </div>
-            <div class="bm-qopt reco">
-              <span class="bm-qtag" style="background:#16a34a;">1080P</span>
-              <div class="bm-qmeta"><div class="t">4K 风景宣传片 — Koru Demo <span style="font-size:10px;color:#16a34a;font-weight:600;">推荐</span></div><div class="s">256 MB / 5000 kbps / MP4</div></div>
-            </div>
-            <div class="bm-qopt">
-              <span class="bm-qtag" style="background:#6366f1;">720P</span>
-              <div class="bm-qmeta"><div class="t">4K 风景宣传片 — Koru Demo</div><div class="s">128 MB / 2500 kbps / MP4</div></div>
-            </div>
-            <div class="bm-qsep"></div>
-            <div class="bm-qopt">
-              <span class="bm-qtag" style="background:#d97706;">音频</span>
-              <div class="bm-qmeta"><div class="t">4K 风景宣传片 — Koru Demo</div><div class="s">12 MB / 128 kbps / M4A</div></div>
-            </div>
-            <div class="bm-qopt">
-              <span class="bm-qtag" style="background:#2563eb;">M3U8</span>
-              <div class="bm-qmeta"><div class="t">4K 风景宣传片 — Koru Demo</div><div class="s">HLS 流 · 自适应码率</div></div>
-            </div>
+          <div class="browser-shot__menu">
+            <div class="browser-shot__option"><b>1080P</b><span>推荐<small>MP4 · 自动合并音视频</small></span></div>
+            <div class="browser-shot__option"><b>720P</b><span>较小体积<small>MP4 · 适合移动设备</small></span></div>
+            <div class="browser-shot__option"><b>音频</b><span>仅声音<small>M4A / MP3</small></span></div>
+          </div>
+        </div>
+        <div class="browser-shot__caption"><strong>正确起点：</strong>先点网页里的「下载此视频」，再在清晰度列表里选择。这样 Koru 才能拿到真实媒体地址。</div>
+      </div>
+
+      <div class="confirm-shot" aria-label="Koru 下载确认窗口示意">
+        <div class="confirm-shot__window">
+          <div class="confirm-shot__title">下载文件信息</div>
+          <div class="confirm-shot__body">
+            <div class="confirm-shot__field"><span>URL</span><span class="confirm-shot__input">https://.../video.m4s?...</span></div>
+            <div class="confirm-shot__field"><span>分类</span><span class="confirm-shot__input">视频</span></div>
+            <div class="confirm-shot__field"><span>另存为</span><span class="confirm-shot__input">D:\Downloads\视频\示例视频.mp4</span></div>
+          </div>
+          <div class="confirm-shot__actions">
+            <span class="confirm-shot__button">稍后下载</span>
+            <span class="confirm-shot__button confirm-shot__button--primary">开始下载</span>
+          </div>
+        </div>
+        <div class="confirm-shot__caption">确认窗口出现后，检查分类与保存路径，再点「开始下载」。</div>
+      </div>
+
+      <div class="usage-note">
+        <div class="usage-note__good">
+          <h4>适合在「新建任务」里粘贴</h4>
+          <p>MP4 / MP3 / ZIP / PDF / EXE 等文件直链，.m3u8 地址，以及 Bilibili、YouTube、TikTok、央视网的<strong>具体视频页面</strong>。</p>
+        </div>
+        <div class="usage-note__bad">
+          <h4>不要粘贴这些页面地址</h4>
+          <p>抖音、小红书、快手的普通页面链接无法被新建任务解析。请回到网页，使用扩展浮动按钮或右键「Koru 下载」。</p>
+        </div>
+      </div>
+
+      <div class="method-compare">
+        <article class="method">
+          <span class="method__tag">推荐</span>
+          <h4>网页视频：扩展按钮</h4>
+          <p>适用于 Bilibili、YouTube、抖音、小红书、快手、TikTok 等。能自动带上请求头和真实媒体地址。</p>
+        </article>
+        <article class="method">
+          <span class="method__tag">直链</span>
+          <h4>普通文件：新建任务</h4>
+          <p>复制文件本身的下载地址（通常以 .mp4、.zip、.pdf 等结尾），粘贴到「新建任务」。</p>
+        </article>
+        <article class="method method--warn">
+          <span class="method__tag">容易出错</span>
+          <h4>页面链接：先看平台</h4>
+          <p>只有部分平台支持直接粘贴页面地址。抖音、小红书、快手请务必改用扩展。</p>
+        </article>
+      </div>
+
+      <div class="feature-grid" style="margin-top:22px;">
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg></div>
+          <h3>新建任务</h3>
+          <p>只用于文件直链、HLS 和受支持的视频页面。窗口内会实时提示当前链接是否适合直接下载。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg></div>
+          <h3>右键链接下载</h3>
+          <p>在网页中的下载链接上右键，选择「Koru 下载」，即可把该链接直接发送到桌面端。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></div>
+          <h3>下载拦截</h3>
+          <p>在「选项 → 下载拦截」中管理自动接管的文件类型。Koru 未运行时，浏览器会正常下载。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M5 9l7-7 7 7"/></svg></div>
+          <h3>暂停与继续</h3>
+          <p>选中任务后使用工具栏「暂停 / 继续」；「全部停止」可一次暂停所有正在下载的任务。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></div>
+          <h3>分类管理</h3>
+          <p>按文件类型自动归类，也可以在分类树中创建自定义分类并指定独立保存目录。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+          <h3>转码与播放</h3>
+          <p>已完成任务可右键转换为 MP4 或提取 MP3；音频、视频均可用内置播放器打开。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">04 / Reference</div>
+          <h2 id="features-title">功能与行为说明</h2>
+        </div>
+        <p>了解这些细节，能避免大多数“按钮没出现”或“下载没有接管”的误会。</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+          <h3>支持站点</h3>
+          <p>YouTube、Bilibili、抖音、小红书、快手、TikTok 及通用站点。不同站点可抓取的清晰度由页面实际提供的内容决定。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+          <h3>HLS 与多线程</h3>
+          <p>普通直链自动分片并发下载；HLS 流会并发拉取分片并合成 MP4。支持 Range 断点续传与失败重试。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8"/><path d="M12 18v4"/></svg></div>
+          <h3>独立进度窗口</h3>
+          <p>下载确认、进度和完成状态各自使用独立窗口。主窗口关闭后会最小化到系统托盘继续运行。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>
+          <h3>字幕与音视频</h3>
+          <p>YouTube、Bilibili 任务可选择字幕；YouTube 默认下载最高画质并合并音视频，文件名以 <code>.mp3</code> 结尾时提取音频。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8 7l4-4 4 4"/><circle cx="12" cy="21" r="1"/></svg></div>
+          <h3>扩展开关</h3>
+          <p>点击工具栏 Koru 图标可切换全局启用状态，图标角标显示「OFF」表示已暂停抓取。再次点击恢复。</p>
+        </article>
+        <article class="feature">
+          <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div>
+          <h3>更新扩展</h3>
+          <p>Koru 更新后，本地扩展目录会同步新版本。回到扩展管理页点击 Koru 卡片上的「重新加载」，再刷新视频页面。</p>
+        </article>
+      </div>
+
+      <div class="notice notice--warning" style="margin-top:26px;">
+        <span class="notice__icon">!</span>
+        <div><strong>页面链接不等于媒体直链。</strong>抖音、小红书、快手等站点请使用扩展浮动按钮抓取。直接把页面地址粘贴到「新建任务」通常只能下载到网页文件，无法得到视频。</div>
+      </div>
+    </section>
+
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">05 / Troubleshooting</div>
+          <h2 id="faq-title">疑难解答</h2>
+        </div>
+        <p>先按顺序检查：Koru 是否运行、扩展是否启用、页面是否支持、扩展是否已重新加载。</p>
+      </div>
+
+      <div class="faq">
+        <div class="faq__item open">
+          <button class="faq__question" type="button">扩展列表里找不到 Koru，或者加载时报错</button>
+          <div class="faq__answer">
+            <p>确认选择的是 <code>%LOCALAPPDATA%\Koru\Extension</code> 这个文件夹本身，而不是它里面的 <code>dist</code> 子文件夹。该目录下必须能直接看到 <code>manifest.json</code>。</p>
+            <p>如果目录不存在，说明安装程序尚未复制扩展，请重新运行安装程序。加载时若提示清单文件缺失，通常是选错了目录。</p>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">视频页面没有出现「下载此视频」按钮</button>
+          <div class="faq__answer">
+            <p>按下面顺序检查：</p>
+            <ol>
+              <li>确认 Koru 正在运行，扩展没有被禁用，图标没有显示「OFF」。</li>
+              <li>刷新视频页面，并播放几秒，等待媒体信息加载完成。</li>
+              <li>确认当前网站在支持列表内。部分站点需要登录后才能播放。</li>
+              <li>在扩展管理页点击 Koru 的「重新加载」，然后再次刷新页面。</li>
+            </ol>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">点击下载后 Koru 没有反应</button>
+          <div class="faq__answer">
+            <p>先确认 Koru 桌面端仍在运行。关闭主窗口只会最小化到托盘，但如果从托盘菜单选择了「退出」，扩展就无法投递任务。重新启动 Koru 后再试。</p>
+            <p>若仍无反应，检查安装程序是否完成 Native Messaging 注册。通常重新运行最新版安装程序即可修复。</p>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">浏览器下载没有自动交给 Koru</button>
+          <div class="faq__answer">
+            <p>打开「选项 → 下载拦截」，确认「启用浏览器下载自动拦截」已开启，并且当前文件扩展名在列表中。Koru 未运行时，扩展会主动放行浏览器自己的下载，这是正常行为。</p>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">Koru 更新后，扩展还需要重新安装吗？</button>
+          <div class="faq__answer">
+            <p>通常不需要重新选择目录。更新 Koru 后，回到浏览器扩展管理页，在 Koru 卡片上点击「重新加载」即可加载本地新版本。如果扩展卡片消失，再按本指南重新「加载已解压的扩展程序」。</p>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">Chrome 和 Edge 可以同时安装吗？</button>
+          <div class="faq__answer">
+            <p>可以。两个浏览器各自维护自己的扩展列表，但都使用同一个本地扩展目录。安装程序已同时注册 Chrome 和 Edge 的 Native Messaging 通道。</p>
+          </div>
+        </div>
+        <div class="faq__item">
+          <button class="faq__question" type="button">下载任务和数据保存在哪里？</button>
+          <div class="faq__answer">
+            <p>任务数据库位于 <code>%APPDATA%\Koru\tasks.db</code>，浏览器扩展位于 <code>%LOCALAPPDATA%\Koru\Extension</code>。下载文件默认保存到系统「下载」目录，也可以在新建任务时单独选择。</p>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div class="flow reveal">
-      <div class="flow-node glass">
-        <div class="fi2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-        <h4>浏览网页</h4>
-        <p>打开 YouTube、Bilibili、抖音、小红书、央视网等支持的网站</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node glass">
-        <div class="fi2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>
-        <h4>点击下载按钮</h4>
-        <p>视频上方自动浮现下载按钮，选择清晰度与格式</p>
-      </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node glass">
-        <div class="fi2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
-        <h4>开始下载</h4>
-        <p>确认信息后开始高速下载，独立弹窗实时显示进度</p>
-      </div>
-    </div>
-
-    <div class="tip reveal">
-      <span class="tic">💡</span>
-      <div><strong>启用 / 禁用：</strong>点击浏览器工具栏上的 Koru 图标可临时禁用当前网站的扩展（图标显示 "OFF"），再次点击恢复启用。不需要下载的网站上非常实用。</div>
-    </div>
-
-    <h3 class="section-sub">支持的平台</h3>
-    <div class="card-grid reveal" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-      <div class="card glass"><div class="icon" style="color:#f87171;background:rgba(239,68,68,0.12);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.603-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg></div><h3>YouTube</h3><p>深度集成，多清晰度选择，视频 + 音频流分开下载自动合并。</p></div>
-      <div class="card glass"><div class="icon" style="color:#60A5FA;background:rgba(96,165,250,0.12);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div><h3>Bilibili</h3><p>支持 DASH 多轨流提取，识别 AV1 / HEVC 编码，自动匹配最佳组合。</p></div>
-      <div class="card glass"><div class="icon" style="color:#A78BFA;background:rgba(167,139,250,0.12);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.03 2.96-.03 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.03-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg></div><h3>抖音</h3><p>自动识别信息流视频，提取 H.264 / H.265 编码，自动获取标题命名。</p></div>
-      <div class="card glass"><div class="icon" style="color:#FBBF24;background:rgba(251,191,36,0.12);">📕</div><h3>小红书</h3><p>检测笔记视频内容，处理懒加载与动态 DOM 变化。</p></div>
-      <div class="card glass"><div class="icon" style="color:#34D399;background:rgba(52,211,153,0.12);">📺</div><h3>央视网</h3><p>支持央视及 CCTV 各频道，自动解析 h5e / enc 加密链接获取 HLS 地址。</p></div>
-      <div class="card glass"><div class="icon" style="color:#F472B6;background:rgba(244,114,182,0.12);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg></div><h3>TikTok</h3><p>支持 TikTok 国际版，多编码格式检测，多清晰度选择。</p></div>
-      <div class="card glass"><div class="icon" style="color:#FBBF24;background:rgba(251,191,36,0.12);">🎬</div><h3>快手</h3><p>通过 GraphQL API 拦截视频，支持 H.264 与 H.265 编码。</p></div>
-      <div class="card glass"><div class="icon" style="color:#60A5FA;background:rgba(96,165,250,0.12);">🔍</div><h3>通用 m3u8 嗅探</h3><p>自动嗅探网页 HLS 流，适用于动漫、影视聚合等站点。</p></div>
-    </div>
+    <footer class="footer">
+      <span><strong>Koru</strong> · 多线程下载管理器 · 本指南适用于 Windows 桌面版</span>
+      <span>本软件仅供个人学习使用，请遵守相关网站的服务条款与版权规定。</span>
+    </footer>
   </div>
-</section>
-
-<!-- ═══════════ 04 下载进度 ═══════════ -->
-<section class="section" id="progress">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">04 — 下载进度</div>
-      <h2 class="section-title">独立进度弹窗</h2>
-      <p class="section-desc">每个任务都有自己的进度弹窗，提供实时速度、预估时间与阶段化进度展示。</p>
-    </div>
-
-    <div class="app-mockup reveal">
-      <div class="mock-titlebar">
-        <div class="mock-dots"><span class="mock-dot r"></span><span class="mock-dot y"></span><span class="mock-dot g"></span></div>
-        <span class="mock-title">下载状态</span>
-      </div>
-      <div class="progress-mock">
-        <div class="pm-header">
-          <span class="pm-pct">46%</span>
-          <span class="pm-name">4K 风景宣传片.mp4</span>
-          <span class="mk-status dl"><span class="dot"></span>正在接收数据</span>
-        </div>
-        <div class="pm-metrics">
-          <div class="pm-metric"><span>文件大小</span><strong>1.2 GB</strong></div>
-          <div class="pm-metric"><span>已经下载</span><strong>552 MB</strong></div>
-          <div class="pm-metric"><span>传输速度</span><strong style="color:#01c2c3;">12.4 MB/s</strong></div>
-          <div class="pm-metric"><span>剩余时间</span><strong>55 秒</strong></div>
-        </div>
-        <div class="pm-bar"><span style="width:46%;"></span></div>
-        <div>
-          <div class="pm-phase"><span class="pl">视频</span><div class="pb"><span style="width:80%;"></span></div><span class="pt">80%</span></div>
-          <div class="pm-phase"><span class="pl">音频</span><div class="pb"><span style="width:12%;"></span></div><span class="pt">12%</span></div>
-          <div class="pm-phase"><span class="pl">合并</span><div class="pb" style="background:transparent;"></div><span class="pt" style="text-align:left;color:var(--color-text-muted);">等待中</span></div>
-        </div>
-        <div class="pm-controls">
-          <button class="btn">显示线程细节</button>
-          <div class="pm-spacer"></div>
-          <button class="btn btn--primary">暂停</button>
-          <button class="btn btn--danger">取消</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="highlight-grid reveal">
-      <div class="highlight-item"><span class="hi">⚡</span><div><h4>实时速度</h4><p>每 600ms 采样一次速度，显示当前速率与预估剩余时间</p></div></div>
-      <div class="highlight-item"><span class="hi">🧵</span><div><h4>线程详情</h4><p>展开查看每个下载线程的独立进度，可视化分片下载状态</p></div></div>
-      <div class="highlight-item"><span class="hi">🎯</span><div><h4>YouTube 三段进度</h4><p>视频、音频、合并分别显示进度条，一目了然</p></div></div>
-      <div class="highlight-item"><span class="hi">⏸️</span><div><h4>随时控制</h4><p>暂停 / 继续 / 取消，下载完成后自动弹出完成弹窗</p></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 05 任务管理 ═══════════ -->
-<section class="section" id="tasks">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">05 — 任务管理</div>
-      <h2 class="section-title">管理你的下载</h2>
-      <p class="section-desc">丰富的任务管理功能，让你完全掌控每一个下载任务。</p>
-    </div>
-
-    <div class="card-grid card-grid--4 reveal">
-      <div class="card glass"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg></div><h3>继续 / 暂停</h3><p>选中任务后点击工具栏按钮，或右键使用上下文菜单，支持暂停全部。</p></div>
-      <div class="card glass"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></div><h3>重新下载</h3><p>对失败或不满意的任务可重新启动，无需重新配置。</p></div>
-      <div class="card glass"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div><h3>打开文件</h3><p>下载完成后直接打开，或在文件管理器中定位，双击任务行也可打开。</p></div>
-      <div class="card glass"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div><h3>删除管理</h3><p>删除单个任务或清空全部，右键菜单提供「删除记录」选项。</p></div>
-    </div>
-
-    <h3 class="section-sub">右键菜单</h3>
-    <div class="highlight-grid reveal">
-      <div class="highlight-item"><span class="hi">📂</span><div><h4>打开文件</h4><p>直接打开已下载的文件（仅已完成）</p></div></div>
-      <div class="highlight-item"><span class="hi">📁</span><div><h4>打开文件所在位置</h4><p>在文件管理器中定位文件</p></div></div>
-      <div class="highlight-item"><span class="hi">▶️</span><div><h4>继续 / 暂停</h4><p>控制单个任务的下载状态</p></div></div>
-      <div class="highlight-item"><span class="hi">🔄</span><div><h4>重新下载</h4><p>从头开始重新下载该任务</p></div></div>
-      <div class="highlight-item"><span class="hi">🔗</span><div><h4>复制下载链接</h4><p>将原始 URL 复制到剪贴板</p></div></div>
-      <div class="highlight-item"><span class="hi">🗑️</span><div><h4>删除记录</h4><p>从列表中移除该任务记录</p></div></div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 06 分类系统 ═══════════ -->
-<section class="section" id="categories">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">06 — 分类系统</div>
-      <h2 class="section-title">智能文件分类</h2>
-      <p class="section-desc">按类型自动归类下载文件，支持自定义分类与独立保存路径。</p>
-    </div>
-
-    <div class="card-grid reveal">
-      <div class="card glass"><div class="cat-dot d-video">🎬</div><h3>视频</h3><p>mp4, mkv, avi, webm, flv, mov 等</p></div>
-      <div class="card glass"><div class="cat-dot d-audio">🎵</div><h3>音乐</h3><p>mp3, flac, wav, aac, ogg, m4a 等</p></div>
-      <div class="card glass"><div class="cat-dot d-doc">📄</div><h3>文档</h3><p>pdf, doc, docx, txt, xlsx, ppt 等</p></div>
-      <div class="card glass"><div class="cat-dot d-arch">📦</div><h3>压缩包</h3><p>zip, rar, 7z, tar, gz 等</p></div>
-      <div class="card glass"><div class="cat-dot d-prog">💻</div><h3>程序</h3><p>exe, msi, dmg, apk 等安装包</p></div>
-      <div class="card glass"><div class="cat-dot d-misc">📁</div><h3>通用</h3><p>无法识别类型的文件，使用默认分类</p></div>
-    </div>
-
-    <div class="tip reveal">
-      <span class="tic">💡</span>
-      <div><strong>自定义分类：</strong>在新建下载对话框的分类下拉菜单中点击「+」号添加自定义分类。每个分类可绑定独立默认保存路径，后续下载自动使用对应路径。</div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 07 主题切换 ═══════════ -->
-<section class="section" id="themes">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">07 — 主题切换</div>
-      <h2 class="section-title">双主题适配</h2>
-      <p class="section-desc">点击工具栏的主题按钮，在深色与浅色之间一键切换。</p>
-    </div>
-
-    <div class="theme-grid reveal">
-      <div class="theme-card dark">
-        <div class="tp">
-          <div class="tp-head"><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-dot"></span></div>
-          <div class="tp-bar"></div>
-          <div class="tp-row"><div class="tp-block"></div><div class="tp-block"></div></div>
-          <div class="tp-row"><div class="tp-block"></div><div class="tp-block"></div></div>
-        </div>
-        <div class="theme-label">深色
-          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-        </div>
-      </div>
-      <div class="theme-card light">
-        <div class="tp">
-          <div class="tp-head"><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-dot"></span></div>
-          <div class="tp-bar"></div>
-          <div class="tp-row"><div class="tp-block"></div><div class="tp-block"></div></div>
-          <div class="tp-row"><div class="tp-block"></div><div class="tp-block"></div></div>
-        </div>
-        <div class="theme-label">浅色
-          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 08 高级功能 ═══════════ -->
-<section class="section" id="advanced">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">08 — 高级功能</div>
-      <h2 class="section-title">更多实用功能</h2>
-      <p class="section-desc">除了基础下载，Koru 还提供格式工具、播放器、字幕下载等一系列能力。</p>
-    </div>
-
-    <div class="card-grid reveal" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg></div>
-        <h3>工具窗口</h3>
-        <p><strong>格式转换</strong>（MP4 / MKV / MOV 互转，流拷贝不重编码）与 <strong>音频提取</strong>（MP3 / AAC / Opus / FLAC，可选码率声道）。支持拖拽添加、批量处理、实时进度。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
-        <h3>内置音频播放器</h3>
-        <p>ID3 封面显示、LRC 歌词同步滚动、播放列表管理、多种播放模式与 0.5x–2.0x 倍速。快捷键：空格播放 / 暂停，方向键快进快退。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-        <h3>HLS 并发下载引擎</h3>
-        <p>自适应 8 路并行下载 HLS 分片，自动选择最高画质、重试失败片段、断点续传，支持 Master Playlist 解析与分片完整性校验。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg></div>
-        <h3>字幕下载</h3>
-        <p>YouTube 与 Bilibili 支持多语言字幕选择，字幕单独下载为文件，可后期导入播放器使用。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></div>
-        <h3>右键菜单下载</h3>
-        <p>网页链接上右键 →「Koru 下载」直接发送到 Koru，适合下载文档、压缩包等普通文件。</p>
-      </div>
-      <div class="card glass">
-        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.37.31.78.31 1.09H21a2 2 0 0 1 0 4h-.09A1.65 1.65 0 0 0 19.4 15z"/></svg></div>
-        <h3>自定义拦截规则</h3>
-        <p>在选项 →「下载拦截」中管理要拦截的文件扩展名，不在列表中的类型走浏览器正常下载。</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ 09 常见问题 ═══════════ -->
-<section class="section" id="faq">
-  <div class="container">
-    <div class="section-head reveal">
-      <div class="section-no">09 — 常见问题</div>
-      <h2 class="section-title">FAQ</h2>
-    </div>
-
-    <div class="reveal">
-      <div class="faq-item open">
-        <div class="faq-q"><span class="q">Q</span>浏览器扩展检测不到视频怎么办？<span class="arr">▾</span></div>
-        <div class="faq-a">确保扩展已正确安装且未被禁用（检查图标是否显示 "OFF"）。部分网站需页面完全加载后才会出现下载按钮。点击扩展图标查看弹出面板中是否有检测到的资源。</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q"><span class="q">Q</span>下载速度很慢？<span class="arr">▾</span></div>
-        <div class="faq-a">尝试暂停后重新开始下载。对于 YouTube 等国外网站，速度可能受网络环境影响。多线程下载会自动分片以提高速度。</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q"><span class="q">Q</span>扩展版本有更新提示？<span class="arr">▾</span></div>
-        <div class="faq-a">Koru 更新后会自动同步最新版本的浏览器扩展到本地目录，刷新浏览器的扩展管理页面即可加载最新版本。</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q"><span class="q">Q</span>支持哪些浏览器？<span class="arr">▾</span></div>
-        <div class="faq-a">支持 Chrome 和 Microsoft Edge（基于 Chromium 内核）。需要手动加载已解压的扩展程序，或通过 Koru 选项一键打开扩展管理页面。</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q"><span class="q">Q</span>数据存储在哪里？<span class="arr">▾</span></div>
-        <div class="faq-a">所有下载任务数据保存在 SQLite 数据库：<code>%APPDATA%\Koru\tasks.db</code>，分类和主题设置保存在本地存储中。</div>
-      </div>
-      <div class="faq-item">
-        <div class="faq-q"><span class="q">Q</span>如何使用音频播放器？<span class="arr">▾</span></div>
-        <div class="faq-a">下载音频文件后，在下载列表中右键该任务选择「播放」即可打开独立播放器窗口，支持 ID3 封面、LRC 歌词同步、播放列表管理。</div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══════════ FOOTER ═══════════ -->
-<footer class="footer">
-  <div class="container">
-    <p>本软件仅供个人学习使用，不可用于商业用途，禁止私自倒卖或用于任何商业盈利行为。</p>
-  </div>
-</footer>
+</main>
 
 <script>
-  // 滚动出现
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  (function () {
+    var nav = document.getElementById('nav');
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a'));
+    var sections = links.map(function (link) {
+      return document.querySelector(link.getAttribute('href'));
     });
-  }, { threshold: 0.12 });
-  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
 
-  // 导航高亮
-  var links = Array.prototype.slice.call(document.querySelectorAll('#navLinks a'));
-  var secs = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
-  var navIO = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) {
-      if (e.isIntersecting) {
-        links.forEach(function (l) { l.classList.remove('active'); });
-        var cur = secs.indexOf(e.target);
-        if (cur >= 0) links[cur].classList.add('active');
-      }
-    });
-  }, { rootMargin: '-40% 0px -55% 0px' });
-  secs.forEach(function (s) { navIO.observe(s); });
+    if ('IntersectionObserver' in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var index = sections.indexOf(entry.target);
+          if (index < 0) return;
+          links.forEach(function (link) { link.classList.remove('active'); });
+          links[index].classList.add('active');
+        });
+      }, { rootMargin: '-25% 0px -65% 0px' });
+      sections.forEach(function (section) { if (section) observer.observe(section); });
+    }
 
-  // FAQ 折叠
-  document.querySelectorAll('.faq-q').forEach(function (q) {
-    q.addEventListener('click', function () {
-      q.parentElement.classList.toggle('open');
+    document.querySelectorAll('.faq__question').forEach(function (button) {
+      button.addEventListener('click', function () {
+        button.parentElement.classList.toggle('open');
+      });
     });
-  });
+
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var value = button.getAttribute('data-copy');
+        var showCopied = function () {
+          var original = button.textContent;
+          button.textContent = '已复制';
+          button.classList.add('copied');
+          window.setTimeout(function () {
+            button.textContent = original;
+            button.classList.remove('copied');
+          }, 1600);
+        };
+        var selectPath = function () {
+          var path = button.parentElement.querySelector('.copy-path');
+          if (!path) return;
+          var range = document.createRange();
+          range.selectNodeContents(path);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          button.textContent = '按 Ctrl+C';
+          window.setTimeout(function () { button.textContent = '复制'; }, 2200);
+        };
+        var fallback = function () {
+          var input = document.createElement('textarea');
+          input.value = value;
+          input.setAttribute('readonly', '');
+          input.style.position = 'fixed';
+          input.style.opacity = '0';
+          document.body.appendChild(input);
+          input.select();
+          var copied = false;
+          try { copied = document.execCommand('copy'); } catch (error) {}
+          input.remove();
+          if (copied) showCopied();
+          else selectPath();
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(showCopied).catch(fallback);
+        } else {
+          fallback();
+        }
+      });
+    });
+  })();
 </script>
-
 </body>
 </html>

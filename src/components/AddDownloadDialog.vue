@@ -24,10 +24,145 @@ const {
 } = useCategoryState()
 
 const displaySize = computed(() => formatSize(fileSize.value))
-const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value)
+const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value && urlHint.value.kind !== 'extension-only' && urlHint.value.kind !== 'invalid')
 const canCreateTask = computed(() => saveAs.value.trim().length > 0 && !loading.value)
 const currentFilename = computed(() => fileNameFromPath(saveAs.value) || fileNameFromUrl(url.value))
 const canAddCategory = computed(() => categoryDraft.value.trim().length > 0)
+const urlHint = computed(() => describeInput(url.value.trim()))
+
+type InputKind = 'empty' | 'direct' | 'hls' | 'youtube' | 'bilibili' | 'tiktok' | 'cntv' | 'extension-only' | 'page' | 'invalid'
+
+interface InputHint {
+  kind: InputKind
+  tone: 'neutral' | 'ok' | 'warning' | 'error'
+  title: string
+  detail: string
+}
+
+function describeInput(rawUrl: string): InputHint {
+  if (!rawUrl) {
+    return {
+      kind: 'empty',
+      tone: 'neutral',
+      title: '粘贴直链或受支持的视频页面地址',
+      detail: '普通文件、HLS（.m3u8）、Bilibili / YouTube / TikTok / 央视网页面可直接下载。',
+    }
+  }
+
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    return {
+      kind: 'invalid',
+      tone: 'error',
+      title: '链接格式不完整',
+      detail: '请输入以 http:// 或 https:// 开头的完整链接。',
+    }
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return {
+      kind: 'invalid',
+      tone: 'error',
+      title: '暂不支持这种链接',
+      detail: '仅支持 http / https 链接。blob: 等浏览器内部地址无法下载。',
+    }
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+  const path = parsed.pathname.toLowerCase()
+  const isVideoPage = /\.(shtml|html?)$/.test(path)
+  const isDirectFile = /\.[a-z0-9]{2,6}$/.test(path) && !isVideoPage
+  const isHls = path.endsWith('.m3u8') || path.includes('/m3u8/')
+
+  if (host === 'douyin.com' || host.endsWith('.douyin.com') || host === 'iesdouyin.com' || host.endsWith('.iesdouyin.com')) {
+    return {
+      kind: 'extension-only',
+      tone: 'warning',
+      title: '抖音请用浏览器扩展下载',
+      detail: '直接粘贴抖音页面地址只能下载网页。请打开视频页面，点击视频旁的 Koru 下载按钮。',
+    }
+  }
+  if (host === 'xiaohongshu.com' || host.endsWith('.xiaohongshu.com')) {
+    return {
+      kind: 'extension-only',
+      tone: 'warning',
+      title: '小红书请用浏览器扩展下载',
+      detail: '直接粘贴笔记地址无法解析视频。请在笔记页面点击 Koru 浮动下载按钮。',
+    }
+  }
+  if (host === 'kuaishou.com' || host.endsWith('.kuaishou.com') || host === 'gifshow.com' || host.endsWith('.gifshow.com')) {
+    return {
+      kind: 'extension-only',
+      tone: 'warning',
+      title: '快手请用浏览器扩展下载',
+      detail: '直接粘贴快手页面地址无法解析视频。请打开视频页面，使用 Koru 浮动下载按钮。',
+    }
+  }
+  if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') {
+    return {
+      kind: 'youtube',
+      tone: 'ok',
+      title: 'YouTube 页面链接，可以下载',
+      detail: '将使用 yt-dlp 获取最高画质并合并音视频。',
+    }
+  }
+  if (host === 'bilibili.com' || host.endsWith('.bilibili.com') || host === 'b23.tv') {
+    if (path.includes('/video/') || path.includes('/bangumi/play/')) {
+      return {
+        kind: 'bilibili',
+        tone: 'ok',
+        title: 'Bilibili 页面链接，可以下载',
+        detail: '将解析 DASH 流并自动选择可用的最高画质。',
+      }
+    }
+    return {
+      kind: 'page',
+      tone: 'warning',
+      title: '这不是 Bilibili 视频页',
+      detail: '请复制具体视频或番剧页面地址，例如 bilibili.com/video/BV...。',
+    }
+  }
+  if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
+    return {
+      kind: 'tiktok',
+      tone: 'ok',
+      title: 'TikTok 页面链接，可以下载',
+      detail: '将使用 yt-dlp 获取视频。',
+    }
+  }
+  if (host.endsWith('cctv.com') || host.endsWith('cntv.cn') || host.endsWith('cntv.com')) {
+    return {
+      kind: 'cntv',
+      tone: 'ok',
+      title: '央视网页面链接，可以下载',
+      detail: '将自动解析页面中的 HLS 视频流。',
+    }
+  }
+  if (isHls) {
+    return {
+      kind: 'hls',
+      tone: 'ok',
+      title: 'HLS（.m3u8）链接，可以下载',
+      detail: '将并发下载分片并合并为 MP4。',
+    }
+  }
+  if (isDirectFile) {
+    return {
+      kind: 'direct',
+      tone: 'ok',
+      title: '文件直链，可以下载',
+      detail: '支持视频、音频、压缩包、安装包、文档等普通文件。',
+    }
+  }
+  return {
+    kind: 'page',
+    tone: 'warning',
+    title: '这是普通网页地址',
+    detail: '可能只能下载到网页文件。视频页面请使用浏览器扩展；其他平台可尝试右键链接 →「Koru 下载」。',
+  }
+}
 
 function fileNameFromUrl(rawUrl: string) {
   try {
@@ -202,7 +337,28 @@ onMounted(async () => {
         </header>
 
         <div class="k-dialog__body">
-          <input v-model="url" class="k-input" placeholder="输入链接" autofocus @keyup.enter="confirmUrl" />
+          <input v-model="url" class="k-input" placeholder="粘贴直链或视频页面地址" autofocus @keyup.enter="confirmUrl" />
+          <div class="url-hint" :class="`url-hint--${urlHint.tone}`" aria-live="polite">
+            <span class="url-hint__icon" aria-hidden="true">
+              <svg v-if="urlHint.tone === 'ok'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+              <svg v-else-if="urlHint.tone === 'warning'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+              <svg v-else-if="urlHint.tone === 'error'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            </span>
+            <span>
+              <strong>{{ urlHint.title }}</strong>
+              <small>{{ urlHint.detail }}</small>
+            </span>
+          </div>
+          <div class="input-guide">
+            <div class="input-guide__title">新建任务适合这些内容</div>
+            <div class="input-guide__items">
+              <span><b>文件直链</b> MP4 / MP3 / ZIP / PDF / EXE</span>
+              <span><b>视频页面</b> Bilibili / YouTube / TikTok / 央视网</span>
+              <span><b>HLS 流</b> .m3u8 地址</span>
+              <span class="is-warning"><b>需要扩展</b> 抖音 / 小红书 / 快手</span>
+            </div>
+          </div>
           <div v-if="error" class="k-error">{{ error }}</div>
         </div>
 
@@ -287,6 +443,117 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.url-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: 9px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-panel);
+}
+
+.url-hint__icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--color-text-muted);
+}
+
+.url-hint__icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.url-hint strong {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.url-hint small {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xxs);
+  line-height: 1.55;
+}
+
+.url-hint--ok {
+  border-color: var(--color-status-completed-border);
+  background: var(--color-status-completed-bg);
+}
+
+.url-hint--ok .url-hint__icon,
+.url-hint--ok strong {
+  color: var(--color-status-completed);
+}
+
+.url-hint--warning {
+  border-color: var(--color-status-paused-border);
+  background: var(--color-status-paused-bg);
+}
+
+.url-hint--warning .url-hint__icon,
+.url-hint--warning strong {
+  color: var(--color-status-paused);
+}
+
+.url-hint--error {
+  border-color: var(--color-status-failed-border);
+  background: var(--color-status-failed-bg);
+}
+
+.url-hint--error .url-hint__icon,
+.url-hint--error strong {
+  color: var(--color-status-failed);
+}
+
+.input-guide {
+  padding: 10px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-panel);
+}
+
+.input-guide__title {
+  margin-bottom: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xxs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.input-guide__items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+}
+
+.input-guide__items span {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xxs);
+  line-height: 1.5;
+}
+
+.input-guide__items b {
+  margin-right: 4px;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.input-guide__items .is-warning {
+  color: var(--color-status-paused);
+}
+
+.input-guide__items .is-warning b {
+  color: var(--color-status-paused);
+}
+
 .form-area {
   display: flex;
   flex-direction: column;
