@@ -232,10 +232,17 @@ pub(crate) async fn list_video_tasks(
 }
 
 #[tauri::command]
-pub(crate) async fn collect_video_files(paths: Vec<String>) -> Result<Vec<VideoFile>, String> {
-    tokio::task::spawn_blocking(move || collect_video_paths(paths))
+pub(crate) async fn collect_video_files(
+    paths: Vec<String>,
+    state: tauri::State<'_, crate::AppState>,
+) -> Result<Vec<VideoFile>, String> {
+    let files = tokio::task::spawn_blocking(move || collect_video_paths(paths))
         .await
-        .map_err(|error| format!("scan video files: {error}"))
+        .map_err(|error| format!("scan video files: {error}"))?;
+    // 用户通过原生文件对话框主动选中的视频，登记为可播放，
+    // 否则 /serve 会因为不在白名单而拒绝。
+    state.allow_servable_many(files.iter().map(|file| std::path::Path::new(&file.file_path)));
+    Ok(files)
 }
 
 #[tauri::command]

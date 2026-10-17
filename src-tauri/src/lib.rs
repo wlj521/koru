@@ -15,7 +15,7 @@ pub(crate) use window::{
     open_download_request_window, queue_pending_download, remove_pending_download,
 };
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -64,6 +64,11 @@ pub(crate) struct AppState {
     pub(crate) file_types_tx: tokio::sync::broadcast::Sender<()>,
     app_handle: Arc<Mutex<Option<tauri::AppHandle>>>,
     theme_colors: Arc<RwLock<native_titlebar::ThemeColors>>,
+    /// `/serve` 允许读取的绝对路径（小写）。
+    ///
+    /// 只收录两类来源：下载完成任务的落盘路径，以及用户在原生文件对话框里
+    /// 主动选中的本地视频。这样 loopback 端口不再是一个"任意文件读取"原语。
+    pub(crate) servable_paths: Arc<Mutex<HashSet<String>>>,
 }
 
 impl AppState {
@@ -82,6 +87,7 @@ impl AppState {
             task_progress: Arc::new(Mutex::new(HashMap::new())),
             file_types_tx,
             app_handle: Arc::new(Mutex::new(None)),
+            servable_paths: Arc::new(Mutex::new(HashSet::new())),
             // Default wubai light theme colors
             theme_colors: Arc::new(RwLock::new(native_titlebar::ThemeColors {
                 background: [255, 255, 255],
@@ -99,6 +105,66 @@ impl AppState {
         if let Some(handle) = self.app_handle.safe_lock().as_ref() {
             let _ = handle.emit("tasks-changed", ());
         }
+    }
+
+    /// 登记一个允许由 `/serve` 读取的文件。
+    pub(crate) fn allow_servable(&self, path: &std::path::Path) {
+        let key = normalize_servable_key(path);
+        self.servable_paths.safe_lock().insert(key);
+    }
+
+    /// 批量登记（用于文件对话框一次选中多个视频）。
+    pub(crate) fn allow_servable_many<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a std::path::Path>,
+    ) {
+        let mut servable = self.servable_paths.safe_lock();
+        for path in paths {
+            servable.insert(normalize_servable_key(path));
+        }
+    }
+
+    /// 该路径是否已被授权。Windows 路径大小写不敏感，统一小写比较。
+    pub(crate) fn is_servable(&self, path: &std::path::Path) -> bool {
+        let key = normalize_servable_key(path);
+        self.servable_paths.safe_lock().contains(&key)
+    }
+}
+
+fn normalize_servable_key(path: &std::path::Path) -> String {
+    path.to_string_lossy().to_lowercase()
+}
+
+#[cfg(test)]
+mod servable_tests {
+    use super::*;
+    use std::path::Path;
+
+    /// 提取出的判定逻辑，与 `AppState::is_servable` 共用同一套归一化。
+    fn is_servable_in(set: &HashSet<String>, path: &Path) -> bool {
+        set.contains(&normalize_servable_key(path))
+    }
+
+    #[test]
+    fn windows_paths_compare_case_insensitively() {
+        let mut set = HashSet::new();
+        set.insert(normalize_servable_key(Path::new("D:\\Downloads\\Clip.MP4")));
+
+        assert!(is_servable_in(&set, Path::new("D:\\Downloads\\Clip.MP4")));
+        assert!(is_servable_in(&set, Path::new("d:\\downloads\\clip.mp4")));
+    }
+
+    #[test]
+    fn unregistered_paths_are_rejected() {
+        let mut set = HashSet::new();
+        set.insert(normalize_servable_key(Path::new("D:\\Downloads\\Clip.mp4")));
+
+        // 同目录的其它文件不应被放行
+        assert!(!is_servable_in(&set, Path::new("D:\\Downloads\\Other.mp4")));
+        // 典型的越权尝试：系统文件
+        assert!(!is_servable_in(&set, Path::new("C:\\Windows\\win.ini")));
+        // 相似前缀不能误命中
+        assert!(!is_servable_in(&set, Path::new("D:\\Downloads\\Clip.mp4.bak")));
     }
 }
 
@@ -179,7 +245,13 @@ async fn choose_download_dir(
 
 #[tauri::command]
 async fn list_tasks(state: tauri::State<'_, AppState>) -> Result<Vec<TaskRow>, String> {
-    state.store.safe_lock().list_tasks()
+    // rusqlite 是同步 API。直接在当前 async 上下文里跑，会把 tokio worker
+    // 连同正在进行的下载任务一起卡住（前端每 5 秒就拉一次这个接口）。
+    // 与 api/server.rs 的 /tasks 保持一致，走 spawn_blocking。
+    let store = state.store.clone();
+    tokio::task::spawn_blocking(move || store.safe_lock().list_tasks())
+        .await
+        .map_err(|error| format!("list tasks: {error}"))?
 }
 
 #[tauri::command]
@@ -317,7 +389,11 @@ async fn get_task(
     task_id: i64,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<TaskRow>, String> {
-    let mut task = state.store.safe_lock().get_task(task_id)?;
+    // 进度窗口每 600ms 调一次；同步查库会把 tokio worker 卡住。
+    let store = state.store.clone();
+    let mut task = tokio::task::spawn_blocking(move || store.safe_lock().get_task(task_id))
+        .await
+        .map_err(|error| format!("get task: {error}"))??;
     // Overlay in-memory yt-dlp progress (more accurate than SQLite for yt-dlp downloads)
     if let Some(ref mut task_data) = task {
         let progress = state.task_progress.safe_lock();
@@ -488,6 +564,16 @@ async fn reveal_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Re
 #[tauri::command]
 async fn check_ffmpeg(state: tauri::State<'_, AppState>) -> Result<bool, String> {
     Ok(state.ffmpeg.is_available())
+}
+
+/// 本地 API 的端口与令牌，供 `<audio>`/`<video>` 拼 `/serve` 地址。
+///
+/// 这两个标签的 `src` 无法自定义请求头，所以令牌只能走查询参数
+/// （服务端 `/serve` 对 `?token=` 和 `X-Koru-Token` 都接受）。
+/// 走 IPC 下发而不是让前端读文件，是因为前端没有文件系统权限。
+#[tauri::command]
+fn api_credentials() -> crate::api::server::ApiCredentials {
+    crate::api::server::api_credentials()
 }
 
 #[tauri::command]
@@ -749,6 +835,7 @@ pub fn run() {
             open_task_file,
             reveal_task_file,
             check_ffmpeg,
+            api_credentials,
             browser_integration_info,
             prepare_browser_integration,
             reveal_browser_extension_dir,
@@ -775,6 +862,17 @@ pub fn run() {
 
             // Store AppHandle in AppState for event emission
             api_state.set_app_handle(app_handle.clone());
+
+            // 启动时把历史已完成任务登记进 /serve 白名单，
+            // 否则重启后播放器读不到上一轮下载的文件。
+            if let Ok(tasks) = api_state.store.safe_lock().list_tasks() {
+                let completed: Vec<_> = tasks
+                    .iter()
+                    .filter(|task| task.status == crate::download::types::TaskStatus::Completed)
+                    .map(crate::utils::path::task_file_path)
+                    .collect();
+                api_state.allow_servable_many(completed.iter().map(|path| path.as_path()));
+            }
 
             // Set window icon
             if let Some(window) = app.get_webview_window("main") {

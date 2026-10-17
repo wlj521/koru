@@ -7,6 +7,12 @@ pub(crate) struct HlsSegment {
     pub url: String,
     /// #EXTINF 中的时长（秒）。解析失败时为 0.0。
     pub duration: f64,
+    /// #EXT-X-BYTERANGE 指定的字节区间 `(offset, length)`。
+    ///
+    /// 出现这个标记时，一个「分片」只是 `url` 里的一段字节：多个分片共享同一个
+    /// URL，不按区间请求就会把整个文件重复下载 N 遍，且拼出来的内容是错的。
+    /// offset 为 None 表示「紧接着上一个区间」（协议允许省略）。
+    pub byte_range: Option<(u64, u64)>,
 }
 
 /// 解析出的 HLS 流描述（新版，用于自适应并发路径）

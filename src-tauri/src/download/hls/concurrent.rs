@@ -127,6 +127,8 @@ pub(crate) async fn download_one_segment(
     cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     encryption_key: Option<&Vec<u8>>,
     encryption_iv: Option<&String>,
+    // EXT-X-BYTERANGE 区间；多个分片共享同一 URL 时只取对应字节段。
+    byte_range: Option<(u64, u64)>,
 ) -> Result<SegmentOk, SegmentErr> {
     let part_path = seg_dir.join(format!("{:06}.ts", index));
     let tmp_path = seg_dir.join(format!("{:06}.ts.part", index));
@@ -138,16 +140,21 @@ pub(crate) async fn download_one_segment(
         }
     }
 
-    let resp = apply_media_headers(
+    let request = apply_media_headers(
         client.get(seg_url),
         seg_url,
         platform,
         referer,
         request_headers,
-    )
-    .send()
-    .await
-    .map_err(|e| {
+    );
+    let request = match byte_range {
+        Some((offset, length)) => request.header(
+            reqwest::header::RANGE,
+            format!("bytes={}-{}", offset, offset + length - 1),
+        ),
+        None => request,
+    };
+    let resp = request.send().await.map_err(|e| {
         let msg = format!("请求失败: {e}");
         SegmentErr {
             index,
@@ -193,7 +200,7 @@ pub(crate) async fn download_one_segment(
             let mut buf = Vec::new();
             while let Some(chunk) = stream.next().await {
                 if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                    return Err("__paused__".to_string());
+                    return Err(crate::download::types::paused_error());
                 }
                 buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
             }
@@ -213,7 +220,7 @@ pub(crate) async fn download_one_segment(
             let mut written = 0u64;
             while let Some(chunk) = stream.next().await {
                 if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                    return Err("__paused__".to_string());
+                    return Err(crate::download::types::paused_error());
                 }
                 let c = chunk.map_err(|e| format!("读取数据: {e}"))?;
                 file.write_all(&c).await.map_err(|e| format!("写入数据: {e}"))?;
@@ -241,7 +248,7 @@ pub(crate) async fn download_one_segment(
             index,
             bytes: written,
         }),
-        Err(e) if e == "__paused__" => Err(SegmentErr {
+        Err(e) if e == crate::download::types::PAUSED_ERROR => Err(SegmentErr {
             index,
             kind: ErrorKind::Other,
             message: e,
@@ -292,7 +299,7 @@ pub(crate) async fn download_segments_concurrent(
 
     loop {
         if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err("__paused__".to_string());
+            return Err(crate::download::types::paused_error());
         }
 
         while running.len() < concurrency.current() && !pending.is_empty() {
@@ -330,6 +337,7 @@ pub(crate) async fn download_segments_concurrent(
             let request_headers = request_headers.map(str::to_string);
             let key = encryption_key.clone();
             let iv_hex = encryption_iv.clone();
+            let byte_range = seg.byte_range;
 
             running.push(tokio::spawn(async move {
                 download_one_segment(
@@ -345,6 +353,7 @@ pub(crate) async fn download_segments_concurrent(
                     &cancel,
                     key.as_ref(),
                     iv_hex.as_ref(),
+                    byte_range,
                 )
                 .await
             }));
@@ -367,7 +376,7 @@ pub(crate) async fn download_segments_concurrent(
                     concurrency.record_result(false, seg_err.kind);
 
                     if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                        return Err("__paused__".to_string());
+                        return Err(crate::download::types::paused_error());
                     }
 
                     if seg_err.kind == ErrorKind::Forbidden && !refreshed_403 {

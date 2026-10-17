@@ -15,9 +15,6 @@ use tauri::Emitter;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
-
 use crate::media::ffmpeg::ffprobe_path_from;
 use crate::task::store::NewTask;
 use crate::utils::mutex::SafeLock;
@@ -352,32 +349,6 @@ where
         .spawn()
         .map_err(|e| format!("ffmpeg exec: {e}"))?;
 
-    // 监听取消：置位后杀掉 ffmpeg 进程树。
-    if let Some(pid) = child.id() {
-        let flag = Arc::clone(&cancel);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                if flag.load(Ordering::SeqCst) {
-                    #[cfg(target_os = "windows")]
-                    {
-                        let _ = std::process::Command::new("taskkill")
-                            .args(["/F", "/T", "/PID", &pid.to_string()])
-                            .creation_flags(0x08000000)
-                            .output();
-                    }
-                    #[cfg(not(target_os = "windows"))]
-                    {
-                        unsafe {
-                            libc::kill(pid as i32, libc::SIGKILL);
-                        }
-                    }
-                    break;
-                }
-            }
-        });
-    }
-
     let mut stderr = child.stderr.take().ok_or("failed to capture stderr")?;
     let mut known_duration = total_duration;
     let mut stderr_lines: Vec<String> = Vec::new();
@@ -386,10 +357,26 @@ where
     let mut buf = Vec::with_capacity(4096);
     let mut tmp = [0u8; 4096];
     loop {
-        let n = match stderr.read(&mut tmp).await {
-            Ok(0) => break,
-            Ok(n) => n,
-            Err(_) => break,
+        // 取消检查与 stderr 读取放在同一个 select 里：
+        // 之前的写法是另起一个永不退出的轮询任务，进程正常结束后它还在每 500ms
+        // 空转，而且只能按 pid 杀（pid 被复用时可能误伤别的进程）。
+        // 这里直接用子进程句柄 kill，任务随循环结束一起收敛。
+        let cancel_check = tokio::time::sleep(std::time::Duration::from_millis(200));
+        let n = tokio::select! {
+            biased;
+            _ = cancel_check => {
+                if cancel.load(Ordering::SeqCst) {
+                    let _ = child.start_kill();
+                    let _ = child.wait().await;
+                    return Ok(());
+                }
+                continue;
+            }
+            result = stderr.read(&mut tmp) => match result {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => break,
+            },
         };
         buf.extend_from_slice(&tmp[..n]);
 
@@ -472,4 +459,78 @@ fn parse_duration_line(line: &str) -> Option<f64> {
     let rest = &line[pos + 9..];
     let time_str = rest.split_whitespace().next()?.trim_end_matches(',');
     parse_ffmpeg_time(time_str)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    fn ffmpeg_bin() -> Option<String> {
+        // 用仓库里捆绑的 ffmpeg，没有就跳过（CI 上未必存在）
+        let candidate = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("ffmpeg")
+            .join("ffmpeg.exe");
+        candidate.is_file().then(|| candidate.to_string_lossy().into_owned())
+    }
+
+    /// 取消必须真的杀掉 ffmpeg 并让函数返回，而不是留下一个还在跑的子进程。
+    #[tokio::test]
+    async fn cancel_kills_the_ffmpeg_child() {
+        let Some(bin) = ffmpeg_bin() else { return };
+
+        let dir = std::env::temp_dir().join(format!("koru-tc-{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let output = dir.join("out.mp3");
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_for_task = Arc::clone(&cancel);
+        let bin_for_task = bin.clone();
+        let output_for_task = output.clone();
+
+        let handle = tokio::spawn(async move {
+            // `-re` 让 ffmpeg 按真实速率读输入：60 秒音频必然要跑满 60 秒，
+            // 这样"提前返回"才是有意义的证据（不加 -re 时编码几百毫秒就完了，
+            // 无论取不取消都会立刻返回，测不出问题）。
+            let args: Vec<String> = [
+                "-hide_banner",
+                "-re",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=60",
+                "-c:a",
+                "libmp3lame",
+                "-q:a",
+                "2",
+                output_for_task.to_str().unwrap(),
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+            run_ffmpeg(&bin_for_task, &args, None, cancel_for_task, |_| {}).await
+        });
+
+        // 给它一点时间真正启动 ffmpeg
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        let started = std::time::Instant::now();
+        cancel.store(true, Ordering::SeqCst);
+
+        // 不取消的话这里要等满 60 秒，所以 8 秒超时足以区分两种情况
+        let result = tokio::time::timeout(std::time::Duration::from_secs(8), handle)
+            .await
+            .expect("取消后应在 8 秒内返回——超时说明 ffmpeg 没被杀掉，跑满了 60 秒")
+            .expect("任务不应 panic");
+        assert!(result.is_ok(), "取消属于正常终止，不应报错");
+
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(3),
+            "取消应在数秒内终止 ffmpeg，实际耗时 {elapsed:?}——说明进程跑完了才返回"
+        );
+
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
 }

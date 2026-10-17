@@ -168,16 +168,14 @@ pub(crate) async fn download_hls_with_ffmpeg(
             .is_err()
         {
             // remux 失败兜底：直接用 .ts。
-            tokio::fs::rename(&merged_ts, destination)
-                .await
-                .map_err(|e| format!("rename ts after remux fail: {e}"))?;
+            // 用 finalize_part_file 而不是裸 rename：Windows 上目标已存在时
+            // rename 会直接失败（不能覆盖），重下同名文件就会报错。
+            crate::download::engine::finalize_part_file(&merged_ts, destination).await?;
         } else {
             let _ = tokio::fs::remove_file(&merged_ts).await;
         }
     } else {
-        tokio::fs::rename(&merged_ts, destination)
-            .await
-            .map_err(|e| format!("rename ts (no ffmpeg): {e}"))?;
+        crate::download::engine::finalize_part_file(&merged_ts, destination).await?;
     }
     let _ = tokio::fs::remove_dir_all(&seg_dir).await;
 
@@ -278,7 +276,7 @@ pub(crate) async fn resolve_playlist(
     // master playlist：含 #EXT-X-STREAM-INF，选 BANDWIDTH 最高的变体。
     if let Some(variant) = pick_best_variant(&text, url) {
         if cancel.load(Ordering::SeqCst) {
-            return Err("__paused__".to_string());
+            return Err(crate::download::types::paused_error());
         }
         let sub = fetch_playlist_text(client, &variant, platform, referer, request_headers).await?;
         return parse_media_playlist(
@@ -351,6 +349,9 @@ async fn parse_media_playlist(
     let mut current_duration: Option<f64> = None;
     let mut encryption_key_url: Option<String> = None;
     let mut encryption_iv: Option<String> = None;
+    let mut current_byte_range: Option<(Option<u64>, u64)> = None;
+    // EXT-X-BYTERANGE 允许省略 offset，表示「紧接上一段」。需要跨分片记住位置。
+    let mut next_byte_offset: u64 = 0;
 
     for line in text.lines() {
         let line = line.trim();
@@ -392,14 +393,28 @@ async fn parse_media_playlist(
         if line.starts_with("#EXT-X-MAP") {
             has_fmp4 = true;
         }
+        // #EXT-X-BYTERANGE:<length>[@<offset>]：一段字节区间，作用于下一行 URI。
+        if let Some(rest) = line.strip_prefix("#EXT-X-BYTERANGE:") {
+            if let Some((offset, length)) = parse_byte_range(rest) {
+                current_byte_range = Some((offset, length));
+            }
+            continue;
+        }
         // discontinuity 和 byterange 不再阻止下载（广告分界标记不影响分片拼接）
         if line.starts_with('#') {
             continue;
         }
         if let Some(abs) = resolve_url(base, line) {
+            // offset 省略时接续上一段结束位置
+            let byte_range = current_byte_range.take().map(|(offset, length)| {
+                let start = offset.unwrap_or(next_byte_offset);
+                next_byte_offset = start + length;
+                (start, length)
+            });
             segments.push(types::HlsSegment {
                 url: abs,
                 duration: current_duration.take().unwrap_or(0.0),
+                byte_range,
             });
         }
     }
@@ -414,6 +429,25 @@ async fn parse_media_playlist(
         encryption_key_url,
         encryption_iv,
     })
+}
+
+/// 解析 `#EXT-X-BYTERANGE:<length>[@<offset>]` 的主体部分。
+/// offset 可省略（接续上一段），此时返回 None。
+fn parse_byte_range(spec: &str) -> Option<(Option<u64>, u64)> {
+    let spec = spec.trim();
+    let (length_str, offset_str) = match spec.split_once('@') {
+        Some((len, off)) => (len, Some(off)),
+        None => (spec, None),
+    };
+    let length: u64 = length_str.trim().parse().ok()?;
+    if length == 0 {
+        return None;
+    }
+    let offset = match offset_str {
+        Some(off) => Some(off.trim().parse().ok()?),
+        None => None,
+    };
+    Some((offset, length))
 }
 
 /// 相对/绝对 URL 解析：基于 base 拼出绝对 URL。
@@ -618,7 +652,7 @@ async fn download_hls_with_ffmpeg_native(
     let _ = monitor.await;
 
     if cancel.load(Ordering::SeqCst) {
-        return Err("__paused__".to_string());
+        return Err(crate::download::types::paused_error());
     }
 
     if !status.success() {
@@ -658,3 +692,69 @@ async fn download_hls_with_ffmpeg_native(
     Ok(DownloadResult::Completed(final_bytes))
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> types::HlsPlaylist {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        rt.block_on(parse_media_playlist(
+            text,
+            "https://example.com/media.m3u8",
+            &reqwest::Client::new(),
+            None,
+            None,
+            None,
+            &Arc::new(AtomicBool::new(false)),
+        ))
+        .expect("playlist should parse")
+    }
+
+    #[test]
+    fn byterange_with_explicit_offset_is_parsed() {
+        let text = "#EXTM3U\n#EXT-X-VERSION:4\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nsegment.ts\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:2000@1000\nsegment.ts\n#EXT-X-ENDLIST\n";
+        let playlist = parse(text);
+        assert_eq!(playlist.segments.len(), 2);
+        assert_eq!(playlist.segments[0].url, playlist.segments[1].url);
+        assert_eq!(playlist.segments[0].byte_range, Some((0, 1000)));
+        assert_eq!(playlist.segments[1].byte_range, Some((1000, 2000)));
+    }
+
+    #[test]
+    fn byterange_without_offset_continues_from_previous_end() {
+        let text = "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@500\nsegment.ts\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:700\nsegment.ts\n#EXT-X-ENDLIST\n";
+        let playlist = parse(text);
+        assert_eq!(playlist.segments[0].byte_range, Some((500, 1000)));
+        assert_eq!(playlist.segments[1].byte_range, Some((1500, 700)));
+    }
+
+    #[test]
+    fn plain_playlist_has_no_byte_ranges() {
+        let text = "#EXTM3U\n#EXTINF:4.0,\na.ts\n#EXTINF:4.0,\nb.ts\n#EXT-X-ENDLIST\n";
+        let playlist = parse(text);
+        assert_eq!(playlist.segments.len(), 2);
+        assert!(playlist.segments.iter().all(|s| s.byte_range.is_none()));
+        assert_eq!(playlist.total_duration, 8.0);
+    }
+
+    #[test]
+    fn malformed_byte_range_is_ignored() {
+        let text = "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:not-a-number\na.ts\n#EXT-X-ENDLIST\n";
+        let playlist = parse(text);
+        assert_eq!(playlist.segments.len(), 1);
+        assert_eq!(playlist.segments[0].byte_range, None);
+    }
+
+    #[test]
+    fn byte_range_parser_handles_both_forms() {
+        assert_eq!(parse_byte_range("1000@0"), Some((Some(0), 1000)));
+        assert_eq!(parse_byte_range("700"), Some((None, 700)));
+        assert_eq!(parse_byte_range("1000@abc"), None);
+        assert_eq!(parse_byte_range("0@0"), None);
+        assert_eq!(parse_byte_range(""), None);
+    }
+}

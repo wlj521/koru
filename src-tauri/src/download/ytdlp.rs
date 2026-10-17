@@ -568,6 +568,15 @@ pub(crate) async fn download_youtube_with_yt_dlp(
     loop {
         if cancel.load(Ordering::SeqCst) {
             let _ = child.kill();
+            // kill 之后必须 wait：否则子进程句柄不回收（Windows 上是僵尸句柄），
+            // 而且 stdout/stderr 读取线程可能还挂在管道上。
+            let _ = child.wait();
+            if let Some(handle) = stdout_thread.take() {
+                let _ = handle.join();
+            }
+            if let Some(handle) = stderr_thread {
+                let _ = handle.join();
+            }
             return Ok(DownloadResult::Paused);
         }
         match child.try_wait().map_err(|e| format!("wait yt-dlp: {e}"))? {
@@ -770,6 +779,8 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
     let exit_code = loop {
         if cancel.load(Ordering::SeqCst) {
             let _ = child.kill();
+            // 与 YouTube 路径保持一致：kill 后回收子进程句柄，再返回 Paused。
+            let _ = child.wait();
             // Pause/cancel is not a failure — mirror the YouTube path so the task
             // is marked Paused rather than Failed by spawn_download's error branch.
             return Ok(DownloadResult::Paused);

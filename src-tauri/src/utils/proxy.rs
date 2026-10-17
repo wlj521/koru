@@ -12,7 +12,9 @@ use winreg::RegKey;
 /// 代理可用性探测结论的缓存时长：一次探测最多阻塞 `PROBE_TIMEOUT`，
 /// 之后 60 秒内直接复用，代理开/关最迟一分钟后被感知。
 const PROBE_TTL: Duration = Duration::from_secs(60);
-const PROBE_TIMEOUT: Duration = Duration::from_millis(2_000);
+/// 本地代理端口不通时通常是「立即拒绝」，不需要等太久。
+/// 这个探测发生在 async 上下文里，超时越长越容易拖住 tokio worker。
+const PROBE_TIMEOUT: Duration = Duration::from_millis(800);
 
 fn configured_proxy_url() -> Option<String> {
     env_proxy_url().or_else(windows_internet_proxy_url)
@@ -24,14 +26,17 @@ fn configured_proxy_url() -> Option<String> {
 /// 浏览器此刻也是直连的，B站直链正是按浏览器 IP 签发的。
 pub(crate) fn usable_proxy_url() -> Option<String> {
     let configured = configured_proxy_url();
-    let mut cached = probe_cache().safe_lock();
-    if let Some(probe) = cached.as_ref() {
-        if probe.proxy == configured && probe.at.elapsed() < PROBE_TTL {
-            return probe.proxy.clone().filter(|_| probe.reachable);
+    {
+        let cached = probe_cache().safe_lock();
+        if let Some(probe) = cached.as_ref() {
+            if probe.proxy == configured && probe.at.elapsed() < PROBE_TTL {
+                return probe.proxy.clone().filter(|_| probe.reachable);
+            }
         }
-    }
+    } // 先放开锁再探测：持锁做 TCP 连接会阻塞同期所有其他调用方
+
     let reachable = configured.as_deref().is_some_and(proxy_is_listening);
-    *cached = Some(Probe {
+    *probe_cache().safe_lock() = Some(Probe {
         at: Instant::now(),
         proxy: configured.clone(),
         reachable,

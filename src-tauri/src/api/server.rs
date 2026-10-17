@@ -31,7 +31,8 @@ struct DesktopApiState {
 struct DownloadRequest {
     url: String,
     filename: Option<String>,
-    save_path: Option<String>,
+    // 不接收 save_path：该字段曾是「调用方可控的写文件原语」。
+    // 保存路径一律由用户在确认对话框里选定。
     platform: Option<String>,
     #[serde(rename = "pageUrl")]
     page_url: Option<String>,
@@ -71,12 +72,27 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::predicate(|origin, _parts| is_trusted_origin(origin)))
         .allow_methods([Method::GET, Method::POST])
-        .allow_headers([header::CONTENT_TYPE, header::RANGE])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::RANGE,
+            api_token_header_name(),
+        ])
         .expose_headers([
             header::CONTENT_RANGE,
             header::CONTENT_LENGTH,
             header::ACCEPT_RANGES,
         ]);
+
+    // loopback 端口对同机任意进程可见，仅靠 Host 校验防不住本地程序。
+    // 除 /health 外所有端点都要求令牌。
+    let token = crate::api::token::load_or_create();
+    // 绑定成功后再发布端口，否则扩展会拿到一个连不上的地址
+    let addr = format!("127.0.0.1:{port}");
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .expect("failed to bind address");
+    write_port_file(port, &token);
+    publish_credentials(port, &token);
 
     let app = Router::new()
         .route("/health", get(health_check))
@@ -89,19 +105,15 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
         // Outermost: reject requests whose Host is not loopback, defeating
         // DNS-rebinding (an attacker page's Host would be its own domain).
         .layer(middleware::from_fn(reject_non_loopback_host))
+        .layer(middleware::from_fn_with_state(
+            token.clone(),
+            require_api_token,
+        ))
         .with_state(DesktopApiState {
             file_types_tx: state.file_types_tx.clone(),
             app: app_handle,
             state,
         });
-
-    let addr = format!("127.0.0.1:{port}");
-    let listener = tokio::net::TcpListener::bind(&addr)
-        .await
-        .expect("failed to bind address");
-
-    let port_path = std::env::temp_dir().join("koru-port.txt");
-    let _ = std::fs::write(&port_path, port.to_string());
 
     let server_addr = addr.clone();
     tokio::spawn(async move {
@@ -115,6 +127,84 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
 
 async fn health_check() -> &'static str {
     "ok"
+}
+
+/// 扩展与 nmh 通过这个头携带令牌。
+const API_TOKEN_HEADER: &str = "x-koru-token";
+
+fn api_token_header_name() -> header::HeaderName {
+    header::HeaderName::from_static(API_TOKEN_HEADER)
+}
+
+/// 端口文件内容：`<port>\n<token>`。
+///
+/// 只写端口的话，本机任意进程改写这个文件就能把 nmh 的请求（其中 requestHeaders
+/// 可能包含 Cookie）引到自己的端口，等于凭据外送。带上令牌后，攻击者改文件也必须
+/// 知道令牌；而文件名本身随机化不划算——令牌已经够用。
+fn write_port_file(port: u16, token: &str) {
+    let port_path = std::env::temp_dir().join("koru-port.txt");
+    // 先写临时文件再改名，避免扩展读到写了一半的内容
+    let tmp_path = std::env::temp_dir().join("koru-port.txt.tmp");
+    let contents = format!("{port}\n{token}");
+    if std::fs::write(&tmp_path, contents).is_err() {
+        return;
+    }
+    let _ = std::fs::rename(&tmp_path, &port_path);
+}
+
+/// 端口与令牌，供前端拼 `/serve` 地址（`<video src>` 无法带自定义请求头）。
+#[derive(Debug, Clone, Serialize)]
+pub struct ApiCredentials {
+    pub port: u16,
+    pub token: String,
+}
+
+/// 当前运行的 API 端口与令牌。
+///
+/// 进程内只启动一次服务，所以这里用一个 OnceLock 保存启动时的取值，
+/// 避免每次调用都读文件（令牌文件读失败时会重新生成，导致前后不一致）。
+static RUNTIME_CREDENTIALS: std::sync::OnceLock<ApiCredentials> = std::sync::OnceLock::new();
+
+pub fn api_credentials() -> ApiCredentials {
+    RUNTIME_CREDENTIALS
+        .get()
+        .cloned()
+        .unwrap_or_else(|| ApiCredentials {
+            port: 17320,
+            token: crate::api::token::load_or_create(),
+        })
+}
+
+fn publish_credentials(port: u16, token: &str) {
+    let _ = RUNTIME_CREDENTIALS.set(ApiCredentials {
+        port,
+        token: token.to_string(),
+    });
+}
+
+/// 校验令牌。`/health` 保持开放，供扩展在未拿到令牌时探测服务是否在线。
+async fn require_api_token(
+    State(token): State<String>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    let provided = req
+        .headers()
+        .get(API_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok());
+    // SSE 由 EventSource 发起，无法自定义请求头，改为接受查询参数
+    let provided = provided.or_else(|| {
+        req.uri()
+            .query()
+            .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("token=")))
+    });
+    if crate::api::token::matches(&token, provided) {
+        return next.run(req).await;
+    }
+    (StatusCode::UNAUTHORIZED, "invalid api token").into_response()
 }
 
 /// Whether an Origin is allowed to read this API's responses cross-origin.
@@ -211,7 +301,10 @@ async fn create_download(
         id: request_id.clone(),
         url,
         filename: payload.filename,
-        save_path: payload.save_path,
+        // save_path 来自请求体，属于「调用方可控的写文件原语」。
+        // 扩展从不发送它（确认对话框里由用户自己在 UI 中选定路径），
+        // 因此这里直接忽略，避免本地任意进程借此往任意位置写文件。
+        save_path: None,
         platform: payload.platform,
         page_url,
         audio_url: payload.audio_url,
@@ -330,6 +423,7 @@ async fn sse_handler(
 ///
 /// 流式响应 + HTTP Range 支持,避免把整个文件读入内存,并允许播放器 seek。
 async fn serve_file(
+    State(api): State<DesktopApiState>,
     Query(params): Query<std::collections::HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
@@ -337,6 +431,11 @@ async fn serve_file(
         return (StatusCode::BAD_REQUEST, "missing path parameter").into_response();
     };
     let path = std::path::PathBuf::from(path);
+    // 只服务已授权路径（下载完成的文件、用户在对话框里选中的视频）。
+    // 没有这层校验时 /serve 等于任意文件读取。
+    if !api.state.is_servable(&path) {
+        return (StatusCode::FORBIDDEN, "path is not servable").into_response();
+    }
     let metadata = match tokio::fs::metadata(&path).await {
         Ok(meta) if meta.is_file() => meta,
         _ => return (StatusCode::NOT_FOUND, "file not found").into_response(),
