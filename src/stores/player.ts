@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { serveUrlFor } from '../composables/useApiCredentials'
 
 export interface LyricLine {
   time: number
@@ -41,11 +42,6 @@ export const usePlayerStore = defineStore('player', () => {
   const currentIndex = ref(0)
 
   let audioEl: HTMLAudioElement | null = null
-  const API_BASE = 'http://127.0.0.1:17320'
-
-  function serveUrl(filePath: string): string {
-    return API_BASE + '/serve?path=' + encodeURIComponent(filePath)
-  }
 
   const currentTrack = computed(() => {
     if (playlist.value.length === 0) return null
@@ -169,11 +165,12 @@ export const usePlayerStore = defineStore('player', () => {
     loadCurrentTrack()
   }
 
-  function loadCurrentTrack() {
+  async function loadCurrentTrack() {
     const track = currentTrack.value
     if (!track || !audioEl) return
     filePath.value = track.file_path
-    audioEl.src = serveUrl(track.file_path)
+    // /serve 需要令牌，而 <audio src> 无法带请求头，只能拼到查询参数上
+    audioEl.src = await serveUrlFor(track.file_path)
     title.value = track.file_name.replace(/\.[^.]+$/, '')
     artist.value = ''
     album.value = ''
@@ -210,10 +207,23 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  function setupListeners() {
-    listen<string>('player-load-file', (event) => {
+  /** 已注册的 unlisten，重复调用 setupListeners 时复用，避免监听器累积。 */
+  let unlistenLoadFile: (() => void) | null = null
+
+  async function setupListeners() {
+    // 幂等：PlayerWindow 每次挂载都会调用本函数，没有这层保护会重复注册监听器
+    // （播放器窗口反复打开时，一次事件触发 N 次播放）。
+    if (unlistenLoadFile) return
+    unlistenLoadFile = await listen<string>('player-load-file', (event) => {
       playFile(event.payload)
     })
+  }
+
+  function teardownListeners() {
+    if (unlistenLoadFile) {
+      unlistenLoadFile()
+      unlistenLoadFile = null
+    }
   }
 
   return {
@@ -224,6 +234,6 @@ export const usePlayerStore = defineStore('player', () => {
     play, pause, togglePlay, setVolume,
     loadCurrentTrack,
     setPlaybackRate, cycleSpeed, cycleRepeat,
-    nextTrack, prevTrack, playFile, loadPlaylist, setupListeners,
+    nextTrack, prevTrack, playFile, loadPlaylist, setupListeners, teardownListeners,
   }
 })

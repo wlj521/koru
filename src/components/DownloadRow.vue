@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TaskRow } from '../stores/download'
+import { formatSize as formatSizeValue } from '../utils/format'
 
 const props = defineProps<{ task: TaskRow; index: number; selected: boolean }>()
 const emit = defineEmits<{ select: []; context: [event: MouseEvent]; open: [] }>()
@@ -13,19 +14,12 @@ const statusLabels: Record<string, string> = {
 }
 
 function normalizedStatus(): string {
-  return props.task.status.toLowerCase()
+  return props.task.status
 }
 
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
 function formatSize(bytes: number): string {
-  if (bytes <= 0) return '—'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let unitIndex = 0
-  let size = bytes
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024
-    unitIndex += 1
-  }
-  return `${size.toFixed(size >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`
+  return formatSizeValue(bytes)
 }
 
 function progress(): number {

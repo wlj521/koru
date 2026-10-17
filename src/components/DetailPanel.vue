@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useDownloadStore } from '../stores/download'
+import { formatSize as formatSizeValue } from '../utils/format'
+import { useDownloadStore, type TaskStatus } from '../stores/download'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 
 const store = useDownloadStore()
@@ -14,34 +15,27 @@ const isAudioFile = computed(() => {
   return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
 })
 
-function statusText(status: string) {
-  const labels: Record<string, string> = {
+function statusText(status: TaskStatus) {
+  const labels: Record<TaskStatus, string> = {
     pending: '等待中',
     downloading: '下载中',
     paused: '已暂停',
     completed: '已完成',
     failed: '失败',
   }
-  return labels[status.toLowerCase()] || status
+  return labels[status] ?? status
 }
 
 function progress() {
   if (!task.value) return 0
-  if (task.value.status.toLowerCase() === 'completed') return 100
+  if (task.value.status === 'completed') return 100
   if (task.value.total_size <= 0) return 0
   return Math.max(0, Math.min(100, Math.round((task.value.downloaded_size / task.value.total_size) * 100)))
 }
 
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
 function formatSize(bytes: number): string {
-  if (bytes <= 0) return '—'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = bytes
-  let unitIndex = 0
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024
-    unitIndex += 1
-  }
-  return `${size.toFixed(size >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`
+  return formatSizeValue(bytes)
 }
 
 function formatDate(value: string | null): string {
@@ -64,7 +58,7 @@ function formatDate(value: string | null): string {
       <header class="detail-header">
         <span class="detail-eyebrow">Inspector</span>
         <h2 :title="task.filename">{{ task.filename }}</h2>
-        <span class="status-badge" :class="task.status.toLowerCase()">{{ statusText(task.status) }}</span>
+        <span class="status-badge" :class="task.status">{{ statusText(task.status) }}</span>
       </header>
 
       <div class="progress-card">

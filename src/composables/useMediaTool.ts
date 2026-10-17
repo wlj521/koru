@@ -36,30 +36,38 @@ function removeJob(id: string) {
 
 async function ensureListeners() {
   if (listenersReady || !hasTauriRuntime()) return
-  listenersReady = true
 
-  await listen<ProgressPayload>('media-tool-progress', event => {
-    const job = jobs.value.find(j => j.id === event.payload.jobId)
-    if (job) job.progress = Math.round(event.payload.progress)
-  })
+  try {
+    await listen<ProgressPayload>('media-tool-progress', event => {
+      const job = jobs.value.find(j => j.id === event.payload.jobId)
+      if (job) job.progress = Math.round(event.payload.progress)
+    })
 
-  await listen<DonePayload>('media-tool-done', event => {
-    const { jobId, ok, cancelled, error } = event.payload
-    const job = jobs.value.find(j => j.id === jobId)
-    if (!job) return
+    await listen<DonePayload>('media-tool-done', event => {
+      const { jobId, ok, cancelled, error } = event.payload
+      const job = jobs.value.find(j => j.id === jobId)
+      if (!job) return
 
-    if (cancelled) {
-      removeJob(jobId)
-    } else if (ok) {
-      job.status = 'completed'
-      job.progress = 100
-      // 成功后短暂展示再自动消失
-      setTimeout(() => removeJob(jobId), 4000)
-    } else {
-      job.status = 'failed'
-      job.error = error || '处理失败'
-    }
-  })
+      if (cancelled) {
+        removeJob(jobId)
+      } else if (ok) {
+        job.status = 'completed'
+        job.progress = 100
+        // 成功后短暂展示再自动消失
+        setTimeout(() => removeJob(jobId), 4000)
+      } else {
+        job.status = 'failed'
+        job.error = error || '处理失败'
+      }
+    })
+
+    // 只有两个监听都注册成功才算就绪。
+    // 原来把 listenersReady = true 写在 await 之前，任一 listen 抛错后就永久为 true，
+    // 后续再也不会重试注册。
+    listenersReady = true
+  } catch (error) {
+    console.warn('[media-tool] 监听注册失败，下次调用会重试', error)
+  }
 }
 
 export function useMediaTool() {

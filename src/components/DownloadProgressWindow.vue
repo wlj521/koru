@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { formatSize as formatSizeValue } from '../utils/format'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
@@ -16,8 +17,10 @@ const completionShown = ref(false)
 const lastSample = ref<{ at: number; bytes: number } | null>(null)
 const maxProgress = ref(0)
 let timer: number | null = null
+/** 完成后延时关闭窗口的 timer，卸载时需要清理。 */
+let closeTimer: number | null = null
 
-const statusKey = computed(() => task.value?.status.toLowerCase() || '')
+const statusKey = computed(() => task.value?.status || '')
 
 const statusText = computed(() => {
   if (statusKey.value === 'downloading') {
@@ -88,11 +91,13 @@ const rawProgress = computed(() => {
   return Math.max(0, Math.min(100, (task.value.downloaded_size / task.value.total_size) * 100))
 })
 
-// 进度只增不减，防止视频完成→音频开始时进度条回缩
-const progress = computed(() => {
-  const raw = rawProgress.value
-  if (raw > maxProgress.value) maxProgress.value = raw
-  return maxProgress.value
+// 进度只增不减，防止视频完成→音频开始时进度条回缩。
+// 用 watch 维护而不是在 computed 里写状态：computed 应当是纯函数，
+// 副作用会让「何时重算」变得不可预测，且 restart 时这个值从不清零，
+// 重新下载的任务进度条会一直卡在 100%。
+const progress = computed(() => maxProgress.value)
+watch(rawProgress, value => {
+  if (value > maxProgress.value) maxProgress.value = value
 })
 
 // YouTube 分阶段进度
@@ -155,16 +160,9 @@ const detailRows = computed(() => {
   })
 })
 
-function formatSize(bytes: number) {
-  if (!bytes || bytes <= 0) return '未知'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = bytes
-  let unitIndex = 0
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024
-    unitIndex += 1
-  }
-  return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
+function formatSize(bytes: number): string {
+  return formatSizeValue(bytes, { empty: '未知' })
 }
 
 function formatSpeed(bytes: number) {
@@ -192,17 +190,26 @@ async function loadTask() {
 
     const now = Date.now()
     const sample = lastSample.value
-    if (sample && next.downloaded_size >= sample.bytes) {
+    // 已下载字节变小 = 任务被重新下载了（restart 会把进度清零）。
+    // 此时必须重置「只增不减」的封顶值和测速采样，否则进度条卡在 100%。
+    if (sample && next.downloaded_size < sample.bytes) {
+      maxProgress.value = 0
+      speedBytes.value = 0
+      lastSample.value = { at: now, bytes: next.downloaded_size }
+    } else if (sample) {
       const elapsed = Math.max(1, now - sample.at) / 1000
       speedBytes.value = (next.downloaded_size - sample.bytes) / elapsed
+      lastSample.value = { at: now, bytes: next.downloaded_size }
+    } else {
+      lastSample.value = { at: now, bytes: next.downloaded_size }
     }
-    lastSample.value = { at: now, bytes: next.downloaded_size }
     task.value = next
 
-    if (next.status.toLowerCase() === 'completed' && !completionShown.value) {
+    if (next.status === 'completed' && !completionShown.value) {
       completionShown.value = true
       await invoke('show_download_completed', { taskId })
-      window.setTimeout(() => {
+      // 保存 timer id，卸载时清理，避免窗口关掉后还去 close 一个已销毁的窗口
+      closeTimer = window.setTimeout(() => {
         void currentWindow.close()
       }, 500)
     }
@@ -263,11 +270,13 @@ watch(detailsVisible, () => { void resizeToFitContent() })
 
 onMounted(() => {
   void loadTask().then(() => { void resizeToFitContent() })
-  timer = window.setInterval(loadTask, 600)
+  // 600ms 一次的 IPC + SQLite 查询对长任务负担偏重；800ms 对进度观感无差别。
+  timer = window.setInterval(loadTask, 800)
 })
 
 onBeforeUnmount(() => {
   if (timer !== null) window.clearInterval(timer)
+  if (closeTimer !== null) window.clearTimeout(closeTimer)
 })
 </script>
 

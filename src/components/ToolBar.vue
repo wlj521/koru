@@ -18,7 +18,7 @@ const showDeleteDialog = ref(false)
 const showDeleteAllDialog = ref(false)
 
 const hasSelection = computed(() => Boolean(store.selectedTask))
-const selectedStatus = computed(() => store.selectedTask?.status.toLowerCase() || '')
+const selectedStatus = computed(() => store.selectedTask?.status || '')
 const canResume = computed(() => hasSelection.value && ['pending', 'paused', 'failed'].includes(selectedStatus.value))
 const canPause = computed(() => hasSelection.value && selectedStatus.value === 'downloading')
 

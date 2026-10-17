@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatSize as formatSizeValue } from '../../utils/format'
+
 interface VideoInfo {
   file_name: string
   file_path: string
@@ -23,16 +25,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
 function formatBytes(bytes: number) {
-  if (!bytes) return '未知'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit++
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`
+  return formatSizeValue(bytes, { empty: '未知', precision: 'fixed2' })
 }
 
 function formatDuration(seconds: number) {

@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { BaseDirectory, exists, mkdir, writeFile } from '@tauri-apps/plugin-fs'
 import { writeImage } from '@tauri-apps/plugin-clipboard-manager'
+import { serveUrlFor } from '../../composables/useApiCredentials'
 import VideoControls from './VideoControls.vue'
 import VideoPlaylistPanel from './VideoPlaylistPanel.vue'
 import VideoInfoPanel from './VideoInfoPanel.vue'
@@ -55,7 +56,6 @@ interface VideoInfo {
 }
 
 const VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v', 'm3u8']
-const API_BASE = 'http://127.0.0.1:17320'
 
 const playerRef = ref<HTMLElement>()
 const videoRef = ref<HTMLVideoElement>()
@@ -149,10 +149,6 @@ function pathsEqual(left: string, right: string) {
 
 function getFilePathFromUrl(): string {
   return new URLSearchParams(window.location.search).get('file') || ''
-}
-
-function serveUrl(filePath: string): string {
-  return `${API_BASE}/serve?path=${encodeURIComponent(filePath)}`
 }
 
 function fileNameFromPath(filePath: string) {
@@ -604,7 +600,7 @@ async function takeScreenshot(action: ScreenshotAction, size: ScreenshotSize) {
   }
 }
 
-function loadFile(filePath: string) {
+async function loadFile(filePath: string) {
   const video = videoRef.value
   if (!video || !filePath) return
   currentFilePath.value = filePath
@@ -612,7 +608,8 @@ function loadFile(filePath: string) {
   currentTime.value = 0
   duration.value = 0
   clearABLoop(false)
-  video.src = serveUrl(filePath)
+  // /serve 需要令牌，而 <video src> 无法带请求头，只能拼到查询参数上
+  video.src = await serveUrlFor(filePath)
   video.load()
   video.volume = volume.value
   video.playbackRate = playbackRate.value
@@ -635,14 +632,14 @@ function playFile(filePath: string) {
     index = 0
   }
   currentIndex.value = index
-  loadFile(filePath)
+  void loadFile(filePath)
 }
 
 function playPlaylistIndex(index: number) {
   const item = playlist.value[index]
   if (!item) return
   currentIndex.value = index
-  loadFile(item.file_path)
+  void loadFile(item.file_path)
 }
 
 function previousVideo() {

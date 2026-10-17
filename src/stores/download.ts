@@ -3,6 +3,9 @@ import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
+/** 任务状态。Rust 侧 `TaskStatus` 用 `#[serde(rename_all = "lowercase")]` 序列化。 */
+export type TaskStatus = 'pending' | 'downloading' | 'paused' | 'completed' | 'failed'
+
 export interface TaskRow {
   id: number
   url: string
@@ -10,7 +13,7 @@ export interface TaskRow {
   save_path: string
   total_size: number
   downloaded_size: number
-  status: string
+  status: TaskStatus
   segments: number
   mime_type: string | null
   platform: string | null
@@ -52,8 +55,8 @@ function hasTauriRuntime() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
-function normalizeStatus(status: string) {
-  return status.toLowerCase()
+function normalizeStatus(status: TaskStatus): TaskStatus {
+  return status
 }
 
 const AUDIO_EXTENSIONS = new Set(['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'])
@@ -130,6 +133,10 @@ export const useDownloadStore = defineStore('download', () => {
   const isPreviewMode = ref(!hasTauriRuntime())
   let refreshTimer: number | null = null
   let unlisten: (() => void) | null = null
+  /** 每次 loadTasks 递增，用于丢弃过期的响应。 */
+  let loadSeq = 0
+  /** stopAutoRefresh 时置位，避免在途的 listen() 解析后漏掉解绑。 */
+  let disposed = false
 
   const filteredTasks = computed(() => {
     return tasks.value.filter(task => matchesFilter(task, filter.value))
@@ -152,8 +159,13 @@ export const useDownloadStore = defineStore('download', () => {
       return
     }
 
+    // 轮询与 tasks-changed 事件会并发触发本函数。没有序号时，先发出的慢响应
+    // 可能晚于后发出的快响应落地，把新状态覆盖成旧快照（进度条倒退）。
+    const seq = ++loadSeq
     isPreviewMode.value = false
-    tasks.value = await invoke<TaskRow[]>('list_tasks')
+    const next = await invoke<TaskRow[]>('list_tasks')
+    if (seq !== loadSeq) return
+    tasks.value = next
     if (selectedTaskId.value && !tasks.value.some(task => task.id === selectedTaskId.value)) {
       selectedTaskId.value = null
     }
@@ -276,19 +288,28 @@ export const useDownloadStore = defineStore('download', () => {
 
   async function startAutoRefresh() {
     if (refreshTimer !== null || !hasTauriRuntime()) return
-    // Fallback: poll every 5s for any missed events
+    disposed = false
+    // 事件是主路径（任务状态变化时后端会推 tasks-changed），这里只是兜底：
+    // 从 5 秒放宽到 15 秒，避免「事件 + 轮询」两条路径重复拉整表。
     refreshTimer = window.setInterval(() => {
       void loadTasks()
-    }, 5000)
+    }, 15000)
     // Primary: listen for backend events
     if (!unlisten) {
-      unlisten = await listen('tasks-changed', () => {
+      const stop = await listen('tasks-changed', () => {
         void loadTasks()
       })
+      // await 期间可能已经 stopAutoRefresh；此时不能再挂上去，否则永久泄漏
+      if (disposed) {
+        stop()
+      } else {
+        unlisten = stop
+      }
     }
   }
 
   function stopAutoRefresh() {
+    disposed = true
     if (refreshTimer !== null) {
       window.clearInterval(refreshTimer)
       refreshTimer = null

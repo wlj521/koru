@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { usePlayerStore } from '../../stores/player'
+import { serveUrlFor } from '../../composables/useApiCredentials'
 import { read as jsmediatagsRead } from 'jsmediatags'
 import ProgressBar from './ProgressBar.vue'
 import PlayerControls from './PlayerControls.vue'
@@ -24,8 +25,9 @@ function parseLRC(lrc: string) {
   }).filter((l): l is { time: number; text: string } => l !== null).sort((a, b) => a.time - b.time)
 }
 
-function loadID3(filePath: string) {
-  const url = 'http://127.0.0.1:17320/serve?path=' + encodeURIComponent(filePath)
+async function loadID3(filePath: string) {
+  // jsmediatags 走 XHR，同样要带令牌才能通过 /serve 的鉴权
+  const url = await serveUrlFor(filePath)
   jsmediatagsRead(url, {
     onSuccess: (tag: any) => {
       const t = tag.tags
@@ -86,7 +88,7 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
-watch(() => store.filePath, p => { if (p) loadID3(p) })
+watch(() => store.filePath, p => { if (p) void loadID3(p) })
 
 onMounted(async () => {
   if (!audioRef.value) return
@@ -98,7 +100,12 @@ onMounted(async () => {
   animFrame = requestAnimationFrame(animateVinyl)
   window.addEventListener('keydown', onKeyDown)
 })
-onBeforeUnmount(() => { cancelAnimationFrame(animFrame); window.removeEventListener('keydown', onKeyDown); store.pause() })
+onBeforeUnmount(() => {
+  cancelAnimationFrame(animFrame)
+  window.removeEventListener('keydown', onKeyDown)
+  store.teardownListeners()
+  store.pause()
+})
 </script>
 
 <template>

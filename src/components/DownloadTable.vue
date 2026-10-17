@@ -23,7 +23,7 @@ const contextMenuStyle = computed(() => ({
   top: `${contextMenu.value.y}px`,
 }))
 
-const contextTaskStatus = computed(() => contextMenu.value.task?.status.toLowerCase() || '')
+const contextTaskStatus = computed(() => contextMenu.value.task?.status || '')
 const canOpenContextTask = computed(() => contextTaskStatus.value === 'completed')
 const canResumeContextTask = computed(() => ['pending', 'paused', 'failed'].includes(contextTaskStatus.value))
 const canPauseContextTask = computed(() => contextTaskStatus.value === 'downloading')
@@ -132,7 +132,7 @@ async function openCompletedTask(task: TaskRow) {
 
 async function openRow(task: TaskRow) {
   try {
-    if (task.status.toLowerCase() === 'completed') {
+    if (task.status === 'completed') {
       await openCompletedTask(task)
     } else {
       await store.revealTaskFile(task.id)

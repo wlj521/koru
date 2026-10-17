@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { formatSize as formatSizeValue } from '../utils/format'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
@@ -99,16 +100,9 @@ function saveCategoryPathForCurrent() {
   saveCategoryPathRaw(category.value, categoryPath.value, useCategoryPath.value)
 }
 
-function formatSize(bytes: number) {
-  if (!bytes || bytes <= 0) return '未知大小'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = bytes
-  let unitIndex = 0
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024
-    unitIndex += 1
-  }
-  return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
+function formatSize(bytes: number): string {
+  return formatSizeValue(bytes, { empty: '未知大小' })
 }
 
 function decodeName(value: string) {

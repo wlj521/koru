@@ -61,9 +61,12 @@ function toggleNode(key: string) {
         <div class="nav-label">任务</div>
 
         <template v-for="node in tree" :key="node.key">
-          <div
+          <!-- 用 button 而不是 div：裸 div + @click 键盘用户无法聚焦/触发 -->
+          <button
+            type="button"
             class="nav-item"
             :class="{ active: isActive(node.key) }"
+            :aria-current="isActive(node.key) ? 'true' : undefined"
             @click="setFilter(node.key)"
           >
             <span class="nav-icon" :class="node.icon" aria-hidden="true">
@@ -73,14 +76,16 @@ function toggleNode(key: string) {
             </span>
             <span class="nav-label-text">{{ node.label }}</span>
             <span class="nav-count">{{ store.countByFilter(node.key) }}</span>
-          </div>
+          </button>
 
           <div v-if="node.children && isExpanded(node.key)" class="nav-children">
-            <div
+            <button
               v-for="child in node.children"
               :key="child.key"
+              type="button"
               class="nav-item child"
               :class="{ active: isActive(child.key) }"
+              :aria-current="isActive(child.key) ? 'true' : undefined"
               @click="setFilter(child.key)"
             >
               <span class="nav-icon" :class="child.icon" aria-hidden="true">
@@ -104,7 +109,7 @@ function toggleNode(key: string) {
               </span>
               <span class="nav-label-text">{{ child.label }}</span>
               <span class="nav-count">{{ store.countByFilter(child.key) }}</span>
-            </div>
+            </button>
           </div>
         </template>
       </div>
@@ -112,7 +117,9 @@ function toggleNode(key: string) {
       <div class="nav-section">
         <div class="nav-label">状态</div>
 
-        <div class="nav-item" :class="{ active: isActive('unfinished') }" @click="setFilter('unfinished')">
+        <button type="button" class="nav-item" :class="{ active: isActive('unfinished') }"
+          :aria-current="isActive('unfinished') ? 'true' : undefined"
+          @click="setFilter('unfinished')">
           <span class="nav-icon download" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
@@ -120,9 +127,11 @@ function toggleNode(key: string) {
           </span>
           <span class="nav-label-text">未完成</span>
           <span class="nav-count">{{ store.countByFilter('unfinished') }}</span>
-        </div>
+        </button>
 
-        <div class="nav-item" :class="{ active: isActive('completed') }" @click="setFilter('completed')">
+        <button type="button" class="nav-item" :class="{ active: isActive('completed') }"
+          :aria-current="isActive('completed') ? 'true' : undefined"
+          @click="setFilter('completed')">
           <span class="nav-icon done" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="20 6 9 17 4 12"/>
@@ -130,13 +139,15 @@ function toggleNode(key: string) {
           </span>
           <span class="nav-label-text">已完成</span>
           <span class="nav-count">{{ store.countByFilter('completed') }}</span>
-        </div>
+        </button>
       </div>
 
       <div class="nav-section">
         <div class="nav-label">工具</div>
 
-        <div class="nav-item" :class="{ active: isActive('site') }" @click="setFilter('site')">
+        <button type="button" class="nav-item" :class="{ active: isActive('site') }"
+          :aria-current="isActive('site') ? 'true' : undefined"
+          @click="setFilter('site')">
           <span class="nav-icon site" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/>
@@ -144,9 +155,11 @@ function toggleNode(key: string) {
           </span>
           <span class="nav-label-text">站点抓取方案</span>
           <span class="nav-count">{{ store.countByFilter('site') }}</span>
-        </div>
+        </button>
 
-        <div class="nav-item" :class="{ active: isActive('queue') }" @click="setFilter('queue')">
+        <button type="button" class="nav-item" :class="{ active: isActive('queue') }"
+          :aria-current="isActive('queue') ? 'true' : undefined"
+          @click="setFilter('queue')">
           <span class="nav-icon queue" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3h-8v4h8z"/>
@@ -154,7 +167,7 @@ function toggleNode(key: string) {
           </span>
           <span class="nav-label-text">队列</span>
           <span class="nav-count">{{ store.countByFilter('queue') }}</span>
-        </div>
+        </button>
       </div>
     </div>
   </nav>
@@ -184,10 +197,19 @@ function toggleNode(key: string) {
 .nav-content {
   flex: 1;
   overflow-y: auto;
+  /* 只允许纵向滚动：侧栏内容是纯列表，出现横向滚动条说明某个子项算宽了，
+     通常是 button 的最小内容宽度（min-width: auto）撑破了容器。 */
+  overflow-x: hidden;
   padding: 6px 6px;
 }
 
 .nav-section {
+  /* 用 flex 列承载 nav-item，让子项通过 align-self: stretch 撑满宽度。
+     直接给 nav-item 设 width: 100% 是不行的：子项还有 margin-left: 24px，
+     100% 相对父容器计算，两者相加会溢出并产生横向滚动条（实测 296 > 278）。 */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   padding: 4px 0;
 }
 
@@ -195,6 +217,15 @@ function toggleNode(key: string) {
   margin-top: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--color-border);
+}
+
+/* 子分类容器原本没有任何样式（普通 block），导致里面 nav-item 的
+   align-self: stretch 失效、宽度塌成文字宽，高亮背景只包住文字。
+   与 .nav-section 保持一致改成 flex 列。 */
+.nav-children {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .nav-label {
@@ -219,6 +250,25 @@ function toggleNode(key: string) {
   font-weight: 500;
   transition: all 0.12s ease;
   position: relative;
+  /* 元素从 div 换成 button 后需要重置浏览器默认样式。
+     line-height 必须显式给出：button 的默认值是 normal，而 div 版本继承 1.6，
+     在固定 height: 30px 的容器里 normal 会让内容撑高。
+     注意不能用 `width: 100%`：子项还有 margin-left: 24px，100% 是相对父容器的，
+     两者相加会超出容器宽度并产生横向滚动条。button 设成 display:flex 后是块级，
+     width 为 auto 时会正确填满「父宽 − margin」。 */
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  line-height: 30px;
+  text-align: left;
+}
+
+.nav-item:focus-visible {
+  outline: 2px solid #01c2c3;
+  outline-offset: -2px;
 }
 
 .nav-item:hover {

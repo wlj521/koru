@@ -413,10 +413,17 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .controls-bar button:focus,
-.controls-bar button:focus-visible,
-.controls-bar input:focus,
-.controls-bar input:focus-visible {
+.controls-bar input:focus {
   outline: none;
+  box-shadow: none;
+}
+
+/* 键盘用户必须能看到焦点位置：只消除鼠标点击的焦点环，
+   :focus-visible（键盘 Tab / 方向键）保留一个可见的高对比描边。 */
+.controls-bar button:focus-visible,
+.controls-bar input:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
   box-shadow: none;
 }
 
@@ -509,8 +516,8 @@ onBeforeUnmount(() => {
 }
 
 .ctrl-btn:hover:not(:disabled) { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
-.ctrl-btn:focus,
-.ctrl-btn:focus-visible { outline: none; box-shadow: none; }
+.ctrl-btn:focus { outline: none; box-shadow: none; }
+.ctrl-btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; box-shadow: none; }
 .ctrl-btn:disabled { opacity: 0.35; cursor: default; }
 .active-btn { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
 

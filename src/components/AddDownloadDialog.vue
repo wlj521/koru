@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { formatSize as formatSizeValue } from '../utils/format'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
 import { useCategoryState, withTrailingSeparator, directoryFromSaveAs } from '../composables/useCategory'
@@ -211,16 +212,9 @@ function estimatePreviewSize(name: string) {
   return 0
 }
 
-function formatSize(bytes: number) {
-  if (bytes <= 0) return '未知'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = bytes
-  let unitIndex = 0
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024
-    unitIndex += 1
-  }
-  return `${size.toFixed(size >= 100 || unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`
+// 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
+function formatSize(bytes: number): string {
+  return formatSizeValue(bytes, { empty: '未知' })
 }
 
 function saveCategoryPathForCurrent() {
