@@ -14,7 +14,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 - **Rust**: `snake_case`（clippy 默认），遵循 `rustfmt` 格式
 - **Vue/TypeScript**: 组件用 PascalCase，变量/函数用 camelCase，保持与现有代码风格一致
-- 所有代码修改后，应确保 `cargo clippy` 和 `npx vue-tsc --noEmit` 无新增 warning
+- 所有代码修改后，应确保 `cargo clippy`（`src-tauri` 与 `nmh`）、`npx vue-tsc --noEmit`、`cd extension && npx tsc --noEmit` 均无新增 warning / 错误
 
 ## Project Overview
 
@@ -31,9 +31,12 @@ This file provides guidance to AI coding agents when working with code in this r
 | Frontend only | `pnpm dev` |
 | Production build | `pnpm build:release`（输出到 `release/`） |
 | Rust tests | `cd src-tauri && cargo test` |
-| Clippy | `cd src-tauri && cargo clippy` |
+| Clippy | `cd src-tauri && cargo clippy --all-targets -- -D warnings` |
+| Clippy (nmh) | `cd nmh && cargo clippy --all-targets -- -D warnings` |
 | Frontend typecheck | `npx vue-tsc --noEmit` |
+| Extension typecheck | `cd extension && npx tsc --noEmit` |
 | Extension build | `cd extension && pnpm build` |
+| Extension 同步到运行时目录 | `powershell -File scripts/sync-extension.ps1` |
 | NMH build | `cd nmh && cargo build --release` |
 
 ## Project Structure
@@ -45,15 +48,16 @@ src-tauri/          # Rust 后端 (Tauri lib + main)
     extractor/      # 平台提取器 (youtube/bilibili/douyin/xiaohongshu/generic)
     task/           # SQLite 持久化 (store.rs)
     media/          # ffmpeg 封装 (HLS→MP4, 音视频合并, 分片拼接)
-    api/            # 本地 HTTP API (axum)
+    api/            # 本地 HTTP API (axum)，含令牌鉴权 (token.rs)
     system/         # 系统托盘
     lib.rs          # Tauri 入口 + IPC 命令注册 + bilibili DASH 解析
     main.rs         # 启动入口 + 托盘 + HTTP 服务
 src/                # Vue 3 前端
   components/       # UI 组件
-  stores/           # Pinia download store
+  composables/      # 组合式函数 (凭证、媒体工具、分类)
+  stores/           # Pinia stores (download / player)
+  utils/            # 纯函数 (format.ts)
   App.vue           # 三分区布局: 分类树 / 下载列表 / 详情面板
-  router.ts         # Vue Router (createMemoryHistory)
 extension/          # Chrome 扩展 MV3
   src/
     platforms/      # 平台检测器 (bilibili/douyin/xiaohongshu/youtube)
@@ -74,6 +78,14 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
               Direct HTTP API call (fallback)
 ```
 
+本地 HTTP API 监听 loopback，除 `/health` 外**所有端点都要求令牌**：请求头
+`X-Koru-Token`，或 SSE / `<video src>` 这类无法自定义请求头的场景改用 `?token=`
+查询参数。令牌由后端生成并持久化，扩展经 nmh 的 `handshake` 消息取得，前端经
+`api_credentials` IPC 命令取得（前端没有文件系统权限，不能自己读令牌文件）。
+
+`/serve` 另有一层可服务路径白名单，只暴露下载完成的文件与用户在对话框里显式
+选中的视频，避免变成任意文件读取接口。
+
 ### IPC Commands (Tauri → Rust)
 
 所有 IPC 命令定义在 `src-tauri/src/lib.rs` 中，通过 `#[tauri::command]` 注册。具体参数和返回类型参见源码。
@@ -83,14 +95,17 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 - SQLite DB: `%APPDATA%\Koru\tasks.db`
 - 浏览器扩展: `%LOCALAPPDATA%\Koru\Extension\`
 - Native Messaging Host: 安装目录 `NativeMessagingHosts\`（与 Koru.exe 同目录）
-- HTTP API port: `%TEMP%\koru-port.txt` (written at startup)
+- HTTP API 端口与令牌: `%TEMP%\koru-port.txt`（启动时写入，两行：端口、令牌）
+- API 令牌持久化: `%LOCALAPPDATA%\Koru\api-token.txt`（64 位 hex，跨重启复用）
 - Tauri dev server: `http://localhost:1420`
 - Close-to-tray: enabled (窗口关闭时隐藏，通过托盘菜单恢复)
 
 ## Extension Workflow
 
-- **同步**：Chrome 扩展修改后，需同步到 `%LOCALAPPDATA%\Koru\Extension\`
+- **同步**：Chrome 扩展修改后，需同步到 `%LOCALAPPDATA%\Koru\Extension\`（`scripts/sync-extension.ps1` 会先构建再复制，只复制运行时会用到的文件）
 - **自动更新**：启动时检测 `resources/extension/manifest.json` 版本号与 `%LOCALAPPDATA%\Koru\Extension\version.txt` 是否一致。不同则自动覆盖扩展文件，前端在「浏览器集成」对话框中显示更新提示
+- **扩展有独立依赖**：根 `pnpm-workspace.yaml` 只声明了 `.`，`extension/` 使用自己的 `pnpm-lock.yaml`。改动 `extension/package.json` 后必须在 `extension/` 目录单独 `pnpm install`
+- **nmh 需单独部署**：注册表指向的是**安装目录**下的 `NativeMessagingHosts\koru-nmh.exe`，而不是 `nmh/target/`。开发时如果改了 nmh 的协议（例如握手的 `handshake` 消息），必须重新编译并替换安装目录里那个文件；否则扩展连不上宿主、拿不到 API 令牌，表现为所有请求静默 401
 
 ## Build & Release
 
@@ -102,6 +117,10 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 - CSS variables in scoped `<style>` blocks may not resolve after Vue 3.5 upgrade. Use hardcoded values as workaround
 
-## No CI / No Linter
+## 无 CI / 无 Linter
 
-No ESLint, Prettier, or GitHub Actions. VSCode settings in `.vscode/` configure Rust Analyzer + Volar. Agent 改代码时应自行确保 `cargo clippy` 和 `npx vue-tsc --noEmit` 无新增 warning。
+仓库托管在 Gitee，**没有配置任何 CI**：Gitee 不执行 GitHub Actions，所以不放 `.github/workflows/`。也没有 ESLint / Prettier。
+
+因此所有检查都必须在本地手动执行——开发命令表里的 `cargo clippy`（`src-tauri` 与 `nmh` 两个 crate）、`npx vue-tsc --noEmit`、`cd extension && npx tsc --noEmit` 改动后至少各跑一遍。
+
+要清楚这些检查的边界：它们只覆盖编译期与类型问题，**抓不到行为回归**。本项目刚出现过的两个真实缺陷——`/serve` 加入鉴权后自带播放器全程 401、分类树由 `div` 改为 `button` 后出现横向滚动条且计数错位——发生时 clippy 与 vue-tsc 全是绿的。涉及下载、IPC、鉴权或布局的改动，必须实际启动应用验证。
