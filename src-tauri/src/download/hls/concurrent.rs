@@ -1,4 +1,6 @@
+use std::collections::hash_map::DefaultHasher;
 use std::collections::VecDeque;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -110,6 +112,156 @@ pub(crate) async fn looks_like_ts(path: &Path) -> bool {
     buf[0] == 0x47 && buf[188] == 0x47 && buf[376] == 0x47
 }
 
+// ===== BYTERANGE 响应校验 =====
+
+/// BYTERANGE 分片响应的可接受性校验。返回 Err 表示这次请求应当重试。
+///
+/// `#EXT-X-BYTERANGE` 的分片只是某个 URL 里的一段字节，只有 206 才说明服务器真的
+/// 按 `Range` 返回了子区间。CDN 忽略 `Range` 时回的 200（整个文件）也算 `is_success`，
+/// 旧逻辑会把它当成一个分片写进 `000123.ts` —— 完整 TS 能通过 `looks_like_ts`，
+/// 最终拼出「整片重复 N 次」的产物，状态却是「已完成」。
+///
+/// `Content-Range` 存在时还要校验起点（格式 `bytes 1000-1999/50000`）；
+/// 有些服务器不回这个头，此时只要状态码是 206 就放行。
+fn check_byterange_response(
+    status: u16,
+    content_range: Option<&str>,
+    offset: u64,
+) -> Result<(), String> {
+    if status != 206 {
+        return Err(format!(
+            "BYTERANGE 分片返回 HTTP {status}（应为 206 Partial Content），服务器可能忽略了 Range"
+        ));
+    }
+    let Some(content_range) = content_range else {
+        return Ok(());
+    };
+    // 形如 `bytes 1000-1999/50000`；range-unit 大小写不强制，这里不挑格式。
+    let start = content_range
+        .trim()
+        .split_once(char::is_whitespace)
+        .map(|(_, rest)| rest)
+        .unwrap_or(content_range.trim())
+        .split('-')
+        .next()
+        .and_then(|start| start.trim().parse::<u64>().ok())
+        .ok_or_else(|| format!("Content-Range 无法解析: {content_range}"))?;
+    if start != offset {
+        return Err(format!(
+            "Content-Range 起始字节 {start} 与请求的 offset {offset} 不一致: {content_range}"
+        ));
+    }
+    Ok(())
+}
+
+// ===== BYTERANGE 写入上限 =====
+
+/// BYTERANGE 分片单块允许写入的字节数。
+///
+/// 累计写入达到 `length` 后返回 0：调用方据此停止读取并丢弃多余字节，避免 CDN
+/// 忽略 Range 时把整个文件写进一个分片。`limit == None` 表示不限（非 BYTERANGE 分片）。
+fn byterange_write_len(chunk_len: usize, written: u64, limit: Option<u64>) -> usize {
+    match limit {
+        Some(length) => (chunk_len as u64).min(length.saturating_sub(written)) as usize,
+        None => chunk_len,
+    }
+}
+
+// ===== playlist 指纹（防止跨次续传复用错片）=====
+
+/// 分片目录里的 playlist 指纹文件名。
+const HLS_LAYOUT_FILE: &str = "hls.layout.txt";
+
+/// 指纹里使用的 URL 身份哈希。
+///
+/// 只哈希 URL 的 path（丢掉 query/fragment）：带签名的 CDN 每次续传都会换
+/// `?auth_key=...`/`?e=...` 之类的 query，整串参与哈希会导致指纹永远不一致、
+/// 续传彻底失效。path 里通常带码率/分辨率目录，换清晰度或换源时会变，正是要检测的。
+fn url_identity_hash(url: &str) -> u64 {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// 当前 playlist 的指纹：片数 + 总时长（取整）+ 首尾分片 URL 哈希 + 是否加密。
+///
+/// 续传只看「`{:06}.ts` 存在 + 是有效 TS」是不够的：隔天再续时 master 可能选到
+/// 另一个码率、CDN 可能重新签名/转码，旧分片会被当成新分片拼进去（错片、音画不同步，
+/// 且状态显示已完成）。把指纹落盘，下次开始复用分片前比对，不一致就整目录重下。
+fn playlist_fingerprint(
+    segments: &[HlsSegment],
+    total_duration: f64,
+    has_encryption: bool,
+) -> String {
+    let head = segments
+        .first()
+        .map(|seg| url_identity_hash(&seg.url))
+        .unwrap_or(0);
+    let tail = segments
+        .last()
+        .map(|seg| url_identity_hash(&seg.url))
+        .unwrap_or(0);
+    format!(
+        "v1 segments={} duration={} head={head:016x} tail={tail:016x} encrypted={}",
+        segments.len(),
+        total_duration.round() as i64,
+        u8::from(has_encryption),
+    )
+}
+
+fn layout_file_path(seg_dir: &Path) -> PathBuf {
+    seg_dir.join(HLS_LAYOUT_FILE)
+}
+
+/// 读取上一次落盘的指纹；不存在或读失败都返回 `None`（视为「无法证明可复用」）。
+async fn read_layout_fingerprint(seg_dir: &Path) -> Option<String> {
+    let text = tokio::fs::read_to_string(layout_file_path(seg_dir))
+        .await
+        .ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// 复用旧分片前的目录准备：指纹一致才保留旧 `.ts`，否则整个目录清空重下。
+///
+/// 必须在任何「文件存在就算已下好」的判断之前执行（调用点在调度循环开始前），
+/// 这样旧分片一定不会被当成新 playlist 的分片复用。
+async fn prepare_segment_dir_for_reuse(seg_dir: &Path, fingerprint: &str) -> Result<(), String> {
+    if read_layout_fingerprint(seg_dir).await.as_deref() == Some(fingerprint) {
+        return Ok(());
+    }
+    let _ = tokio::fs::remove_dir_all(seg_dir).await;
+    tokio::fs::create_dir_all(seg_dir)
+        .await
+        .map_err(|e| format!("create segment dir: {e}"))?;
+    tokio::fs::write(layout_file_path(seg_dir), fingerprint)
+        .await
+        .map_err(|e| format!("write hls layout: {e}"))?;
+    Ok(())
+}
+
+// ===== 断点续传的已有分片校验 =====
+
+/// 断点续传时，已存在的 `{:06}.ts` 长度是否可接受（还要再过一遍 `looks_like_ts`）。
+///
+/// - 非 BYTERANGE：保持原语义（大于 3 个 TS 包）。
+/// - BYTERANGE 未加密：区间长度就是文件长度，必须**精确相等** —— 旧逻辑在 CDN
+///   忽略 Range 时会把整个文件落成这个分片，长度不符正是它的特征。
+/// - BYTERANGE 加密：落盘的是解密后的明文，去 PKCS7 填充后必然比密文区间短，所以
+///   用「不超过区间长度」判别（整文件明文会远超区间长度，仍会被挡掉）。
+fn segment_size_acceptable(size: u64, byte_range: Option<(u64, u64)>, encrypted: bool) -> bool {
+    match byte_range {
+        Some((_, length)) if encrypted => size <= length,
+        Some((_, length)) => size == length,
+        None => size > 188 * 3,
+    }
+}
+
 // ===== 单分片下载 =====
 
 /// 单分片下载（无内部重试，重试由调度层 pending 队列控制）
@@ -132,10 +284,14 @@ pub(crate) async fn download_one_segment(
 ) -> Result<SegmentOk, SegmentErr> {
     let part_path = seg_dir.join(format!("{:06}.ts", index));
     let tmp_path = seg_dir.join(format!("{:06}.ts.part", index));
+    // BYTERANGE 分片的预期字节数：写入硬上限与「是否完整」都以它为准。
+    let expected_len = byte_range.map(|(_, length)| length);
 
-    // 断点续传：文件存在 + TS 同步字节校验
+    // 断点续传：文件存在 + 长度可接受 + TS 同步字节校验
     if let Ok(meta) = tokio::fs::metadata(&part_path).await {
-        if meta.len() > 188 * 3 && looks_like_ts(&part_path).await {
+        if segment_size_acceptable(meta.len(), byte_range, encryption_key.is_some())
+            && looks_like_ts(&part_path).await
+        {
             return Ok(SegmentOk { index, bytes: 0 });
         }
     }
@@ -191,6 +347,21 @@ pub(crate) async fn download_one_segment(
         });
     }
 
+    // BYTERANGE 分片必须真的是 206 + 对应区间，否则重试（见 check_byterange_response）。
+    if let Some((offset, _)) = byte_range {
+        let content_range = resp
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok());
+        if let Err(message) = check_byterange_response(status.as_u16(), content_range, offset) {
+            return Err(SegmentErr {
+                index,
+                kind: ErrorKind::Other,
+                message,
+            });
+        }
+    }
+
     let result = async {
         let mut stream = resp.bytes_stream();
 
@@ -204,7 +375,18 @@ pub(crate) async fn download_one_segment(
                 }
                 buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
             }
-            let data = decrypt_aes128_cbc(&buf, key, encryption_iv, index)?;
+            // BYTERANGE 的 length 是**密文**字节数（区间作用于 URL 资源），解密去 PKCS7
+            // 填充后必然更短，所以这里校验密文长度，不能拿明文长度去比。
+            if let Some(length) = expected_len {
+                if buf.len() as u64 != length {
+                    return Err(format!("分片不完整(密文): {}/{length} 字节", buf.len()));
+                }
+            }
+            let mut data = decrypt_aes128_cbc(&buf, key, encryption_iv, index)?;
+            if let Some(length) = expected_len {
+                // BYTERANGE：CDN 忽略 Range 时 data 是整个文件，截断到本段长度。
+                data.truncate((data.len() as u64).min(length) as usize);
+            }
             let mut file = tokio::fs::File::create(&tmp_path)
                 .await
                 .map_err(|e| format!("创建临时文件: {e}"))?;
@@ -223,10 +405,25 @@ pub(crate) async fn download_one_segment(
                     return Err(crate::download::types::paused_error());
                 }
                 let c = chunk.map_err(|e| format!("读取数据: {e}"))?;
-                file.write_all(&c).await.map_err(|e| format!("写入数据: {e}"))?;
+                // BYTERANGE 硬上限：累计到 length 就停止读取，丢弃多余字节。
+                let allowed = byterange_write_len(c.len(), written, expected_len);
+                if allowed == 0 {
+                    break;
+                }
+                let c = &c[..allowed];
+                file.write_all(c)
+                    .await
+                    .map_err(|e| format!("写入数据: {e}"))?;
                 written += c.len() as u64;
             }
             file.flush().await.map_err(|e| format!("flush: {e}"))?;
+            // BYTERANGE 分片（未加密）：写入字节数必须恰好等于 length，缺字节说明这段
+            // 没下全，交给上层重试，绝不能 rename 成正式分片。
+            if let Some(length) = expected_len {
+                if written != length {
+                    return Err(format!("分片不完整: {written}/{length} 字节"));
+                }
+            }
             written
         };
 
@@ -290,6 +487,16 @@ pub(crate) async fn download_segments_concurrent(
     let mut retry_after = vec![Instant::now(); playlist.segments.len()];
     let seg_dir: PathBuf = seg_dir.to_path_buf();
 
+    // 复用旧分片之前先确认它们属于「这一份 playlist」。
+    // 没有指纹（首次下载 / 旧版本遗留）或指纹不一致（片数、时长、首尾 URL、加密标记
+    // 变了）一律丢弃整个分片目录重下：宁可重下，也不能把上次的片拼进这次的内容里。
+    let fingerprint = playlist_fingerprint(
+        &playlist.segments,
+        playlist.total_duration,
+        playlist.has_encryption,
+    );
+    prepare_segment_dir_for_reuse(&seg_dir, &fingerprint).await?;
+
     let mut completed_segments = 0u32;
     let mut finished_duration = 0.0f64;
     let mut downloaded_bytes = 0u64;
@@ -318,7 +525,11 @@ pub(crate) async fn download_segments_concurrent(
 
             let part_path = seg_dir.join(format!("{:06}.ts", idx));
             if let Ok(meta) = tokio::fs::metadata(&part_path).await {
-                if meta.len() > 188 * 3 && looks_like_ts(&part_path).await && !completed[idx] {
+                // BYTERANGE 分片还要校验长度（挡住旧逻辑残留的「整文件」错片）。
+                if segment_size_acceptable(meta.len(), seg.byte_range, encryption_key.is_some())
+                    && looks_like_ts(&part_path).await
+                    && !completed[idx]
+                {
                     completed[idx] = true;
                     completed_segments += 1;
                     finished_duration += seg.duration;
@@ -402,7 +613,26 @@ pub(crate) async fn download_segments_concurrent(
                                             new_playlist.segments[i].url.clone();
                                     }
                                 }
+                                // 重签名后首尾 URL 可能整体换域/换 path（不只是换 query），
+                                // 此时落盘指纹已过期：同步更新成刷新后的指纹，否则下次续传
+                                // 会把这次刚下好、属于同一份 playlist 的分片全判为过期重下。
+                                // 只在片数一致（结构没变）时更新——片数变了绝不能覆盖指纹，
+                                // 那正是要检测的「换了内容」。
+                                let refreshed = playlist_fingerprint(
+                                    &playlist.segments,
+                                    playlist.total_duration,
+                                    playlist.has_encryption,
+                                );
+                                if refreshed != fingerprint {
+                                    let _ =
+                                        tokio::fs::write(layout_file_path(&seg_dir), &refreshed)
+                                            .await;
+                                }
                             }
+                            // 片数不同（换码率/换源/live 追加分片）：不能把新 URL 按索引套到
+                            // 已下载的旧分片上（那是错片），也不能清空正在并发写入的目录。
+                            // 这里沿用原 playlist（已下分片仍有效、旧签名 URL 通常还在有效期内），
+                            // 且**不**更新指纹，让下一次续传按「指纹不一致」整体重下。
                         }
                     }
 
@@ -801,5 +1031,226 @@ mod tests {
         // Forbidden 不影响并发数
         state.record_result(false, ErrorKind::Forbidden);
         assert_eq!(state.current(), 2);
+    }
+
+    // ===== BYTERANGE 响应校验 =====
+
+    #[test]
+    fn byterange_206_with_matching_content_range_is_accepted() {
+        assert!(check_byterange_response(206, Some("bytes 1000-1999/50000"), 1000).is_ok());
+        // 常见的单段形式（总长未知用 *）
+        assert!(check_byterange_response(206, Some("bytes 0-99/*"), 0).is_ok());
+        // range-unit 大小写不强制，别因为 "BYTES" 就误判为重试
+        assert!(check_byterange_response(206, Some("BYTES 1000-1999/50000"), 1000).is_ok());
+    }
+
+    #[test]
+    fn byterange_200_is_rejected() {
+        // CDN 忽略 Range，返回整个文件 —— 旧逻辑会把整文件当分片写进去。
+        let err = check_byterange_response(200, None, 0).unwrap_err();
+        assert!(err.contains("200"), "错误信息应带实际状态码: {err}");
+        let err = check_byterange_response(200, Some("bytes 0-49999/50000"), 1000).unwrap_err();
+        assert!(err.contains("200"), "错误信息应带实际状态码: {err}");
+    }
+
+    #[test]
+    fn byterange_206_with_wrong_offset_is_rejected() {
+        let err = check_byterange_response(206, Some("bytes 0-999/50000"), 1000).unwrap_err();
+        assert!(err.contains("1000"), "错误信息应包含请求 offset: {err}");
+    }
+
+    #[test]
+    fn byterange_206_without_content_range_is_accepted() {
+        // 有些服务器不回 Content-Range，只要确实是 206 就放行。
+        assert!(check_byterange_response(206, None, 4096).is_ok());
+    }
+
+    #[test]
+    fn byterange_unparsable_content_range_is_rejected() {
+        // 头部存在但解析不了：无法证明是请求的那一段，保守重试。
+        assert!(check_byterange_response(206, Some("garbage"), 0).is_err());
+        assert!(check_byterange_response(206, Some("bytes x-y/z"), 0).is_err());
+        assert!(check_byterange_response(206, Some("bytes 1000-"), 1000).is_ok());
+    }
+
+    // ===== 续传时已有分片的长度校验 =====
+
+    #[test]
+    fn segment_size_acceptable_matches_fragment_kind() {
+        // 非 BYTERANGE：保持原语义（> 3 个 TS 包）
+        assert!(segment_size_acceptable(565, None, false));
+        assert!(!segment_size_acceptable(564, None, false));
+        // BYTERANGE 未加密：必须精确等于区间长度
+        assert!(segment_size_acceptable(1000, Some((0, 1000)), false));
+        assert!(!segment_size_acceptable(999, Some((0, 1000)), false));
+        // 旧逻辑落下「整个文件」时必须被挡掉
+        assert!(!segment_size_acceptable(50000, Some((1000, 1000)), false));
+        // BYTERANGE 加密：落盘是解密去填充后的明文，短于密文区间
+        assert!(segment_size_acceptable(1000, Some((0, 1000)), true));
+        assert!(segment_size_acceptable(990, Some((0, 1000)), true));
+        assert!(!segment_size_acceptable(50000, Some((1000, 1000)), true));
+    }
+
+    // ===== BYTERANGE 写入上限 =====
+
+    #[test]
+    fn byterange_write_len_caps_at_remaining_bytes() {
+        // 未到上限：整块写入
+        assert_eq!(byterange_write_len(64, 0, Some(100)), 64);
+        // 部分到上限：只写剩下的 40 字节，多余丢弃
+        assert_eq!(byterange_write_len(64, 60, Some(100)), 40);
+        // 已写满：0 → 调用方停止读取
+        assert_eq!(byterange_write_len(64, 100, Some(100)), 0);
+        assert_eq!(byterange_write_len(64, 200, Some(100)), 0);
+        // 非 BYTERANGE 分片：不限
+        assert_eq!(byterange_write_len(64, u64::MAX, None), 64);
+    }
+
+    // ===== playlist 指纹 =====
+
+    fn test_segment(url: &str, duration: f64) -> HlsSegment {
+        HlsSegment {
+            url: url.to_string(),
+            duration,
+            byte_range: None,
+        }
+    }
+
+    fn fingerprint_of(urls: &[&str], duration: f64, encrypted: bool) -> String {
+        let segments: Vec<HlsSegment> = urls
+            .iter()
+            .map(|url| test_segment(url, duration / urls.len() as f64))
+            .collect();
+        playlist_fingerprint(&segments, duration, encrypted)
+    }
+
+    #[test]
+    fn playlist_fingerprint_is_stable_for_same_playlist() {
+        let urls = ["https://cdn/1080p/0.ts", "https://cdn/1080p/1.ts"];
+        assert_eq!(
+            fingerprint_of(&urls, 8.0, false),
+            fingerprint_of(&urls, 8.0, false)
+        );
+    }
+
+    #[test]
+    fn playlist_fingerprint_changes_with_segment_count() {
+        let a = fingerprint_of(&["https://cdn/0.ts", "https://cdn/1.ts"], 8.0, false);
+        let b = fingerprint_of(&["https://cdn/0.ts"], 8.0, false);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn playlist_fingerprint_changes_with_head_or_tail_url() {
+        let base = fingerprint_of(&["https://cdn/a/0.ts", "https://cdn/a/1.ts"], 8.0, false);
+        let head = fingerprint_of(&["https://cdn/b/0.ts", "https://cdn/a/1.ts"], 8.0, false);
+        let tail = fingerprint_of(&["https://cdn/a/0.ts", "https://cdn/b/1.ts"], 8.0, false);
+        assert_ne!(base, head, "首片 URL 变化必须影响指纹");
+        assert_ne!(base, tail, "尾片 URL 变化必须影响指纹");
+    }
+
+    #[test]
+    fn playlist_fingerprint_changes_with_duration() {
+        assert_ne!(
+            fingerprint_of(&["https://cdn/0.ts"], 8.0, false),
+            fingerprint_of(&["https://cdn/0.ts"], 9.0, false)
+        );
+    }
+
+    #[test]
+    fn playlist_fingerprint_changes_with_encryption_flag() {
+        assert_ne!(
+            fingerprint_of(&["https://cdn/0.ts"], 8.0, false),
+            fingerprint_of(&["https://cdn/0.ts"], 8.0, true)
+        );
+    }
+
+    #[test]
+    fn playlist_fingerprint_ignores_signed_url_query() {
+        // 带签名的 CDN 每次续传都会换 query；指纹必须忽略它，否则续传永远失效。
+        assert_eq!(
+            fingerprint_of(&["https://cdn/seg.ts?token=aaa&e=1"], 4.0, false),
+            fingerprint_of(&["https://cdn/seg.ts?token=bbb&e=2"], 4.0, false)
+        );
+    }
+
+    // ===== 分片目录复用前的指纹校验 =====
+
+    fn test_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime")
+    }
+
+    fn temp_seg_dir(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("koru_hls_layout_{tag}_{}", std::process::id()))
+    }
+
+    fn seed_seg_dir(dir: &Path, layout: Option<&str>) {
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).expect("create segment dir");
+        std::fs::write(dir.join("000000.ts"), b"old-segment").expect("write old segment");
+        if let Some(layout) = layout {
+            std::fs::write(dir.join(HLS_LAYOUT_FILE), layout).expect("write layout");
+        }
+    }
+
+    #[test]
+    fn matching_layout_fingerprint_keeps_existing_segments() {
+        let rt = test_runtime();
+        let dir = temp_seg_dir("match");
+        let current = fingerprint_of(&["https://cdn/0.ts", "https://cdn/1.ts"], 8.0, false);
+        seed_seg_dir(&dir, Some(&current));
+
+        rt.block_on(prepare_segment_dir_for_reuse(&dir, &current))
+            .expect("prepare segment dir");
+
+        assert!(
+            dir.join("000000.ts").exists(),
+            "指纹一致时旧分片必须保留（续传）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mismatched_layout_fingerprint_discards_old_segments() {
+        let rt = test_runtime();
+        let dir = temp_seg_dir("mismatch");
+        let old = fingerprint_of(&["https://cdn/0.ts", "https://cdn/1.ts"], 8.0, false);
+        let new = fingerprint_of(&["https://cdn/0.ts", "https://cdn/1.ts"], 9.0, false);
+        seed_seg_dir(&dir, Some(&old));
+
+        rt.block_on(prepare_segment_dir_for_reuse(&dir, &new))
+            .expect("prepare segment dir");
+
+        assert!(
+            !dir.join("000000.ts").exists(),
+            "指纹不一致时旧分片必须丢弃"
+        );
+        assert_eq!(
+            rt.block_on(read_layout_fingerprint(&dir)),
+            Some(new),
+            "应写入新指纹"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_layout_fingerprint_discards_old_segments() {
+        // 升版前留下的分片没有指纹，无法证明属于当前 playlist → 重下。
+        let rt = test_runtime();
+        let dir = temp_seg_dir("missing");
+        seed_seg_dir(&dir, None);
+
+        rt.block_on(prepare_segment_dir_for_reuse(&dir, "v1 segments=1"))
+            .expect("prepare segment dir");
+
+        assert!(!dir.join("000000.ts").exists(), "无指纹时旧分片必须丢弃");
+        assert_eq!(
+            rt.block_on(read_layout_fingerprint(&dir)),
+            Some("v1 segments=1".to_string())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

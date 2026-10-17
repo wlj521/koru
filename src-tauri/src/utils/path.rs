@@ -90,9 +90,57 @@ pub(crate) fn remove_download_artifacts(destination: &Path) {
         "video.stream",
         "audio.stream",
         "audio.mp3",
+        // HLS 成功路径会删 `xxx.mp4.merged.ts`，失败/暂停/删任务时靠这里兜底。
+        "merged.ts",
     ] {
         let sidecar = sidecar_path(destination, suffix);
         remove_single_download_artifact(&sidecar);
+    }
+    remove_ytdlp_intermediates(destination);
+}
+
+/// yt-dlp 以 `-o destination` 下载 `bv*+ba` 时会先落各轨道的中间文件：
+/// `{stem}.f137.mp4`、`{stem}.f137.mp4.part`、`{stem}.f140.m4a.part`。
+/// 这里严格匹配 `^{stem}\.f\d+($|\.)`，避免误删同目录下用户自己的文件
+/// （例如 `{stem}.final.mp4` 不匹配）。
+fn is_ytdlp_intermediate(file_name: &str, stem: &str) -> bool {
+    let Some(rest) = file_name
+        .strip_prefix(stem)
+        .and_then(|rest| rest.strip_prefix(".f"))
+    else {
+        return false;
+    };
+
+    let digits_end = rest
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(rest.len());
+    digits_end > 0 && (digits_end == rest.len() || rest.as_bytes()[digits_end] == b'.')
+}
+
+/// 清理 yt-dlp 遗留在 destination 同目录下的轨道中间文件。
+/// 清理失败一律静默忽略：这个函数不能因为删不掉文件而让业务报错。
+fn remove_ytdlp_intermediates(destination: &Path) {
+    let Some(parent) = destination.parent() else {
+        return;
+    };
+    let Some(stem) = destination.file_stem().and_then(|stem| stem.to_str()) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|file_type| file_type.is_file()) {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if is_ytdlp_intermediate(name, stem) {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -128,4 +176,71 @@ pub(crate) fn native_host_install_path() -> PathBuf {
 
 pub(crate) fn native_manifest_path() -> PathBuf {
     native_host_install_dir().join(format!("{}.json", crate::utils::browser::NATIVE_HOST_NAME))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn is_ytdlp_intermediate_matches_only_strict_pattern() {
+        for name in [
+            "视频.f137.mp4",
+            "视频.f140.m4a.part",
+            "视频.f137.mp4.part",
+            "视频.f137",
+        ] {
+            assert!(is_ytdlp_intermediate(name, "视频"), "{name} 应匹配");
+        }
+        for name in [
+            "视频.final.mp4",
+            "视频.f.mp4",
+            "视频.f137a.mp4",
+            "视频2.f137.mp4",
+            "其他.f137.mp4",
+        ] {
+            assert!(!is_ytdlp_intermediate(name, "视频"), "{name} 不应匹配");
+        }
+    }
+
+    #[test]
+    fn remove_download_artifacts_cleans_sidecars_and_ytdlp_intermediates() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock before unix epoch")
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("koru-path-cleanup-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp test dir");
+
+        let destination = dir.join("out.mp4");
+        for name in [
+            "out.mp4",
+            "out.mp4.merged.ts",
+            "out.mp4.part",
+            "out.f137.mp4.part",
+            "out.f140.m4a.part",
+            "out.final.mp4",
+            "keep.txt",
+        ] {
+            std::fs::write(dir.join(name), b"x").expect("create test file");
+        }
+
+        remove_download_artifacts(&destination);
+
+        for name in [
+            "out.mp4",
+            "out.mp4.merged.ts",
+            "out.mp4.part",
+            "out.f137.mp4.part",
+            "out.f140.m4a.part",
+        ] {
+            assert!(!dir.join(name).exists(), "{name} 应被删除");
+        }
+        for name in ["out.final.mp4", "keep.txt"] {
+            assert!(dir.join(name).exists(), "{name} 应保留");
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -53,7 +53,7 @@ pub(crate) async fn download_bilibili_stream_pair(
             .as_deref()
             .or(task.request_headers.as_deref()),
         progress_offset: video_size,
-        cancel,
+        cancel: Arc::clone(&cancel),
     })
     .await?;
     if matches!(audio_download, DownloadResult::Paused) {
@@ -68,7 +68,7 @@ pub(crate) async fn download_bilibili_stream_pair(
 
     state
         .ffmpeg
-        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .merge_audio_video(&audio_temp, &video_temp, destination, &cancel)
         .await?;
     let _ = tokio::fs::remove_file(&audio_temp).await;
     let _ = tokio::fs::remove_file(&video_temp).await;
@@ -271,7 +271,7 @@ pub(crate) async fn download_youtube_stream_pair(
 
     state
         .ffmpeg
-        .merge_audio_video(&audio_temp, &video_temp, destination)
+        .merge_audio_video(&audio_temp, &video_temp, destination, &cancel)
         .await?;
     let _ = tokio::fs::remove_file(&audio_temp).await;
     let _ = tokio::fs::remove_file(&video_temp).await;
@@ -380,7 +380,7 @@ pub(crate) async fn download_bilibili_dash(
                 .as_deref()
                 .or(task.request_headers.as_deref()),
             progress_offset: video_size,
-            cancel,
+            cancel: Arc::clone(&cancel),
         })
         .await?;
         if matches!(audio_download, DownloadResult::Paused) {
@@ -397,7 +397,7 @@ pub(crate) async fn download_bilibili_dash(
     if has_audio {
         state
             .ffmpeg
-            .merge_audio_video(&audio_temp, &video_temp, destination)
+            .merge_audio_video(&audio_temp, &video_temp, destination, &cancel)
             .await?;
         let _ = tokio::fs::remove_file(&audio_temp).await;
     } else {
@@ -494,9 +494,14 @@ fn select_best_bilibili_video(videos: &[DashStream]) -> Option<&DashStream> {
     }
     let mut sorted: Vec<&DashStream> = videos.iter().collect();
     sorted.sort_by(|a, b| {
-        let a_priority = codec_priority(a.codecid);
-        let b_priority = codec_priority(b.codecid);
-        b_priority.cmp(&a_priority).then(b.height.cmp(&a.height))
+        // 分辨率优先，编码只在同分辨率之间做取舍。
+        // 之前是编码优先（AV1 > HEVC > AVC），在"1080p 只有 AVC、720p 有 AV1"时
+        // （未登录 / 部分稿件常见）会选到 720p，用户明确选了 1080p 却拿到低分辨率。
+        b.height.cmp(&a.height).then_with(|| {
+            let a_priority = codec_priority(a.codecid);
+            let b_priority = codec_priority(b.codecid);
+            b_priority.cmp(&a_priority)
+        })
     });
     sorted.first().copied()
 }
@@ -532,4 +537,36 @@ pub(crate) fn extract_bilibili_subtitles(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream(url: &str, height: u64, codecid: u64) -> DashStream {
+        DashStream {
+            url: url.to_string(),
+            height,
+            codecid,
+            bandwidth: 0,
+        }
+    }
+
+    /// 回归：未登录 / 部分稿件会出现"1080p 只有 AVC、720p 才有 AV1"。
+    /// 旧的编码优先排序会选到 720p，用户选了 1080p 却拿到低分辨率。
+    #[test]
+    fn bilibili_prefers_resolution_over_codec() {
+        let videos = [stream("720-av1", 720, 13), stream("1080-avc", 1080, 7)];
+        let best = select_best_bilibili_video(&videos).expect("应当选中一路");
+        assert_eq!(best.height, 1080);
+        assert_eq!(best.url, "1080-avc");
+    }
+
+    /// 同分辨率之间仍按编码偏好取舍（保持原有行为不变）。
+    #[test]
+    fn bilibili_breaks_resolution_ties_by_codec() {
+        let videos = [stream("1080-avc", 1080, 7), stream("1080-av1", 1080, 13)];
+        let best = select_best_bilibili_video(&videos).expect("应当选中一路");
+        assert_eq!(best.url, "1080-av1");
+    }
 }

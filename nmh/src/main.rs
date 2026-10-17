@@ -72,18 +72,21 @@ fn write_message(msg: &NmhResponse) -> Result<(), String> {
     Ok(())
 }
 
-/// 读取端口文件。格式为 `<port>\n<token>`（首行为端口的旧格式仍兼容，
+/// 解析端口文件内容。格式为 `<port>\n<token>`（首行为端口的旧格式仍兼容，
 /// 只是拿不到令牌，会因鉴权失败而退回"启动桌面端后重试"的路径）。
+///
+/// 必须只读首行：端口文件是两行，整份内容 parse 成 u16 必然失败。
+fn parse_port_file(contents: &str) -> Option<(u16, String)> {
+    let mut lines = contents.lines();
+    let port: u16 = lines.next()?.trim().parse().ok()?;
+    let token = lines.next().unwrap_or("").trim().to_string();
+    Some((port, token))
+}
+
 fn read_port_file() -> Result<(u16, String), String> {
     let port_path = std::env::temp_dir().join("koru-port.txt");
     let contents = std::fs::read_to_string(&port_path).map_err(|_| "Tauri not running".to_string())?;
-    let mut lines = contents.lines();
-    let port: u16 = lines
-        .next()
-        .and_then(|line| line.trim().parse().ok())
-        .ok_or_else(|| "invalid port".to_string())?;
-    let token = lines.next().unwrap_or("").trim().to_string();
-    Ok((port, token))
+    parse_port_file(&contents).ok_or_else(|| "invalid port".to_string())
 }
 
 fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
@@ -142,11 +145,9 @@ fn launch_koru() -> Result<(), String> {
 }
 
 fn tauri_health_ok() -> bool {
-    let port_path = std::env::temp_dir().join("koru-port.txt");
-    let Ok(port_str) = std::fs::read_to_string(&port_path) else {
-        return false;
-    };
-    let Ok(port) = port_str.trim().parse::<u16>() else {
+    // 复用 read_port_file：端口文件是 `<port>\n<token>`，这里的解析规则
+    // 必须与握手/转发完全一致，否则健康检查恒失败、wait_for_tauri 白等 15 秒。
+    let Ok((port, _token)) = read_port_file() else {
         return false;
     };
     match ureq::get(&format!("http://127.0.0.1:{port}/health")).call() {
@@ -217,5 +218,42 @@ fn main() {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_port_file;
+
+    /// 端口文件是两行（port + token）。曾经这里把整份内容 parse 成 u16，
+    /// 导致 `tauri_health_ok` 恒为 false、`wait_for_tauri` 白等 15 秒后失败。
+    #[test]
+    fn parses_two_line_port_file() {
+        let token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            parse_port_file(&format!("17320\n{token}")),
+            Some((17320, token.to_string()))
+        );
+        // Windows 上的端口文件是 CRLF
+        assert_eq!(
+            parse_port_file(&format!("17320\r\n{token}")),
+            Some((17320, token.to_string()))
+        );
+    }
+
+    /// 旧格式（只有端口）仍需可解析，只是拿不到令牌。
+    #[test]
+    fn parses_legacy_port_only_file() {
+        assert_eq!(parse_port_file("17320"), Some((17320, String::new())));
+        assert_eq!(parse_port_file("17320\n"), Some((17320, String::new())));
+    }
+
+    #[test]
+    fn rejects_missing_or_invalid_port() {
+        assert_eq!(parse_port_file(""), None);
+        assert_eq!(parse_port_file("\n0123456789abcdef"), None);
+        assert_eq!(parse_port_file("not-a-port\n0123456789abcdef"), None);
+        // 端口越界（> 65535）
+        assert_eq!(parse_port_file("70000"), None);
     }
 }

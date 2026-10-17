@@ -555,6 +555,14 @@ pub(crate) async fn download_segmented_file(
     Ok(DownloadResult::Completed(total_size))
 }
 
+/// 分段下载遇到的非 206 状态码里，哪些值得重试。
+///
+/// 只重试"同一次请求重发可能成功"的情况（CDN 抖动、限流、超时）。403/404/416
+/// 这类重发不会变好，直接失败，避免白等；200 说明服务器忽略了 Range，重试同样没用。
+fn is_retryable_range_status(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn download_segment_part(
     state: &AppState,
@@ -605,10 +613,17 @@ async fn download_segment_part(
             Err(error) => return Err(error),
         };
 
-        if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+        // 非 206 不应直接判定整单失败：16 个分片里任意一个撞上一次 503/429，
+        // 整个下载就报废，成功率明显低于会重试的 HLS 路径。瞬时错误按同样的
+        // 指数退避重试，确定性错误（403/404/416/200）仍然立即失败。
+        let status = response.status();
+        if status != reqwest::StatusCode::PARTIAL_CONTENT {
+            if is_retryable_range_status(status.as_u16()) && attempt + 1 < MAX_SEGMENT_RETRIES {
+                tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt))).await;
+                continue;
+            }
             return Err(with_route_note(format!(
-                "segment {index} range request got HTTP {}",
-                response.status()
+                "segment {index} range request got HTTP {status}"
             )));
         }
 
@@ -1412,5 +1427,17 @@ mod tests {
         assert_eq!(kept, b"previous progress");
 
         let _ = tokio::fs::remove_dir_all(&root).await;
+    }
+
+    /// 瞬时错误必须重试，确定性错误立即失败。
+    /// 之前任何非 206 都直接报废整单：16 个分片里撞上一次 503 就全盘失败。
+    #[test]
+    fn retries_only_transient_range_statuses() {
+        for status in [408u16, 425, 429, 500, 502, 503, 504] {
+            assert!(is_retryable_range_status(status), "{status} 应当重试");
+        }
+        for status in [200u16, 206, 400, 401, 403, 404, 416] {
+            assert!(!is_retryable_range_status(status), "{status} 不应重试");
+        }
     }
 }

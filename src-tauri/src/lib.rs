@@ -440,9 +440,16 @@ async fn delete_task(
     }
     // 需要先取出任务行才能算出磁盘文件路径,删 DB 后就取不到了
     if delete_files {
-        if let Some(task) = state.store.safe_lock().get_task(task_id)? {
-            let destination = task_file_path(&task);
-            remove_download_artifacts(&destination);
+        let destination = {
+            let store = state.store.safe_lock();
+            store.get_task(task_id)?.map(|task| task_file_path(&task))
+        };
+        // 分片目录可能有上千个文件。在 tokio worker 上同步递归删除会卡住整个下载
+        // 运行时（连带正在跑的分片任务），所以丢给阻塞线程池，并且不持有 DB 锁。
+        if let Some(destination) = destination {
+            tokio::task::spawn_blocking(move || remove_download_artifacts(&destination))
+                .await
+                .map_err(|error| format!("remove download artifacts: {error}"))?;
         }
     }
     state.store.safe_lock().delete_task(task_id)?;
@@ -505,7 +512,10 @@ async fn restart_task(
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
     let destination = task_file_path(&task);
-    remove_download_artifacts(&destination);
+    // 同 delete_task：递归删分片目录不能占用 tokio worker
+    tokio::task::spawn_blocking(move || remove_download_artifacts(&destination))
+        .await
+        .map_err(|error| format!("remove download artifacts: {error}"))?;
     {
         let store = state.store.safe_lock();
         store.reset_for_restart(task_id)?;

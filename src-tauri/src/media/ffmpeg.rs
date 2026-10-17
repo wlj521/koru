@@ -1,6 +1,9 @@
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
+use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 #[cfg(target_os = "windows")]
@@ -129,8 +132,9 @@ impl Ffmpeg {
         audio: &Path,
         video: &Path,
         output: &Path,
+        cancel: &AtomicBool,
     ) -> Result<(), String> {
-        let output_result = self
+        let mut child = self
             .new_command()
             .args([
                 "-y",
@@ -148,19 +152,56 @@ impl Ffmpeg {
                 "-shortest",
                 &output.to_string_lossy(),
             ])
-            .output()
-            .await
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|e| format!("ffmpeg exec: {e}"))?;
 
-        if !output_result.status.success() {
-            let stderr = String::from_utf8_lossy(&output_result.stderr);
+        // 合并是本项目唯一"必然阻塞数秒到数十秒"的步骤。原先用 output() 等它跑完，
+        // 期间既不能取消也没有超时：用户点暂停后合并会继续做完，最终把暂停状态
+        // 覆盖成"已完成"。这里改成轮询 try_wait，并单独把 stderr 读干——否则管道
+        // 写满会让 ffmpeg 卡在写 stderr 上，try_wait 永远等不到退出。
+        let mut stderr_pipe = child.stderr.take();
+        let stderr_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            if let Some(pipe) = stderr_pipe.as_mut() {
+                let _ = pipe.read_to_end(&mut buf).await;
+            }
+            buf
+        });
+
+        let status = loop {
+            if cancel.load(Ordering::SeqCst) {
+                // kill() 内部已包含 wait，避免留下僵尸进程。
+                let _ = child.kill().await;
+                let _ = stderr_task.await;
+                return Err(crate::download::types::paused_error());
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => tokio::time::sleep(Duration::from_millis(100)).await,
+                Err(e) => return Err(format!("ffmpeg merge wait: {e}")),
+            }
+        };
+
+        let stderr = stderr_task.await.unwrap_or_default();
+        if !status.success() {
+            let stderr = String::from_utf8_lossy(&stderr);
             return Err(format!(
                 "ffmpeg merge failed with exit code {:?}: {}",
-                output_result.status.code(),
+                status.code(),
                 stderr.lines().last().unwrap_or("").trim()
             ));
         }
         Ok(())
+    }
+
+    /// remux 只是换容器，不会很慢，但耗时与文件大小基本线性相关。
+    /// 固定 120 秒对大文件偏紧（机械盘 + 杀软扫描下，10GB 的 4K 文件可能超时，
+    /// 会被误判成失败并退化成 .ts）。按 10MB/s 的下限放宽，并留一个上限。
+    fn remux_timeout_secs(input_bytes: u64) -> u64 {
+        let scaled = 120 + input_bytes / (10 * 1024 * 1024);
+        scaled.min(1800)
     }
 
     pub async fn remux_to_mp4(&self, input: &Path, output: &Path) -> Result<(), String> {
@@ -180,8 +221,12 @@ impl Ffmpeg {
             .spawn()
             .map_err(|e| format!("ffmpeg remux: {e}"))?;
 
-        // remux 只是换容器，不会很慢。超时 120 秒。
-        match tokio::time::timeout(std::time::Duration::from_secs(120), child.wait()).await {
+        let input_bytes = tokio::fs::metadata(input)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let limit = Duration::from_secs(Self::remux_timeout_secs(input_bytes));
+        match tokio::time::timeout(limit, child.wait()).await {
             Ok(Ok(status)) if status.success() => Ok(()),
             Ok(Ok(status)) => Err(format!(
                 "ffmpeg remux failed with exit code {:?}",
@@ -191,7 +236,7 @@ impl Ffmpeg {
             Err(_) => {
                 // 超时：尝试杀进程。
                 let _ = child.kill().await;
-                Err("ffmpeg remux 超时（120秒）".to_string())
+                Err(format!("ffmpeg remux 超时（{}秒）", limit.as_secs()))
             }
         }
     }
@@ -225,5 +270,21 @@ impl Ffmpeg {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ffmpeg;
+
+    /// 固定 120 秒对大文件偏紧：10GB 的 4K 文件在机械盘 / 杀软扫描下 remux
+    /// 可能超过 120s，被误判成超时后整单退化。超时应当随输入大小放宽。
+    #[test]
+    fn remux_timeout_scales_with_input_size() {
+        assert_eq!(Ffmpeg::remux_timeout_secs(0), 120);
+        // 1GiB => 120 + 102 秒
+        assert_eq!(Ffmpeg::remux_timeout_secs(1024 * 1024 * 1024), 222);
+        // 极大输入被上限截断，避免变相"永不超时"
+        assert_eq!(Ffmpeg::remux_timeout_secs(u64::MAX / 2), 1800);
     }
 }

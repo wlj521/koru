@@ -11,6 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::Infallible;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::broadcast;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
@@ -434,6 +435,9 @@ async fn serve_file(
     // 只服务已授权路径（下载完成的文件、用户在对话框里选中的视频）。
     // 没有这层校验时 /serve 等于任意文件读取。
     if !api.state.is_servable(&path) {
+        // 这类 403 只会在"文件确实存在、任务也已完成，但没登记进白名单"时出现，
+        // 之前完全静默，只能靠播放器黑屏去猜。留一行日志，便于定位漏登记的分支。
+        eprintln!("[api] /serve denied (not servable): {}", path.to_string_lossy());
         return (StatusCode::FORBIDDEN, "path is not servable").into_response();
     }
     let metadata = match tokio::fs::metadata(&path).await {
@@ -492,14 +496,16 @@ async fn serve_file(
     };
     let mut file = file;
     if start > 0 {
-        use tokio::io::AsyncSeekExt;
         if let Err(e) = file.seek(std::io::SeekFrom::Start(start)).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, format!("seek file: {e}")).into_response();
         }
     }
 
-    let stream = tokio_util::io::ReaderStream::new(file);
-    let body = Body::from_stream(stream);
+    // 已经声明了 Content-Length: length，body 就必须正好是 length 字节。
+    // 只 seek 不截断会让有界 Range（例如 Chrome 探测用的 `bytes=0-1`）返回整个
+    // 文件：HTTP/1.1 keep-alive 连接上多余字节会被当成下一个响应，表现为 seek
+    // 或播放异常，且很难复现。
+    let body = limited_body(file, length);
 
     let status = if partial {
         StatusCode::PARTIAL_CONTENT
@@ -524,6 +530,16 @@ async fn serve_file(
     response
 }
 
+/// 把 `reader` 从当前位置起限制为最多 `length` 字节的响应体。
+///
+/// 抽成独立函数是为了能直接验证"声明的 Content-Length 与 body 实际长度一致"。
+fn limited_body<R>(reader: R, length: u64) -> Body
+where
+    R: tokio::io::AsyncRead + Send + 'static,
+{
+    Body::from_stream(tokio_util::io::ReaderStream::new(reader.take(length)))
+}
+
 /// 解析 `start-end` 或 `start-`,返回 (start, end)。end 缺省时返回 u64::MAX,由调用方裁剪。
 fn parse_range_header(spec: &str) -> Option<(u64, u64)> {
     let (start_str, end_str) = spec.split_once('-')?;
@@ -536,4 +552,25 @@ fn parse_range_header(spec: &str) -> Option<(u64, u64)> {
 /// Broadcast file_types_changed to all connected SSE clients (called from lib.rs)
 pub fn notify_file_types_changed(tx: &broadcast::Sender<()>) {
     let _ = tx.send(());
+}
+
+#[cfg(test)]
+mod serve_tests {
+    use super::*;
+
+    /// 回归：`/serve` 声明 Content-Length: length 后，body 必须正好是 length 字节。
+    /// 只 seek 不截断时，有界 Range（Chrome 的 `bytes=0-1` 探测）会返回整个文件。
+    #[tokio::test]
+    async fn bounded_body_is_truncated_to_declared_length() {
+        let body = limited_body(std::io::Cursor::new(vec![0x47u8; 4096]), 2);
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        assert_eq!(bytes.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn open_ended_body_streams_to_eof() {
+        let body = limited_body(std::io::Cursor::new(vec![0x47u8; 1024]), 1024);
+        let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        assert_eq!(bytes.len(), 1024);
+    }
 }

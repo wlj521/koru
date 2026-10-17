@@ -151,7 +151,19 @@ pub(crate) async fn download_hls_with_ffmpeg(
     let merged_ts = sidecar_path(destination, "merged.ts");
 
     // 未加密流：纯拼接（无 ffmpeg 也能产出可播的 .ts）。
-    concat_segments(&seg_dir, playlist.segments.len(), &merged_ts).await?;
+    // 合并阶段也要响应暂停：否则函数会一路跑完，最后用「已完成」覆盖 pause_task
+    // 写进 DB 的 paused 状态（进度窗口也不再响应）。失败/取消时删掉半成品 merged.ts，
+    // 但**不**删分片目录——分片要留着给续传用。
+    let concat_result =
+        concat_segments(&seg_dir, playlist.segments.len(), &merged_ts, &cancel).await;
+    if let Err(error) = concat_result {
+        let _ = tokio::fs::remove_file(&merged_ts).await;
+        return Err(error);
+    }
+    if cancel.load(Ordering::SeqCst) {
+        let _ = tokio::fs::remove_file(&merged_ts).await;
+        return Err(crate::download::types::paused_error());
+    }
     if state.ffmpeg.is_available() {
         concurrent::set_phase(
             state,
@@ -176,6 +188,12 @@ pub(crate) async fn download_hls_with_ffmpeg(
         }
     } else {
         crate::download::engine::finalize_part_file(&merged_ts, destination).await?;
+    }
+    // remux（最长 120 秒）期间用户仍可能点暂停：上报「完成」前再确认一次，
+    // 否则 paused 会被紧接着写入的 completed 覆盖。此时 destination 已是完整成品，
+    // 保留它（续传会覆盖），分片目录同样保留（不删，供续传复核）。
+    if cancel.load(Ordering::SeqCst) {
+        return Err(crate::download::types::paused_error());
     }
     let _ = tokio::fs::remove_dir_all(&seg_dir).await;
 
@@ -465,11 +483,22 @@ fn resolve_url(base: &str, relative: &str) -> Option<String> {
 // ===== 拼接（未加密流）=====
 
 /// 按顺序把所有分片拼成一个 .ts 文件。
-async fn concat_segments(seg_dir: &Path, count: usize, output: &Path) -> Result<(), String> {
+///
+/// 每个分片前检查取消：几百个分片 / 上 GB 的视频拼接要几十秒，用户此时点暂停
+/// 必须能立刻中断，由调用方把 `paused_error()` 翻译成 `DownloadResult::Paused`。
+async fn concat_segments(
+    seg_dir: &Path,
+    count: usize,
+    output: &Path,
+    cancel: &Arc<AtomicBool>,
+) -> Result<(), String> {
     let mut out = tokio::fs::File::create(output)
         .await
         .map_err(|e| format!("创建合并文件: {e}"))?;
     for index in 0..count {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(crate::download::types::paused_error());
+        }
         let part_path = seg_dir.join(format!("{:06}.ts", index));
         let mut f = tokio::fs::File::open(&part_path)
             .await
@@ -756,5 +785,32 @@ mod tests {
         assert_eq!(parse_byte_range("1000@abc"), None);
         assert_eq!(parse_byte_range("0@0"), None);
         assert_eq!(parse_byte_range(""), None);
+    }
+
+    /// 合并阶段必须可取消：暂停哨兵要原样冒泡，交给 classify_download_outcome
+    /// 翻译成 DownloadResult::Paused（否则会被写成「已完成」/「失败」）。
+    #[test]
+    fn concat_segments_returns_paused_sentinel_when_cancelled() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let dir = std::env::temp_dir().join(format!("koru_concat_cancel_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create segment dir");
+        std::fs::write(dir.join("000000.ts"), vec![0x47u8; 188 * 4]).expect("write segment");
+
+        let output = dir.join("merged.ts");
+        let cancelled = Arc::new(AtomicBool::new(true));
+        let result = rt
+            .block_on(concat_segments(&dir, 1, &output, &cancelled))
+            .expect_err("取消时应返回 Err");
+        assert_eq!(result, crate::download::types::paused_error());
+
+        let running = Arc::new(AtomicBool::new(false));
+        assert!(rt
+            .block_on(concat_segments(&dir, 1, &output, &running))
+            .is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

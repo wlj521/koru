@@ -32,8 +32,11 @@ impl TaskStore {
         // WAL + synchronous=NORMAL: progress rows are written on a tight cadence from
         // async download tasks; the default rollback journal fsyncs on every UPDATE,
         // blocking the tokio worker. WAL makes these writes non-blocking and safe.
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
-            .map_err(|e| format!("set db pragmas: {e}"))?;
+        // busy_timeout: 外部工具（备份、DB 浏览器）短暂持有写锁时不要立刻报 busy。
+        conn.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;",
+        )
+        .map_err(|e| format!("set db pragmas: {e}"))?;
         let store = Self { conn };
         store.migrate()?;
         Ok(store)
@@ -75,7 +78,9 @@ impl TaskStore {
                     downloaded INTEGER DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'pending',
                     retry_count INTEGER DEFAULT 0
-                );",
+                );
+                -- 列表与分类计数都按创建时间倒序全表读，没有索引时每次轮询都要临时排序
+                CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON tasks(created_at DESC, id DESC);",
             )
             .map_err(|e| format!("migrate: {e}"))?;
         self.ensure_column("tasks", "audio_url", "TEXT")?;

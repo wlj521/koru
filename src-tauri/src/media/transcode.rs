@@ -69,6 +69,11 @@ pub(crate) async fn run_task_transcode(
     let cancel = Arc::new(AtomicBool::new(false));
     jobs.safe_lock().insert(job_id.clone(), Arc::clone(&cancel));
 
+    // 转码产物同样要进 /serve 白名单，否则「提取音频 / 转换为 MP4」出来的记录
+    // 在本次运行里一播放就是 403：任务状态是已完成、文件也在，但白名单里没有它。
+    // （重启后启动流程会按 task_file_path 重建白名单，所以症状看起来像"重启就好了"。）
+    let serve_state = state.inner().clone();
+
     tauri::async_runtime::spawn(async move {
         let result =
             transcode_job(&ffmpeg_bin, &input, &mode, &job_id, Arc::clone(&cancel), &app).await;
@@ -88,6 +93,7 @@ pub(crate) async fn run_task_transcode(
                 let record = insert_completed_record(&store, &output);
                 match record {
                     Ok(id) => {
+                        serve_state.allow_servable(&output);
                         let _ = app.emit("tasks-changed", ());
                         DonePayload {
                             job_id: job_id.clone(),
