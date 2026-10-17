@@ -557,10 +557,21 @@ function candidateScore(candidate: Candidate, platform: string) {
 }
 
 export function sortCandidateOptions(items: Candidate[], platform: string) {
-  const sorted = [...items].sort((a, b) =>
-    candidateScore(b, platform) - candidateScore(a, platform)
-    || (b.capturedAt || 0) - (a.capturedAt || 0)
-  )
+  const sorted = [...items].sort((a, b) => {
+    // 仅音频的永远排最后（菜单里也会用分隔线隔开）
+    const audioRank = Number(candidateLooksAudioOnly(a)) - Number(candidateLooksAudioOnly(b))
+    if (audioRank !== 0) return audioRank
+
+    // 分辨率优先：打开清晰度列表时用户默认期待从高到低。
+    // 旧逻辑完全按 candidateScore 排，而"带独立音轨 +360、网络捕获 +520"的权重
+    // 远大于分辨率（最多 +80），于是会出现 2560p 排在 1280p 下面这种反直觉的次序。
+    const heightDelta = Number(b.height || 0) - Number(a.height || 0)
+    if (heightDelta !== 0) return heightDelta
+
+    // 同分辨率（或都没有 height）再按可用性评分与捕获时间
+    return candidateScore(b, platform) - candidateScore(a, platform)
+      || (b.capturedAt || 0) - (a.capturedAt || 0)
+  })
   if (platform !== 'youtube') return sorted
 
   const page = sorted.filter(isYoutubePageCandidate).slice(0, 1)
@@ -1117,18 +1128,49 @@ export function menuCandidatePrimaryLabel(candidate: Candidate, index: number) {
   return cleaned || String(index + 1)
 }
 
-export function menuCandidateSecondaryLabel(candidate: Candidate) {
-  if (isYoutubePageCandidate(candidate)) {
-    return 'yt-dlp \u81ea\u52a8\u9009\u62e9\u5e76\u5408\u5e76\u97f3\u9891'
-  }
-  const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
+/**
+ * 清晰度标签拆成「胶囊文字」和「编码后缀」。
+ *
+ * bilibili 给的是 `1080p AV1` / `1080p HEVC`，整串塞进胶囊会被撑宽、和右侧文字挤在一起；
+ * 胶囊只留分辨率，编码挪到规格行。
+ */
+export function menuCandidateQualityParts(candidate: Candidate, index: number): { label: string; codec: string } {
+  const primary = menuCandidatePrimaryLabel(candidate, index)
+  const match = /^(.*?)\s+(AV1|HEVC|H\.?26[45]|VP9|AVC)$/i.exec(primary)
+  if (!match) return { label: primary, codec: '' }
+  const codec = match[2].toUpperCase().replace(/^H(26[45])$/, 'H.$1')
+  return { label: match[1], codec }
+}
+
+/** 规格行：帧率 · 编码 · 码率 · 容器。没有可用字段时返回空串（调用方不渲染这一行）。 */
+export function menuCandidateSpecLabel(candidate: Candidate, codec = ''): string {
+  const fps = candidate.fps && candidate.fps > 0 ? `${Math.round(candidate.fps)}fps` : ''
   const parts = [
-    formatBytes(candidate.contentLength),
+    fps,
+    codec,
     formatBitrate(candidate.bitrate),
     candidateExtension(candidate),
-    hasAudio ? '\u89c6\u9891+\u97f3\u9891' : '',
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' / ') : '\u6d4f\u89c8\u5668\u76f4\u94fe'
+  ]
+  return parts.filter(Boolean).join(' \u00b7 ')
+}
+
+/** 大小：`248.1 MB`；未知时返回空串。 */
+export function menuCandidateSizeLabel(candidate: Candidate): string {
+  return formatBytes(candidate.contentLength)
+}
+
+/**
+ * 行内提醒：只有"确定缺少音轨的视频流"才提示，其余不占宽度。
+ *
+ * 直链平台（快手/TikTok 等）的流本身封装了音轨、也没有 audioUrl 字段，
+ * 不能因为 audioUrl 为空就一律标"无音轨"；只对 DASH 类平台做这个判断。
+ */
+export function menuCandidateFlagsLabel(candidate: Candidate): string {
+  if (candidateLooksAudioOnly(candidate)) return ''
+  const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
+  if (hasAudio) return ''
+  const dashPlatform = candidate.source === 'bilibili' || candidate.source === 'youtube'
+  return dashPlatform ? '\u65e0\u97f3\u8f68' : ''
 }
 
 export function menuCandidateTitleLabel(candidate: Candidate) {

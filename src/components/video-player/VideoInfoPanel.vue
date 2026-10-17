@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatSize as formatSizeValue } from '../../utils/format'
+import { formatSize as formatSizeValue, formatTime } from '../../utils/format'
 
 interface VideoInfo {
   file_name: string
@@ -30,14 +30,9 @@ function formatBytes(bytes: number) {
   return formatSizeValue(bytes, { empty: '未知', precision: 'fixed2' })
 }
 
+// 格式化本身走共享实现，这里只保留本面板「无时长 → 未知」的文案
 function formatDuration(seconds: number) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '未知'
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const secs = Math.floor(seconds % 60)
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-    : `${minutes}:${String(secs).padStart(2, '0')}`
+  return Number.isFinite(seconds) && seconds > 0 ? formatTime(seconds) : '未知'
 }
 
 function formatBitRate(bitRate: number) {

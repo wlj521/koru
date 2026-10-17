@@ -13,9 +13,10 @@ import {
   mergeCandidateList, addCandidateToMap, candidatesForVideo,
   isUnusableCandidate, sortCandidateOptions, filterYoutubeCandidatesForCurrentPage,
   isYoutubePageCandidate, youtubeHasMediaCandidate, youtubeCandidateFormatSelector,
-  candidateExtension, candidateLooksAudioOnly, contentStableMediaUrl,
-  douyinCurrentFilename, primaryVisibleVideo, formatBitrate,
-  menuCandidatePrimaryLabel, menuCandidateSecondaryLabel,
+  candidateLooksAudioOnly, contentStableMediaUrl,
+  douyinCurrentFilename, primaryVisibleVideo,
+  menuCandidatePrimaryLabel, menuCandidateQualityParts,
+  menuCandidateSpecLabel, menuCandidateSizeLabel, menuCandidateFlagsLabel,
   menuCandidateTitleLabel, menuCandidateOptions,
   setStateAccessors,
 } from './content-candidates.js'
@@ -416,6 +417,46 @@ function qualityTier(label: string): string {
   return 'default'
 }
 
+/** 菜单里最高的那一档（只在候选带 height 时可用），用于打「最高」标记。 */
+function bestQualityIndex(options: Candidate[]): number {
+  let best = -1
+  let bestHeight = 0
+  options.forEach((candidate, index) => {
+    if (candidateLooksAudioOnly(candidate)) return
+    const height = Number(candidate.height || 0)
+    if (height > bestHeight) {
+      bestHeight = height
+      best = index
+    }
+  })
+  return best
+}
+
+/**
+ * 菜单标题栏：视频标题只在这里出现一次。
+ *
+ * 之前每行都重复同一个标题，既挤掉了真正有区分度的规格信息，又让菜单显得很啰嗦。
+ */
+function buildMenuHeader(titleText: string, count: number): HTMLElement {
+  const head = document.createElement('div')
+  head.className = 'vt-menu__head'
+
+  const icon = document.createElement('span')
+  icon.className = 'vt-menu__head-icon'
+  icon.innerHTML = VT_DOWNLOAD_ICON
+
+  const title = document.createElement('span')
+  title.className = 'vt-menu__head-title'
+  title.textContent = titleText
+
+  const countText = document.createElement('span')
+  countText.className = 'vt-menu__head-count'
+  countText.textContent = `${count} 项`
+
+  head.append(icon, title, countText)
+  return head
+}
+
 function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], video?: HTMLVideoElement) {
   closeCandidateMenu()
   const visibleOptions = menuCandidateOptions(options)
@@ -423,6 +464,9 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], vide
 
   const menu = document.createElement('div')
   menu.className = MENU_CLASS + ' vt-menu'
+  // 视频标题对所有选项都一样，逐行重复只会挤掉真正有区分度的信息；
+  // 收进原生 tooltip，菜单里只留清晰度与规格。
+  menu.title = menuCandidateTitleLabel(visibleOptions[0])
   // Cap the menu at the video frame height (clamped to the viewport). Height is
   // left to the content (auto) so the menu hugs its items with no trailing blank
   // space; once it exceeds this cap, overflow-y:auto shows a scrollbar.
@@ -433,31 +477,73 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], vide
   menu.addEventListener('wheel', markActiveMenuInteraction, { passive: true })
   menu.addEventListener('touchmove', markActiveMenuInteraction, { passive: true })
 
+  // 标题对所有选项都一样，只放在标题栏里（单选时也要有，用户需要确认是哪条视频）
+  menu.appendChild(buildMenuHeader(menuCandidateTitleLabel(visibleOptions[0]), visibleOptions.length))
+
+  const best = visibleOptions.length > 1 ? bestQualityIndex(visibleOptions) : -1
+  // 体积条的相对比例以最大候选为基准
+  const maxSize = visibleOptions.reduce((max, candidate) => Math.max(max, Number(candidate.contentLength || 0)), 0)
+  let separatedAudio = false
+
   visibleOptions.forEach((candidate, index) => {
+    // 音视频混排时，用一条细线把「仅音频」选项隔开
+    if (candidateLooksAudioOnly(candidate) && !separatedAudio && index > 0) {
+      const separator = document.createElement('div')
+      separator.className = 'vt-menu__sep'
+      menu.appendChild(separator)
+      separatedAudio = true
+    }
+
+    const { label, codec } = menuCandidateQualityParts(candidate, index)
+    const tier = qualityTier(label)
+    const specText = menuCandidateSpecLabel(candidate, codec)
+    const sizeText = menuCandidateSizeLabel(candidate)
+    const flagsText = menuCandidateFlagsLabel(candidate)
+
     const item = document.createElement('button')
-    const primaryLabel = menuCandidatePrimaryLabel(candidate, index)
     item.type = 'button'
-    item.className = 'vt-menu__item'
-    item.style.gridTemplateColumns = 'auto 1fr'
+    item.className = `vt-menu__item vt-menu__item--${tier}${index === best ? ' vt-menu__item--best' : ''}`
+    item.setAttribute('aria-label', [label, specText, flagsText, sizeText].filter(Boolean).join('，'))
 
     const quality = document.createElement('span')
-    quality.textContent = primaryLabel
-    const tier = qualityTier(primaryLabel)
-    quality.className = `vt-menu__quality vt-menu__quality--${tier}`
+    quality.className = 'vt-menu__quality'
+    quality.textContent = label.toUpperCase()
 
-    const detail = document.createElement('span')
-    detail.className = 'vt-menu__info'
+    // 单行布局：分辨率 | 规格（占满剩余宽度并省略） | 体积条 + 大小 + 标记
+    const info = document.createElement('span')
+    info.className = 'vt-menu__spec'
+    info.textContent = specText
 
-    const title = document.createElement('span')
-    title.textContent = menuCandidateTitleLabel(candidate)
-    title.className = `vt-menu__title vt-menu__title--${tier}`
+    const aside = document.createElement('span')
+    aside.className = 'vt-menu__aside'
+    if (flagsText) {
+      const flag = document.createElement('span')
+      flag.className = 'vt-menu__flag'
+      flag.textContent = flagsText
+      aside.appendChild(flag)
+    }
+    if (index === best) {
+      const badge = document.createElement('span')
+      badge.className = 'vt-menu__badge vt-menu__badge--best'
+      badge.textContent = '最高'
+      aside.appendChild(badge)
+    }
+    if (maxSize > 0 && Number(candidate.contentLength || 0) > 0) {
+      const meter = document.createElement('span')
+      meter.className = 'vt-menu__meter'
+      const fill = document.createElement('i')
+      fill.style.width = `${Math.max(6, Math.round((Number(candidate.contentLength) / maxSize) * 100))}%`
+      meter.appendChild(fill)
+      aside.appendChild(meter)
+    }
+    if (sizeText) {
+      const size = document.createElement('span')
+      size.className = 'vt-menu__size'
+      size.textContent = sizeText
+      aside.appendChild(size)
+    }
 
-    const meta = document.createElement('span')
-    meta.className = `vt-menu__meta vt-menu__meta--${tier}`
-    meta.textContent = menuCandidateSecondaryLabel(candidate)
-
-    detail.append(title, meta)
-    item.append(quality, detail)
+    item.append(quality, info, aside)
     item.addEventListener('click', event => {
       event.preventDefault()
       event.stopPropagation()

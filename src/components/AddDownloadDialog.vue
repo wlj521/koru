@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
 import { useCategoryState, withTrailingSeparator, directoryFromSaveAs } from '../composables/useCategory'
+import { useModalBehavior } from '../composables/useModalBehavior'
 
 const store = useDownloadStore()
 const emit = defineEmits<{ close: [] }>()
@@ -23,6 +24,28 @@ const {
   saveCategoryPathForCurrent: saveCategoryPathRaw,
   openCategoryDialog, closeCategoryDialog, confirmCategory: confirmCategoryRaw,
 } = useCategoryState()
+
+const overlayRef = ref<HTMLElement | null>(null)
+const categoryLayerRef = ref<HTMLElement | null>(null)
+const categoryInputRef = ref<HTMLInputElement | null>(null)
+const addCategoryButtonRef = ref<HTMLButtonElement | null>(null)
+
+// Esc 关闭、Tab 不跑到遮罩后面。「添加分类」是嵌在同一个 overlay 里的二级层：
+// 它打开时把焦点陷阱收敛到那一层，Esc 也只关它。
+useModalBehavior({
+  container: () => (addingCategory.value ? categoryLayerRef.value : overlayRef.value),
+  onEscape: () => {
+    if (addingCategory.value) closeCategoryDialog()
+    else emit('close')
+  },
+})
+
+// 二级层是 v-if 动态插入的，autofocus 不一定被浏览器执行，显式聚焦；
+// 关闭后把焦点还给「+」按钮，避免焦点掉到 body。
+watch(addingCategory, (isOpen, wasOpen) => {
+  if (isOpen) void nextTick(() => categoryInputRef.value?.focus())
+  else if (wasOpen) void nextTick(() => addCategoryButtonRef.value?.focus())
+})
 
 const displaySize = computed(() => formatSize(fileSize.value))
 const canConfirmUrl = computed(() => url.value.trim().length > 0 && !loading.value && urlHint.value.kind !== 'extension-only' && urlHint.value.kind !== 'invalid')
@@ -324,7 +347,7 @@ onMounted(async () => {
 
 <template>
   <Teleport to="body">
-    <div class="k-overlay" @click.self="emit('close')">
+    <div ref="overlayRef" class="k-overlay" @click.self="emit('close')">
       <section v-if="step === 'url'" class="k-dialog k-dialog--md" role="dialog" aria-modal="true" aria-label="新建任务">
         <header class="k-dialog__header">
           <h3 class="k-dialog__title">输入新任务地址</h3>
@@ -381,7 +404,7 @@ onMounted(async () => {
               <select v-model="category" class="k-input select-input" @change="applyCategoryPath">
                 <option v-for="item in categories" :key="item" :value="item">{{ item }}</option>
               </select>
-              <button class="square-btn" type="button" title="添加分类" @click="openCategoryDialog">+</button>
+              <button ref="addCategoryButtonRef" class="square-btn" type="button" title="添加分类" @click="openCategoryDialog">+</button>
             </div>
 
             <div class="form-row save-row">
@@ -415,7 +438,7 @@ onMounted(async () => {
         </footer>
       </section>
 
-      <div v-if="addingCategory" class="category-layer" @click.stop>
+      <div v-if="addingCategory" ref="categoryLayerRef" class="category-layer" @click.stop>
         <section class="k-dialog k-dialog--sm" role="dialog" aria-modal="true" aria-labelledby="category-title">
           <header class="k-dialog__header">
             <h3 id="category-title" class="k-dialog__title">添加分类</h3>
@@ -423,7 +446,7 @@ onMounted(async () => {
           <div class="k-dialog__body">
             <label class="category-field">
               <span class="k-label">分类名称</span>
-              <input v-model="categoryDraft" class="k-input" autofocus @keyup.enter="confirmCategory" />
+              <input ref="categoryInputRef" v-model="categoryDraft" class="k-input" autofocus @keyup.enter="confirmCategory" />
             </label>
           </div>
           <footer class="k-dialog__footer">

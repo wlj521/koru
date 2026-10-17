@@ -10,6 +10,8 @@ import PlaylistPanel from './PlaylistPanel.vue'
 const store = usePlayerStore()
 const audioRef = ref<HTMLAudioElement>()
 const coverRotation = ref(0)
+/** 播放失败时给用户看的提示。原先只打 console，窗口里一片空白看不出原因。 */
+const playbackError = ref('')
 let animFrame = 0
 
 function getFilePathFromUrl(): string {
@@ -47,7 +49,12 @@ async function loadID3(filePath: string) {
 }
 
 function onTimeUpdate() { if (audioRef.value) store.updateCurrentTime(audioRef.value.currentTime) }
-function onLoadedMetadata() { if (audioRef.value) store.duration = audioRef.value.duration }
+function onLoadedMetadata() {
+  if (!audioRef.value) return
+  store.duration = audioRef.value.duration
+  // 能加载元数据说明文件可读，清掉上一次切换留下的错误
+  playbackError.value = ''
+}
 function onEnded() {
   if (store.repeatMode === 'one') {
     store.seek(0)
@@ -64,9 +71,21 @@ function onEnded() {
   }
   store.pause()
 }
+/** `<audio>` 的 MediaError.code → 用户看得懂的原因。 */
+function describeAudioError(code: number | undefined): string {
+  switch (code) {
+    case 1: return '播放被中断，请重试'
+    case 2: return '无法读取文件：本地服务连接中断'
+    case 3: return '无法解码：这个音频格式不受支持'
+    case 4: return '无法播放：文件不可用（可能尚未下载完成，或已被移动/删除）'
+    default: return '播放失败'
+  }
+}
+
 function onPlayError(e: Event) {
-  const a = e.target as HTMLAudioElement
-  console.error('[Koru Player]', a.error?.code, a.error?.message)
+  const audio = e.target as HTMLAudioElement
+  playbackError.value = describeAudioError(audio.error?.code)
+  console.error('[Koru Player]', audio.error?.code, audio.error?.message)
 }
 function animateVinyl() {
   if (store.isPlaying) coverRotation.value += 0.5
@@ -123,11 +142,13 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="song-info">
-        <div class="song-title">{{ store.title || '未知道名' }}</div>
+        <div class="song-title">{{ store.title || '未知曲名' }}</div>
         <div class="song-artist" v-if="store.artist || store.album">
           {{ store.artist }}<template v-if="store.artist && store.album"> — </template>{{ store.album }}
         </div>
       </div>
+
+      <div v-if="playbackError" class="playback-error" role="alert">{{ playbackError }}</div>
 
       <div class="lyrics-area" v-if="store.lyrics && store.lyrics.length > 0">
         <div class="lyrics-scroll">
@@ -233,4 +254,16 @@ onBeforeUnmount(() => {
   transition: all 0.3s ease; line-height: 1.5;
 }
 .lyric-line.active { color: var(--color-primary); font-size: 15px; font-weight: 500; }
+.playback-error {
+  margin-top: 10px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
 </style>

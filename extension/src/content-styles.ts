@@ -91,14 +91,14 @@ const VT_STYLES = `
   width: fit-content;
   display: block;
   box-sizing: border-box;
-  padding: 6px;
+  padding: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
   color: #1a1a1a;
   background: #fff;
-  border: 1px solid #e0e0e0;
-  border-radius: 10px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.08), 0 12px 32px rgba(0,0,0,0.12);
+  border: 1px solid #e2e3e5;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06), 0 10px 28px rgba(0,0,0,0.12);
   pointer-events: auto;
   font: 400 12px/1.35 "DM Sans","Microsoft YaHei UI","Segoe UI",sans-serif;
   animation: vt-dropdown-in 0.25s cubic-bezier(0.34,1.56,0.64,1) both;
@@ -106,186 +106,192 @@ const VT_STYLES = `
 .vt-menu::-webkit-scrollbar { width: 5px; }
 .vt-menu::-webkit-scrollbar-track { background: transparent; }
 .vt-menu::-webkit-scrollbar-thumb { background: #d0d0d0; border-radius: 10px; }
+/* 单行标题栏：标题最多两行（长标题不再被压成一条细缝），右侧留选项数 */
 .vt-menu__head {
-  padding: 10px 14px 8px;
-  border-bottom: 1px solid #eee;
+  margin: -4px -4px 4px;
+  padding: 8px 9px;
+  border-bottom: 1px solid #eceef0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.vt-menu__head-left {
-  display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
 .vt-menu__head-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 6px;
   background: rgba(217,69,38,0.08);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .vt-menu__head-icon svg {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   stroke: #d94526;
   fill: none;
-  stroke-width: 1.8;
+  stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .vt-menu__head-title {
-  font-size: 12px;
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .vt-menu__head-count {
-  font-size: 11px;
-  color: #999;
-  font-weight: 400;
-}
-.vt-menu__head-close {
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: transparent;
-  color: #999;
-  cursor: pointer;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-.vt-menu__head-close:hover {
-  background: #f0f0f0;
-  color: #333;
-}
-.vt-menu__head-close svg {
-  width: 12px;
-  height: 12px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
-  stroke-linecap: round;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #a0a0a8;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 .vt-menu__list {
-  padding: 4px 0;
+  padding: 2px 0;
 }
 .vt-menu__item {
   all: unset;
   display: grid;
-  gap: 2px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 30px;
+  padding: 3px 8px 3px 8px;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: 5px;
+  /* 档位色以 RGB 三元组注入，色条、hover、体积条共用同一套颜色 */
+  --vt-tier-rgb: 107,114,128;
+  /* 左侧色条按清晰度档位着色；文字保持中性，整列更容易扫读 */
+  border-left: 3px solid transparent;
   color: #1a1a1a;
   background: transparent;
   cursor: pointer;
   text-align: left;
   letter-spacing: 0;
   font: 400 12px/1.35 "DM Sans","Microsoft YaHei UI","Segoe UI",sans-serif;
-  transition: background 0.12s;
+  transition: background 0.12s, border-color 0.12s;
 }
+/* hover / active 的底色跟着档位色走，和左侧色条保持同一色系 */
 .vt-menu__item:hover {
-  background: #f5f5f5;
+  background: rgba(var(--vt-tier-rgb), 0.07);
 }
 .vt-menu__item:active {
-  background: #eaeaea;
+  background: rgba(var(--vt-tier-rgb), 0.12);
 }
+.vt-menu__item:focus-visible {
+  background: rgba(1,194,195,0.08);
+  outline: 2px solid rgba(1,194,195,0.55);
+  outline-offset: -2px;
+}
+/* 分辨率：等宽数字 + 加粗，取代原来的彩色胶囊 */
 .vt-menu__quality {
-  align-self: center;
-  min-width: 44px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 5px;
+  min-width: 46px;
+  color: #27272a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vt-menu__item--4k { --vt-tier-rgb: 217,69,38; border-left-color: #f0a596; }
+.vt-menu__item--1080 { --vt-tier-rgb: 34,197,94; border-left-color: #8ad5a7; }
+.vt-menu__item--720 { --vt-tier-rgb: 99,102,241; border-left-color: #a7aafa; }
+.vt-menu__item--480 { --vt-tier-rgb: 20,184,166; border-left-color: #7fd3cb; }
+.vt-menu__item--audio { --vt-tier-rgb: 245,158,11; border-left-color: #f2c98d; }
+.vt-menu__item--m3u8 { --vt-tier-rgb: 59,130,246; border-left-color: #a9c6f8; }
+.vt-menu__item--default { --vt-tier-rgb: 107,114,128; border-left-color: #d8d8dc; }
+
+/* 最高档：整行浅色高亮 + 色条加深（hover 也固定用这一档的红色） */
+.vt-menu__item--best {
+  --vt-tier-rgb: 217,69,38;
+  background: rgba(217,69,38,0.045);
+  border-left-color: #d94526;
+}
+.vt-menu__item--best .vt-menu__quality {
+  color: #d94526;
+}
+.vt-menu__item--best:hover {
+  background: rgba(217,69,38,0.09);
+}
+/* 体积条：以最大候选为基准的相对大小，比纯数字更容易横向比较 */
+.vt-menu__meter {
+  width: 48px;
+  height: 4px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: #e7eaed;
+  overflow: hidden;
+}
+.vt-menu__meter i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #a8b0b8;
+}
+.vt-menu__item--best .vt-menu__meter i {
+  background: rgba(217,69,38,0.62);
+}
+/* 规格：单行，占满剩余宽度，超出省略 */
+.vt-menu__spec {
+  min-width: 0;
+  overflow: hidden;
+  color: #52525b;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 右列：提醒 / 大小 / 最高标记，全部单行右对齐 */
+.vt-menu__aside {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 6px;
 }
-.vt-menu__quality--4k {
-  background: rgba(217,69,38,0.08);
+.vt-menu__flag {
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: #b45309;
+  background: rgba(245,158,11,0.1);
+  font-size: 9.5px;
+  line-height: 15px;
+}
+.vt-menu__size {
+  min-width: 58px;
+  color: #52525b;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.vt-menu__badge {
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #f2f3f5;
+  color: #71717a;
+  font-size: 9.5px;
+  line-height: 15px;
+  letter-spacing: 0.2px;
+}
+.vt-menu__badge--best {
+  background: rgba(217,69,38,0.09);
   color: #d94526;
-  border: 1px solid rgba(217,69,38,0.15);
 }
-.vt-menu__quality--1080 {
-  background: rgba(34,197,94,0.06);
-  color: #16a34a;
-  border: 1px solid rgba(34,197,94,0.12);
-}
-.vt-menu__quality--720 {
-  background: rgba(99,102,241,0.06);
-  color: #6366f1;
-  border: 1px solid rgba(99,102,241,0.12);
-}
-.vt-menu__quality--480 {
-  background: rgba(20,184,166,0.06);
-  color: #0d9488;
-  border: 1px solid rgba(20,184,166,0.12);
-}
-.vt-menu__quality--audio {
-  background: rgba(245,158,11,0.06);
-  color: #d97706;
-  border: 1px solid rgba(245,158,11,0.12);
-}
-.vt-menu__quality--m3u8 {
-  background: rgba(59,130,246,0.06);
-  color: #2563eb;
-  border: 1px solid rgba(59,130,246,0.12);
-}
-.vt-menu__quality--default {
-  background: rgba(107,114,128,0.06);
-  color: #4b5563;
-  border: 1px solid rgba(107,114,128,0.12);
-}
-.vt-menu__info {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-  padding-left: 4px;
-}
-.vt-menu__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #1a1a1a;
-  font-size: 12px;
-}
-.vt-menu__meta {
-  overflow: hidden;
-  color: #999;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 11px;
-}
-.vt-menu__meta--4k { color: #d94526; }
-.vt-menu__meta--1080 { color: #16a34a; }
-.vt-menu__meta--720 { color: #6366f1; }
-.vt-menu__meta--480 { color: #0d9488; }
-.vt-menu__meta--audio { color: #d97706; }
-.vt-menu__meta--m3u8 { color: #2563eb; }
-.vt-menu__meta--default { color: #4b5563; }
-.vt-menu__title--4k { color: #d94526; }
-.vt-menu__title--1080 { color: #16a34a; }
-.vt-menu__title--720 { color: #6366f1; }
-.vt-menu__title--480 { color: #0d9488; }
-.vt-menu__title--audio { color: #d97706; }
-.vt-menu__title--m3u8 { color: #2563eb; }
-.vt-menu__title--default { color: #4b5563; }
 .vt-menu__sep {
   height: 1px;
-  background: #eee;
-  margin: 4px 12px;
+  background: #eceef0;
+  margin: 3px 6px;
 }
 .vt-menu__foot {
   padding: 8px 14px;

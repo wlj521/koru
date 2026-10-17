@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { useModalBehavior } from '../composables/useModalBehavior'
 
 const emit = defineEmits<{ close: [] }>()
+
+const overlayRef = ref<HTMLElement | null>(null)
+
+// Esc 关闭 + Tab 焦点陷阱 + 关闭后焦点还原
+useModalBehavior({
+  container: () => overlayRef.value,
+  onEscape: () => emit('close'),
+})
 
 // ===== Tabs =====
 const activeTab = ref<'browser' | 'intercept'>('browser')
@@ -130,7 +139,7 @@ onMounted(async () => {
 
 <template>
   <Teleport to="body">
-    <div class="k-overlay" @click.self="emit('close')">
+    <div ref="overlayRef" class="k-overlay" @click.self="emit('close')">
       <section class="k-dialog k-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="options-title">
         <header class="k-dialog__header">
           <div class="k-dialog__icon">

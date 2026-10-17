@@ -62,21 +62,71 @@ const subtitleTracks = ref<SubtitleTrack[]>([])
 const subtitleEnabled = ref(false)
 const selectedSubtitleLangs = ref<string[]>([])
 
-// 自定义分类下拉
+// 分类下拉：菜单 teleport 到 body 并用固定定位。
+// 之前是绝对定位在 .w-body 里，而 .w-body 有 overflow-y:auto —— 菜单会被滚动容器直接裁掉，
+// 分类多的时候只能看到前几项。挂到 body 后它不再受裁剪，空间不够时向上展开。
+const categorySelectRef = ref<HTMLElement | null>(null)
 const categoryMenuOpen = ref(false)
+const categoryMenuStyle = ref<Record<string, string>>({})
+const CATEGORY_MENU_ITEM_HEIGHT = 34
+const CATEGORY_MENU_MAX_HEIGHT = 320
 
-function onDocumentClick() {
+function closeCategoryMenu() {
   categoryMenuOpen.value = false
 }
 
+function onDocumentClick() {
+  closeCategoryMenu()
+}
+
 function toggleCategoryMenu() {
-  categoryMenuOpen.value = !categoryMenuOpen.value
+  if (categoryMenuOpen.value) {
+    closeCategoryMenu()
+    return
+  }
+  const trigger = categorySelectRef.value?.querySelector<HTMLElement>('.w-select-trigger')
+  if (!trigger) return
+
+  const rect = trigger.getBoundingClientRect()
+  const viewportHeight = window.innerHeight
+  const estimated = Math.min(
+    categories.value.length * CATEGORY_MENU_ITEM_HEIGHT + 12,
+    CATEGORY_MENU_MAX_HEIGHT,
+  )
+  const spaceBelow = viewportHeight - rect.bottom - 10
+  const spaceAbove = rect.top - 10
+  // 下方放不下且上方更宽裕时向上展开，避免又贴着窗口底边被裁
+  const openUp = spaceBelow < estimated && spaceAbove > spaceBelow
+  const maxHeight = Math.max(140, Math.min(CATEGORY_MENU_MAX_HEIGHT, openUp ? spaceAbove : spaceBelow))
+
+  categoryMenuStyle.value = {
+    left: `${Math.round(rect.left)}px`,
+    width: `${Math.round(rect.width)}px`,
+    maxHeight: `${Math.round(maxHeight)}px`,
+    ...(openUp
+      ? { bottom: `${Math.round(viewportHeight - rect.top + 6)}px` }
+      : { top: `${Math.round(rect.bottom + 6)}px` }),
+  }
+  categoryMenuOpen.value = true
+}
+
+function onCategoryKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && categoryMenuOpen.value) {
+    event.stopPropagation()
+    closeCategoryMenu()
+  }
 }
 
 function selectCategory(item: string) {
   category.value = item
-  categoryMenuOpen.value = false
+  closeCategoryMenu()
   applyCategoryPath()
+}
+
+/** 打开「添加分类」层之前先收起下拉：它的 z-index 比分类层高，会浮在上面。 */
+function openCategoryDialogFromMenu() {
+  closeCategoryMenu()
+  openCategoryDialog()
 }
 
 const supportsSubtitles = computed(() => {
@@ -311,7 +361,7 @@ async function cancel() {
   }
 }
 
-const INITIAL_HEIGHT = 420
+const INITIAL_HEIGHT = 360
 
 async function resizeToFitContent() {
   await nextTick()
@@ -341,11 +391,16 @@ async function resizeToFitContent() {
 
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onCategoryKeydown)
+  // 窗口尺寸变了，固定定位的下拉位置就失效了，直接收起
+  window.addEventListener('resize', closeCategoryMenu)
   void loadPending().then(() => { void resizeToFitContent() })
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onCategoryKeydown)
+  window.removeEventListener('resize', closeCategoryMenu)
 })
 </script>
 
@@ -359,7 +414,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <form class="w-body" @submit.prevent="confirmDownload(true)">
+      <form class="w-body" @submit.prevent="confirmDownload(true)" @scroll="closeCategoryMenu">
         <div class="w-field">
           <span class="w-label">URL</span>
           <input :value="url" class="w-control mono" :title="url" readonly />
@@ -368,7 +423,7 @@ onBeforeUnmount(() => {
         <div class="w-field">
           <span class="w-label">分类</span>
           <div class="w-control-group">
-            <div class="w-select">
+            <div ref="categorySelectRef" class="w-select" :class="{ open: categoryMenuOpen }">
               <button
                 type="button"
                 class="w-select-trigger"
@@ -379,20 +434,8 @@ onBeforeUnmount(() => {
                 <span class="w-select-value">{{ category }}</span>
                 <span class="w-select-arrow"></span>
               </button>
-              <ul v-show="categoryMenuOpen" class="w-select-menu" role="listbox">
-                <li
-                  v-for="item in categories"
-                  :key="item"
-                  class="w-select-option"
-                  :class="{ selected: item === category }"
-                  role="option"
-                  @click.stop="selectCategory(item)"
-                >
-                  {{ item }}<span class="tick"></span>
-                </li>
-              </ul>
             </div>
-            <button class="w-icon-btn" type="button" title="添加分类" @click.stop="openCategoryDialog">+</button>
+            <button class="w-icon-btn" type="button" title="添加分类" @click.stop="openCategoryDialogFromMenu">+</button>
           </div>
         </div>
 
@@ -474,6 +517,28 @@ onBeforeUnmount(() => {
         </footer>
       </form>
     </div>
+
+    <!-- 分类菜单挂到 body：.w-body 有 overflow-y:auto，留在里面会被裁掉 -->
+    <Teleport to="body">
+      <ul
+        v-if="categoryMenuOpen"
+        class="w-select-menu w-select-menu--floating"
+        :style="categoryMenuStyle"
+        role="listbox"
+      >
+        <li
+          v-for="item in categories"
+          :key="item"
+          class="w-select-option"
+          :class="{ selected: item === category }"
+          role="option"
+          :aria-selected="item === category"
+          @click.stop="selectCategory(item)"
+        >
+          {{ item }}<span class="tick"></span>
+        </li>
+      </ul>
+    </Teleport>
   </main>
 </template>
 

@@ -1,12 +1,9 @@
 <script setup lang="ts">
+import { formatTime } from '../../utils/format'
+
 const props = defineProps<{ currentTime: number; duration: number }>()
 const emit = defineEmits<{ seek: [time: number] }>()
 
-function fmt(s: number): string {
-  if (!s || !isFinite(s)) return '0:00'
-  const m = Math.floor(s / 60)
-  return m + ':' + Math.floor(s % 60).toString().padStart(2, '0')
-}
 function onClick(e: MouseEvent) {
   const bar = e.currentTarget as HTMLDivElement
   if (!props.duration) return
@@ -19,8 +16,8 @@ function onDrag(e: MouseEvent) { if (e.buttons & 1) onClick(e) }
 <template>
   <div class="progress-section">
     <div class="progress-times">
-      <span>{{ fmt(currentTime) }}</span>
-      <span>{{ fmt(duration) }}</span>
+      <span>{{ formatTime(currentTime) }}</span>
+      <span>{{ formatTime(duration) }}</span>
     </div>
     <div class="progress-track" @mousedown="onClick" @mousemove="onDrag">
       <div class="progress-fill" :style="{ width: (duration > 0 ? (currentTime / duration) * 100 : 0) + '%' }"></div>

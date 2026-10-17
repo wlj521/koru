@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
           打开文件
         </button>
         <button type="button" role="menuitem" @click="runAction('reveal')">打开文件位置</button>
-        <button v-if="contextMenu.task && isAudioFilename(contextMenu.task.filename)" type="button" role="menuitem" @click="runAction('play')">
+        <button v-if="contextMenu.task && canOpenContextTask && isAudioFilename(contextMenu.task.filename)" type="button" role="menuitem" @click="runAction('play')">
           播放
         </button>
         <button v-if="contextMenu.task && isContextVideo" type="button" role="menuitem" @click="runAction('play-video')">

@@ -126,6 +126,32 @@ function createLocalTask(url: string, filename: string, savePath: string, platfo
   }
 }
 
+/** 浅比较两个任务快照。TaskRow 的字段都是标量，逐字段比较足够。 */
+function sameTask(a: TaskRow, b: TaskRow): boolean {
+  const keys = Object.keys(a) as Array<keyof TaskRow>
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key])
+}
+
+/**
+ * 复用上一次数组里"内容没变"的行对象。
+ *
+ * 主列表每 15 秒轮询一次 `list_tasks`。原先每次整体替换数组，所有行的 props 身份
+ * 都变，Vue 必须 patch 每一行（每行还要重算 fileKind）；任务没变化时也会连带让
+ * countByFilter 的缓存失效、分类树重新全表扫描。复用未变对象后，未变行直接跳过。
+ */
+function mergeTasks(previous: TaskRow[], next: TaskRow[]): TaskRow[] {
+  if (previous.length !== next.length) return next
+  let changed = false
+  const merged = next.map((task, index) => {
+    const old = previous[index]
+    // 同一位置 id 相同 + 内容相同 => 复用旧对象
+    if (old && old.id === task.id && sameTask(old, task)) return old
+    changed = true
+    return task
+  })
+  return changed ? merged : previous
+}
+
 export const useDownloadStore = defineStore('download', () => {
   const tasks = ref<TaskRow[]>([])
   const filter = ref('all')
@@ -137,6 +163,8 @@ export const useDownloadStore = defineStore('download', () => {
   let loadSeq = 0
   /** stopAutoRefresh 时置位，避免在途的 listen() 解析后漏掉解绑。 */
   let disposed = false
+  /** countByFilter 的结果按任务数组版本缓存：数组没变就不重复全表扫描。 */
+  const filterCountCache = new WeakMap<TaskRow[], Map<string, number>>()
 
   const filteredTasks = computed(() => {
     return tasks.value.filter(task => matchesFilter(task, filter.value))
@@ -165,7 +193,7 @@ export const useDownloadStore = defineStore('download', () => {
     isPreviewMode.value = false
     const next = await invoke<TaskRow[]>('list_tasks')
     if (seq !== loadSeq) return
-    tasks.value = next
+    tasks.value = mergeTasks(tasks.value, next)
     if (selectedTaskId.value && !tasks.value.some(task => task.id === selectedTaskId.value)) {
       selectedTaskId.value = null
     }
@@ -331,7 +359,17 @@ export const useDownloadStore = defineStore('download', () => {
   }
 
   function countByFilter(nextFilter: string) {
-    return tasks.value.filter(task => matchesFilter(task, nextFilter)).length
+    const source = tasks.value
+    let cache = filterCountCache.get(source)
+    if (!cache) {
+      cache = new Map()
+      filterCountCache.set(source, cache)
+    }
+    const cached = cache.get(nextFilter)
+    if (cached !== undefined) return cached
+    const count = source.filter(task => matchesFilter(task, nextFilter)).length
+    cache.set(nextFilter, count)
+    return count
   }
 
   return {

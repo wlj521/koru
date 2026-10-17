@@ -54,6 +54,9 @@ function connectNative() {
           [API_TOKEN_KEY]: msg.token,
           ...(Number.isFinite(port) && port > 0 ? { [API_PORT_KEY]: port } : {}),
         })
+      } else if (msg?.status === 'error') {
+        // 宿主明确回了错误（常见于 nmh 版本过旧 / 桌面端未运行）——别静默丢掉
+        reportAuthFailure(`native host error: ${msg.message || 'unknown'}`)
       }
     })
     port.onDisconnect.addListener(() => {
@@ -88,6 +91,32 @@ function postNativeMessage(message: unknown) {
   }
 }
 
+/** 鉴权/握手失败只提示一次，避免用户每点一次下载就弹一个通知。 */
+let authFailureNotified = false
+
+/**
+ * 把"连不上"和"401"变成用户看得见的东西。
+ *
+ * 这两类失败原先只进 console（AGENTS.md 记录过：nmh 未更新时所有请求静默 401，
+ * 表现就是"点下载没反应"）。至少给一个通知 + 带 tag 的日志，说明该查哪里。
+ */
+function reportAuthFailure(reason: string) {
+  console.error(`[Koru:auth] ${reason}`)
+  if (authFailureNotified) return
+  authFailureNotified = true
+  try {
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('tarui-extension-48.png'),
+      title: 'Koru 未完成握手',
+      message: '无法连接到 Koru。请确认桌面端已启动；开发环境请重新编译并替换 NativeMessagingHosts\\koru-nmh.exe。',
+      priority: 2,
+    })
+  } catch (error) {
+    console.warn('[Koru:auth] notification failed', error)
+  }
+}
+
 function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string; subtitles?: any[] }) {
   fetch(`${desktopApi()}/download`, {
     method: 'POST',
@@ -107,6 +136,9 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
       subtitleUrls: msg.subtitles ? JSON.stringify(msg.subtitles) : undefined,
     }),
   }).then((response) => {
+    if (response.status === 401) {
+      reportAuthFailure('desktop API rejected the token (HTTP 401)')
+    }
     if (!response.ok) {
       throw new Error(`desktop API returned ${response.status}`)
     }

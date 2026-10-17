@@ -110,7 +110,8 @@ function formatDate(value: string | null): string {
         {{ task.error_message }}
       </div>
 
-      <button v-if="isAudioFile" class="play-btn" type="button" @click="store.openPlayerWindow(task.id)">
+      <!-- 只有已完成的任务才可播放：未完成时 /serve 会返回 403，播放器只会黑屏 -->
+      <button v-if="isAudioFile && task.status === 'completed'" class="play-btn" type="button" @click="store.openPlayerWindow(task.id)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         播放
       </button>

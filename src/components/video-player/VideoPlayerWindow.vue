@@ -7,6 +7,7 @@ import { open, save } from '@tauri-apps/plugin-dialog'
 import { BaseDirectory, exists, mkdir, writeFile } from '@tauri-apps/plugin-fs'
 import { writeImage } from '@tauri-apps/plugin-clipboard-manager'
 import { serveUrlFor } from '../../composables/useApiCredentials'
+import { formatTime } from '../../utils/format'
 import VideoControls from './VideoControls.vue'
 import VideoPlaylistPanel from './VideoPlaylistPanel.vue'
 import VideoInfoPanel from './VideoInfoPanel.vue'
@@ -327,12 +328,6 @@ function cycleABLoop() {
   if (loopStart.value === null) setLoopStart()
   else if (loopEnd.value === null) setLoopEnd()
   else clearABLoop()
-}
-
-function formatTime(seconds: number) {
-  const minutes = Math.floor(seconds / 60)
-  const secs = Math.floor(seconds % 60)
-  return `${minutes}:${String(secs).padStart(2, '0')}`
 }
 
 function onKeyDown(event: KeyboardEvent) {

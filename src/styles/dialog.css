@@ -143,6 +143,12 @@
   cursor: not-allowed;
 }
 
+/* 键盘焦点可见 */
+.k-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* Primary — filled accent, matches ToolBar .tb-btn.primary */
 .k-btn--primary {
   color: var(--color-primary-text);

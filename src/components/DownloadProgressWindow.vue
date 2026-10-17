@@ -170,19 +170,17 @@ function formatSpeed(bytes: number) {
   return `${formatSize(bytes)}/秒`
 }
 
-function formatHlsDuration(seconds: number): string {
-  const total = Math.round(seconds)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return h > 0
-    ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-    : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
+/** 轮询与按钮触发的 loadTask 的序号，用于丢弃过期响应。 */
+let loadSeq = 0
 
 async function loadTask() {
+  // 轮询（800ms）与按钮触发的 loadTask 会并发。没有序号时，先发出的慢响应可能晚于
+  // 后发出的快响应落地，把新状态覆盖成旧快照（进度倒退、状态回退）。
+  // 与 stores/download.ts 的 loadTasks 用同一套写法。
+  const seq = ++loadSeq
   try {
     const next = await invoke<TaskRow | null>('get_task', { taskId })
+    if (seq !== loadSeq) return
     if (!next) {
       error.value = '任务记录不存在'
       return
@@ -213,7 +211,7 @@ async function loadTask() {
         void currentWindow.close()
       }, 500)
     }
-    void resizeToFitContent()
+    // 这里刻意不调 resizeToFitContent：进度变化不影响面板高度，见 layoutSignature。
   } catch (e) {
     error.value = String(e)
   }
@@ -266,12 +264,31 @@ async function resizeToFitContent() {
   }
 }
 
-watch(detailsVisible, () => { void resizeToFitContent() })
+/**
+ * 只有会改变面板高度的状态才需要重新量高。
+ *
+ * 原先每个轮询 tick（800ms）都 clone 整块 DOM 量 scrollHeight：一小时的下载约
+ * 4500 次 DOM 克隆 + 强制同步布局 + 两次窗口 IPC（scaleFactor/innerSize），而且
+ * 一旦高度变化 setSize+center 会让窗口反复漂移。任务进行中真正会变的只是文字
+ * 长度，不影响高度；高度只随这几个结构性的 v-if 变化。
+ */
+const layoutSignature = computed(() =>
+  [
+    task.value ? 1 : 0,
+    failureDetail.value ? 1 : 0,
+    isYoutubePhased.value ? 1 : 0,
+    detailsVisible.value ? 1 : 0,
+    error.value ? 1 : 0,
+  ].join('|'),
+)
+
+watch(layoutSignature, () => { void resizeToFitContent() })
 
 onMounted(() => {
-  void loadTask().then(() => { void resizeToFitContent() })
-  // 600ms 一次的 IPC + SQLite 查询对长任务负担偏重；800ms 对进度观感无差别。
+  // 首次量高由上面的 layoutSignature watch 触发（task 从空到有值）。
+  // 800ms 一次的 IPC + SQLite 查询对长任务负担偏重；再短对进度观感没有区别。
   timer = window.setInterval(loadTask, 800)
+  void loadTask()
 })
 
 onBeforeUnmount(() => {

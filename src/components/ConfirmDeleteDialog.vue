@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useModalBehavior } from '../composables/useModalBehavior'
 
 const props = defineProps<{
   /** 单删时传入被删任务的文件名;批量删时传空(用 count) */
@@ -22,11 +23,22 @@ const isBatch = computed(() => !props.filename && (props.count ?? 0) > 1)
 function confirm() {
   emit('confirm', deleteFiles.value)
 }
+
+const overlayRef = ref<HTMLElement | null>(null)
+const cancelRef = ref<HTMLButtonElement | null>(null)
+
+// Esc 关闭、Tab 不跑到遮罩后、关闭后焦点回到触发按钮。
+// 初始焦点给「取消」而不是删除按钮：破坏性操作不该是默认焦点。
+useModalBehavior({
+  container: () => overlayRef.value,
+  onEscape: () => emit('close'),
+  initialFocus: () => cancelRef.value,
+})
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="k-overlay" @click.self="emit('close')">
+    <div ref="overlayRef" class="k-overlay" @click.self="emit('close')">
       <section class="k-dialog k-dialog--sm" role="dialog" aria-modal="true" aria-label="确认删除">
         <header class="k-dialog__header">
           <h3 class="k-dialog__title">确认删除</h3>
@@ -49,7 +61,7 @@ function confirm() {
         </div>
 
         <footer class="k-dialog__footer">
-          <button class="k-btn" type="button" @click="emit('close')">取消</button>
+          <button ref="cancelRef" class="k-btn" type="button" @click="emit('close')">取消</button>
           <button class="k-btn k-btn--danger" type="button" @click="confirm">删除</button>
         </footer>
       </section>
