@@ -35,8 +35,17 @@ export function captureSourceRank(value?: string) {
 }
 
 export function isYoutubeMediaUrl(url: string) {
-  const lower = url.toLowerCase()
-  return lower.includes('googlevideo.com') || lower.includes('youtube.com/videoplayback')
+  // 必须按 hostname 判断：`https://evil.com/?u=googlevideo.com` 用子串匹配
+  // 会被误判成 YouTube 媒体流，进而被改写成页面 URL 下载到错误内容。
+  try {
+    const parsed = new URL(url)
+    const host = parsed.hostname.toLowerCase()
+    return host === 'googlevideo.com'
+      || host.endsWith('.googlevideo.com')
+      || (host.endsWith('.youtube.com') && parsed.pathname.startsWith('/videoplayback'))
+  } catch {
+    return false
+  }
 }
 
 export function youtubeMediaContainer(url: string, mimeType?: string) {
@@ -107,4 +116,34 @@ export function formatBytes(bytes?: number) {
     index += 1
   }
   return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`
+}
+
+/**
+ * 候选 URL 是否安全（防 SSRF）。
+ *
+ * 桌面端会用这个 URL 发请求，所以必须挡住指向本机 / 内网的地址：
+ * 页面上的 `video.src` 完全由页面控制，指向 `http://127.0.0.1:<port>/...`
+ * 就能让桌面端替它访问本地服务。
+ *
+ * 所有候选入口（平台 detail、DOM 发现的 `<video>`、DOWNLOAD_NOW）都要走这一套，
+ * 否则等于留了旁路。
+ */
+export function isSafeCandidateUrl(url: unknown): boolean {
+  if (typeof url !== 'string' || !url) return false
+  // YouTube 的 itag-only 候选使用这个合成 scheme，下载前会解析成真实页面 URL，
+  // 本身不会触发任何网络请求。
+  if (url.startsWith('koru://youtube-format/')) return true
+  let parsed: URL
+  try {
+    parsed = new URL(url, 'https://placeholder.invalid')
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0') return false
+  if (host === '::1' || host.startsWith('127.') || host.startsWith('169.254.')) return false
+  if (host.startsWith('10.') || host.startsWith('192.168.')) return false
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false
+  return true
 }

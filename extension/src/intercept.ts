@@ -1,9 +1,10 @@
 import {
-  DESKTOP_API, DISABLED_HOSTS_KEY, GLOBAL_INTERCEPT_KEY,
+  DISABLED_HOSTS_KEY, GLOBAL_INTERCEPT_KEY,
   DEFAULT_FILE_TYPES, BYPASS_TTL,
   cachedFileTypes, interceptEnabled, bypassUrls, disabledHosts, globalInterceptDisabled,
   setCachedFileTypes, setInterceptEnabled, setDisabledHosts, setGlobalInterceptDisabled,
   setDesktopAvailable,
+  authHeaders, desktopApi,
   Candidate,
 } from './types.js'
 
@@ -67,7 +68,7 @@ export async function checkTauriHealth(): Promise<boolean> {
   try {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 600)
-    const resp = await fetch(`${DESKTOP_API}/health`, { signal: controller.signal })
+    const resp = await fetch(`${desktopApi()}/health`, { signal: controller.signal })
     clearTimeout(timeout)
     if (resp.ok) { setDesktopAvailable(true); return true }
     setDesktopAvailable(false)
@@ -90,7 +91,7 @@ export function showNotification(title: string, message: string) {
 
 export async function syncFileTypes(): Promise<void> {
   try {
-    const resp = await fetch(`${DESKTOP_API}/api/file-types`)
+    const resp = await fetch(`${desktopApi()}/api/file-types`, { headers: authHeaders() })
     if (resp.ok) {
       const data = await resp.json()
       setCachedFileTypes(data.file_types || DEFAULT_FILE_TYPES)
@@ -137,9 +138,9 @@ export async function handleDownloadIntercept(item: chrome.downloads.DownloadIte
 
   let sent = false
   try {
-    const resp = await fetch(`${DESKTOP_API}/download`, {
+    const resp = await fetch(`${desktopApi()}/download`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     })
     sent = resp.ok

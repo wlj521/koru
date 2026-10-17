@@ -1,11 +1,12 @@
 import {
-  NATIVE_HOST, DESKTOP_API, GLOBAL_INTERCEPT_KEY, DISABLED_HOSTS_KEY,
+  NATIVE_HOST, GLOBAL_INTERCEPT_KEY, DISABLED_HOSTS_KEY,
   Candidate, tabCandidates, tabAudioCandidates,
   requestHeadersById, globalInterceptDisabled,
   setGlobalInterceptDisabled, disabledHosts,
   interceptEnabled, desktopAvailable, setDesktopAvailable,
   bypassUrls, BYPASS_TTL,
   persistTabMaps, rehydrateTabMaps,
+  API_TOKEN_KEY, API_PORT_KEY, authHeaders, desktopApi, setApiCredentials, apiToken,
 } from './types.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
@@ -31,6 +32,7 @@ import {
   bestYoutubeAudioForVideo, findMatchingNetworkCandidate,
   enrichDownloadMessage,
 } from './candidates.js'
+import { isSafeCandidateUrl } from './shared-candidate-utils.js'
 
 // ===== Native messaging =====
 
@@ -43,7 +45,17 @@ function connectNative() {
   try {
     const port = chrome.runtime.connectNative(NATIVE_HOST)
     nativePort = port
-    port.onMessage.addListener((msg) => console.log('NMH:', msg))
+    port.onMessage.addListener((msg: { status?: string; message?: string; token?: string }) => {
+      // 握手响应携带令牌与端口，立即落缓存
+      if (msg?.status === 'ok' && typeof msg.token === 'string' && msg.token) {
+        const port = Number(msg.message)
+        setApiCredentials(msg.token, Number.isFinite(port) && port > 0 ? port : 0)
+        void chrome.storage.local.set({
+          [API_TOKEN_KEY]: msg.token,
+          ...(Number.isFinite(port) && port > 0 ? { [API_PORT_KEY]: port } : {}),
+        })
+      }
+    })
     port.onDisconnect.addListener(() => {
       const lastError = chrome.runtime.lastError
       if (lastError?.message) {
@@ -77,9 +89,9 @@ function postNativeMessage(message: unknown) {
 }
 
 function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string; subtitles?: any[] }) {
-  fetch(`${DESKTOP_API}/download`, {
+  fetch(`${desktopApi()}/download`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       url: msg.url,
       filename: msg.filename,
@@ -122,7 +134,10 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
 
 function connectSse(delay = 1000) {
   try {
-    const es = new EventSource(`${DESKTOP_API}/api/events`)
+    // EventSource 不能自定义请求头，令牌走查询参数；服务端两种都接受。
+    const es = new EventSource(
+      `${desktopApi()}/api/events${apiToken ? `?token=${encodeURIComponent(apiToken)}` : ''}`,
+    )
     es.addEventListener('file_types_changed', () => { syncFileTypes() })
     es.onopen = () => { delay = 1000; setDesktopAvailable(true) }
     es.onerror = () => {
@@ -240,6 +255,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'DOWNLOAD_NOW') {
     if (globalInterceptDisabled || isHostDisabled(sender.tab?.url)) return false
     if (msg.url?.startsWith('blob:')) return false  // blob: URL 无法下载，忽略
+    // content script 也在出口做过校验，这里再挡一次：SW 是真正发请求的地方，
+    // 不能只信任消息发送方（content script 运行在页面上下文，可被页面影响）。
+    if (!isSafeCandidateUrl(msg.url) || (msg.audioUrl && !isSafeCandidateUrl(msg.audioUrl))) {
+      return false
+    }
     const download = enrichDownloadMessage(msg)
     if (download.source === 'youtube') {
       const isMediaUrl = isYoutubeMediaRequest(download.url)
@@ -338,9 +358,9 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (tab?.url) { body.pageUrl = tab.url; body.referer = tab.url }
 
   try {
-    await fetch(`${DESKTOP_API}/download`, {
+    await fetch(`${desktopApi()}/download`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     })
     // 防止 onDeterminingFilename 拦截器重复触发
@@ -485,15 +505,38 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     if (isHostDisabled(item.finalUrl || item.url)) { suggest(); return }
     if (!interceptEnabled) { suggest(); return }
 
-    // Fast-path: if desktop is known to be offline, skip interception immediately
-    // to avoid blocking the browser download with an async health check.
-    if (!desktopAvailable) { suggest(); return }
-
-    // File type check is handled inside handleDownloadIntercept (with re-sync)
+    // 不要用 desktopAvailable 做门禁：它是 service worker 内存里的变量，
+    // SW 被回收后必然回到 false，而 SSE 也要等重连才置 true——
+    // 这段时间里桌面端明明在线，拦截却是关闭的。
+    // handleDownloadIntercept 内部本来就会做一次带超时的健康检查，
+    // 离线时它会自己降级放行，这里的快速判断纯属多余且有害。
     handleDownloadIntercept(item, suggest)
   })
   return true  // tell Chrome: suggest will be called asynchronously
 })
+
+// ===== Local API credentials =====
+
+/** 从 storage 恢复上次的令牌与端口，避免每次 SW 唤醒都要等握手。 */
+function restoreApiCredentials() {
+  chrome.storage.local.get([API_TOKEN_KEY, API_PORT_KEY], (stored) => {
+    void chrome.runtime.lastError
+    const token = typeof stored[API_TOKEN_KEY] === 'string' ? stored[API_TOKEN_KEY] : ''
+    const port = Number(stored[API_PORT_KEY])
+    if (token) setApiCredentials(token, Number.isFinite(port) && port > 0 ? port : 0)
+  })
+}
+
+/** 通过 Native Messaging 向宿主索取最新令牌。拿不到就继续用缓存值。 */
+async function handshake() {
+  const port = nativePort || connectNative()
+  if (!port) return
+  try {
+    port.postMessage({ type: 'handshake' })
+  } catch {
+    nativePort = null
+  }
+}
 
 // ===== Initialize (runs on every worker startup, including wake from suspension) =====
 loadStorageState()
@@ -502,6 +545,9 @@ setupStorageListener()
 // onInstalled/onStartup only fire at install/browser-launch, NOT when an event
 // revives a suspended worker — so this MUST live at module top level.
 rehydrateTabMaps()
+// 恢复上次握手的令牌，然后重新握手拿最新的（桌面端重启后令牌可能变化）。
+restoreApiCredentials()
+void handshake()
 syncFileTypes()
 connectSse()
 checkTauriHealth()

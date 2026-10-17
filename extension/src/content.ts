@@ -3,7 +3,7 @@ import { BUTTON_CLASS, MENU_CLASS } from './content-types.js'
 import type { PlatformVideoDetail } from './content-types.js'
 import { injectStyles } from './content-styles.js'
 import { youtubePageUrl, youtubePageKey } from './youtube-helpers.js'
-import { isLikelyAudioUrl, isYoutubeMediaUrl, formatBytes } from './shared-candidate-utils.js'
+import { isLikelyAudioUrl, isYoutubeMediaUrl, formatBytes, isSafeCandidateUrl } from './shared-candidate-utils.js'
 import {
   youtubeDetailCache, currentYouTubeVideoId, currentYouTubePageUrl, currentYouTubePageKey,
   youtubePageCandidate, cacheYoutubeDetail,
@@ -119,25 +119,6 @@ function restoreYoutubeDetailFromSession() {
 // page-supplied value (see candidatesFromPlatformDetail).
 const MAX_PLATFORM_FORMATS = 60
 const MAX_PLATFORM_SUBTITLES = 40
-
-function isSafeCandidateUrl(url: unknown): boolean {
-  if (typeof url !== 'string' || !url) return false
-  // YouTube itag-only formats use this synthetic scheme; it is resolved to the
-  // real page URL before any download, so it never triggers a fetch itself.
-  if (url.startsWith('koru://youtube-format/')) return true
-  let parsed: URL
-  try { parsed = new URL(url, window.location.href) } catch { return false }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-  // Block SSRF to loopback / link-local / private ranges. Real media CDNs are
-  // public; the desktop app's own localhost API is called directly by the service
-  // worker, not via a candidate URL, so this never affects legitimate downloads.
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0') return false
-  if (host === '::1' || host.startsWith('127.') || host.startsWith('169.254.')) return false
-  if (host.startsWith('10.') || host.startsWith('192.168.')) return false
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false
-  return true
-}
 
 function sanitizePlatformDetail(detail: PlatformVideoDetail): PlatformVideoDetail | null {
   if (!detail || typeof detail !== 'object') return null
@@ -282,7 +263,13 @@ async function refreshCandidates() {
     }
   }
 
-  const nextCandidates = [...byKey.values()]
+  const nextCandidates = [...byKey.values()].filter(candidate =>
+    // 统一出口校验：平台 detail、DOM 发现的 <video src>、网络捕获都可能带进
+    // 页面可控的 URL（例如指向 127.0.0.1 的地址），必须在这里一次性挡掉，
+    // 而不是只在某一个来源上校验。
+    isSafeCandidateUrl(candidate.url)
+    && (!candidate.audioUrl || isSafeCandidateUrl(candidate.audioUrl)),
+  )
   candidates = platform === 'youtube'
     ? sortCandidateOptions(filterYoutubeCandidatesForCurrentPage(nextCandidates), platform)
     : sortCandidateOptions(nextCandidates, platform)

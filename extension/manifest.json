@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Koru",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9Xgyhnt7BQMM/cQAHWnozapbc/tN/3p3HP+S+bxpz7PBLklZoGMqHUBl/2lo79t9dfxoijWsONBKin8mfuia5ZM15rMVUrrH53fIKNvfe5POr0XqVEKq5GU9c4rb+GCxsQQtx5z5IW2UGD2WueIikLFc7t3wDHHTDsrsno38bOLEezIWscEghaBjRBf+2VAOnPlFrfgH4ViQuX4pGU88aybrEEArCqFf8brQ+WoT0trQcbXiCeua/1Qdc97tyFzWxM433nyrkSUhDRKYeWVvIediV/lacTr8GQZPYYDYpp6jT3Djf8Zqm+hSW8dQo/sq39LjBr9J63kAmFm78UmcQwIDAQAB",
   "description": "YouTube, Bilibili, Douyin, Xiaohongshu, Kuaishou, TikTok下载工具",
   "permissions": ["storage", "nativeMessaging", "webRequest", "contextMenus", "downloads", "notifications"],
@@ -12,7 +12,18 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "*://*.bilibili.com/*",
+        "*://*.douyin.com/*",
+        "*://*.iesdouyin.com/*",
+        "*://*.xiaohongshu.com/*",
+        "*://youtube.com/*",
+        "*://*.youtube.com/*",
+        "*://youtu.be/*",
+        "*://*.kuaishou.com/*",
+        "*://*.gifshow.com/*",
+        "*://*.tiktok.com/*"
+      ],
       "js": ["dist/platforms.js"],
       "run_at": "document_start",
       "world": "MAIN"

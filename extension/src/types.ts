@@ -1,4 +1,5 @@
 export const NATIVE_HOST = 'com.koru.native'
+// 端口以握手结果为准（desktopApi()），这里只保留默认值。
 export const DESKTOP_API = 'http://127.0.0.1:17320'
 export const DISABLED_HOSTS_KEY = 'disabledHosts'
 export const GLOBAL_INTERCEPT_KEY = 'globalInterceptDisabled'
@@ -92,11 +93,35 @@ export let interceptEnabled = true
 export const bypassUrls = new Map<string, number>()
 export const BYPASS_TTL = 30_000
 
-// Cached desktop availability — updated by SSE connection and health checks.
-// Used as an instant gate in onDeterminingFilename to avoid blocking browser
-// downloads while waiting for a health-check timeout when desktop is offline.
+// 最近一次健康探测 / SSE 连接的结果。**只用于状态展示与诊断**，
+// 不要拿它决定「是否拦截下载」——service worker 随时会被回收，
+// 这个值随之归零，用作门禁会导致桌面端在线时拦截失效。
 export let desktopAvailable = false
 
 export function setCachedFileTypes(value: string[]) { cachedFileTypes = value }
 export function setInterceptEnabled(value: boolean) { interceptEnabled = value }
 export function setDesktopAvailable(value: boolean) { desktopAvailable = value }
+
+// ===== Local API token =====
+// 本地 API 除 /health 外都要求令牌。令牌经 Native Messaging 的 handshake 取得
+// （只对本扩展可见），缓存在 storage.local 以便 service worker 重启后复用。
+export const API_TOKEN_KEY = 'apiToken'
+export const API_PORT_KEY = 'apiPort'
+
+export let apiToken = ''
+export let apiPort = 17320
+
+export function setApiCredentials(token: string, port: number) {
+  apiToken = token
+  if (port > 0) apiPort = port
+}
+
+/** 组装带令牌的请求头。 */
+export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  return apiToken ? { ...extra, 'X-Koru-Token': apiToken } : { ...extra }
+}
+
+/** 本地 API 基址（端口以握手得到的为准）。 */
+export function desktopApi(): string {
+  return `http://127.0.0.1:${apiPort}`
+}
