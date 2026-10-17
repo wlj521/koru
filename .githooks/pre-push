@@ -1,0 +1,13 @@
+#!/bin/sh
+# 推送前跑与 AGENTS.md「Development Commands」一致的本地校验。
+#
+# 仓库托管在 Gitee，没有 CI，这是唯一的自动护栏。启用方式：
+#   pnpm hooks:install   （等价于 git config core.hooksPath .githooks）
+#   git push --no-verify （临时跳过）
+#
+# 注意边界：这些检查只覆盖编译期与类型问题，抓不到行为回归。
+# 涉及下载、IPC、鉴权或布局的改动仍然必须实际启动应用验证（见 AGENTS.md）。
+set -e
+
+echo "[koru] pre-push: pnpm verify ..."
+pnpm verify

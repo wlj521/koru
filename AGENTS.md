@@ -38,6 +38,7 @@ This file provides guidance to AI coding agents when working with code in this r
 | Extension build | `cd extension && pnpm build` |
 | Extension 同步到运行时目录 | `powershell -File scripts/sync-extension.ps1` |
 | NMH build | `cd nmh && cargo build --release` |
+| **全部检查（一条命令）** | `pnpm verify`（vue-tsc + 扩展 tsc + 两个 clippy + 两个 crate 的测试） |
 
 ## Project Structure
 
@@ -110,6 +111,7 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 ## Build & Release
 
 - `pnpm build:release` 会先清空 `release/` 目录，再构建并复制安装包和扩展
+- 版本号有 **6 处**（根 `package.json`、`extension/package.json`、`extension/manifest.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`nmh/Cargo.toml`）。用 `pnpm version:sync [x.y.z]`（不带参数则以根 `package.json` 为准）同步，`build:release` 会先跑 `--check` 断言一致
 - 安装包支持中文：NSIS（`SimpChinese` + `English`）、MSI（`zh-CN`）
 - 产品名 `Koru`（无空格），安装目录为 `%LOCALAPPDATA%\Koru`
 

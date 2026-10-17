@@ -1,7 +1,7 @@
 {
   "name": "koru",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,14 @@
     "tauri": "tauri",
     "build:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1",
     "extension:build": "cd extension && pnpm build",
-    "extension:sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-extension.ps1"
+    "extension:sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-extension.ps1",
+    "verify": "pnpm run verify:web && pnpm run verify:extension && pnpm run verify:rust && pnpm run verify:test",
+    "verify:web": "vue-tsc --noEmit",
+    "verify:extension": "cd extension && npx tsc --noEmit",
+    "verify:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path nmh/Cargo.toml --all-targets -- -D warnings",
+    "verify:test": "cargo test --manifest-path src-tauri/Cargo.toml --lib && cargo test --manifest-path nmh/Cargo.toml",
+    "version:sync": "node scripts/sync-version.mjs",
+    "hooks:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-hooks.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",
