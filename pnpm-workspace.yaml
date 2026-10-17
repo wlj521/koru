@@ -1,9 +1,10 @@
 packages:
   - '.'
 
-settings:
-  # 关闭 pnpm 11 的最小发布时间检查(@babel v8 等新发布的依赖不会触发拒绝)
-  minimumReleaseAge: 0
+# 关闭 pnpm 11 的最小发布时间检查（@babel v8 等新发布的依赖不会触发拒绝）。
+# 注意：这是 pnpm-workspace.yaml 的顶层键，不要再套一层 `settings:`——
+# 该字段不被识别，配置会被静默忽略并打印 warning。
+minimumReleaseAge: 0
 
 allowBuilds:
   # 允许 sharp 运行构建脚本(图像处理需要)
