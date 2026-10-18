@@ -271,6 +271,21 @@ pub(crate) fn native_manifest_path() -> PathBuf {
 mod tests {
     use super::*;
 
+    /// 卸载脚本按产品名删除数据目录（`$LOCALAPPDATA\Koru`）。目录名一旦和
+    /// `tauri.conf.json` 的 productName 分叉，卸载就会留下 tasks.db（内含明文
+    /// Cookie）和 api-token.txt。这里把两者钉在一起。
+    #[test]
+    fn data_dir_name_matches_the_product_name() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json"))
+            .expect("parse tauri.conf.json");
+        let product_name = conf["productName"].as_str().expect("productName");
+        assert_eq!(
+            koru_data_dir().file_name().and_then(|n| n.to_str()),
+            Some(product_name),
+            "数据目录名必须与 productName 一致，否则卸载脚本删不到它"
+        );
+    }
+
     #[test]
     fn is_ytdlp_intermediate_matches_only_strict_pattern() {
         for name in [

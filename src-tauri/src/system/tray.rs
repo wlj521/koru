@@ -50,7 +50,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
         "pause_all" => {
             let state = app.state::<AppState>();
             if let Err(error) = pause_all_downloads(state.inner()) {
-                eprintln!("pause all downloads from tray failed: {error}");
+                log::error!("pause all downloads from tray failed: {error}");
             }
         }
         // 退出前把运行中的任务置取消并标 paused：进程被直接结束，下载线程不会再有
@@ -58,7 +58,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
         "quit" => {
             let state = app.state::<AppState>();
             if let Err(error) = state.pause_all_running() {
-                eprintln!("pause downloads before quit failed: {error}");
+                log::error!("pause downloads before quit failed: {error}");
             }
             app.exit(0);
         }

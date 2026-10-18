@@ -365,28 +365,28 @@ pub(crate) async fn download_one_segment(
     let result = async {
         let mut stream = resp.bytes_stream();
 
-            // 加密分片：整段缓冲密文后**原地**解密（见 decrypt_aes128_cbc_in_place），
-            // 只保留一份缓冲区；非加密流：边收边写，不整段驻留内存。
-            let written = if let Some(key) = encryption_key {
-                let mut buf = Vec::new();
-                while let Some(chunk) = stream.next().await {
-                    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                        return Err(crate::download::types::paused_error());
-                    }
-                    buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
+        // 加密分片：整段缓冲密文后**原地**解密（见 decrypt_aes128_cbc_in_place），
+        // 只保留一份缓冲区；非加密流：边收边写，不整段驻留内存。
+        let written = if let Some(key) = encryption_key {
+            let mut buf = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err(crate::download::types::paused_error());
                 }
-                // BYTERANGE 的 length 是**密文**字节数（区间作用于 URL 资源），解密去 PKCS7
-                // 填充后必然更短，所以这里校验密文长度，不能拿明文长度去比。
-                if let Some(length) = expected_len {
-                    if buf.len() as u64 != length {
-                        return Err(format!("分片不完整(密文): {}/{length} 字节", buf.len()));
-                    }
+                buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
+            }
+            // BYTERANGE 的 length 是**密文**字节数（区间作用于 URL 资源），解密去 PKCS7
+            // 填充后必然更短，所以这里校验密文长度，不能拿明文长度去比。
+            if let Some(length) = expected_len {
+                if buf.len() as u64 != length {
+                    return Err(format!("分片不完整(密文): {}/{length} 字节", buf.len()));
                 }
-                let mut data = decrypt_aes128_cbc_in_place(buf, key, encryption_iv, index)?;
-                if let Some(length) = expected_len {
-                    // BYTERANGE：CDN 忽略 Range 时 data 是整个文件，截断到本段长度。
-                    data.truncate((data.len() as u64).min(length) as usize);
-                }
+            }
+            let mut data = decrypt_aes128_cbc_in_place(buf, key, encryption_iv, index)?;
+            if let Some(length) = expected_len {
+                // BYTERANGE：CDN 忽略 Range 时 data 是整个文件，截断到本段长度。
+                data.truncate((data.len() as u64).min(length) as usize);
+            }
             let mut file = tokio::fs::File::create(&tmp_path)
                 .await
                 .map_err(|e| format!("创建临时文件: {e}"))?;
@@ -874,7 +874,8 @@ fn compute_segment_iv(iv_hex: Option<&str>, segment_index: usize) -> Result<[u8;
     Ok(iv)
 }
 
-#[cfg(test)]mod tests {
+#[cfg(test)]
+mod tests {
     use super::*;
 
     #[test]
@@ -1272,8 +1273,8 @@ fn compute_segment_iv(iv_hex: Option<&str>, segment_index: usize) -> Result<[u8;
             prev = b;
         }
 
-        let decrypted = decrypt_aes128_cbc_in_place(ciphertext, &key, None, index)
-            .expect("in-place decrypt");
+        let decrypted =
+            decrypt_aes128_cbc_in_place(ciphertext, &key, None, index).expect("in-place decrypt");
         assert_eq!(decrypted, plaintext);
     }
 }

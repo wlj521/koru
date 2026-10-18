@@ -37,8 +37,14 @@ urlencoding = "2"
 aes = "0.8"
 hex = "0.4"
 webview2-com = "0.38"
+tauri-plugin-log = "2.10.1"
+log = "0.4.34"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 # 下载前查可用磁盘空间（GetDiskFreeSpaceExW）
-windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_Foundation",
+    "Win32_System_Threading",
+] }

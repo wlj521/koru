@@ -23,7 +23,7 @@ pub fn load_or_create() -> String {
         std::fs::create_dir_all(parent).ok();
     }
     if std::fs::write(&path, &token).is_err() {
-        eprintln!("[api] 无法写入令牌文件，本次运行使用临时令牌（扩展需重新获取）");
+        log::error!("[api] 无法写入令牌文件，本次运行使用临时令牌（扩展需重新获取）");
     }
     token
 }

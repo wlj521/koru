@@ -46,7 +46,7 @@ fn client_for_proxy(proxy_url: Option<&str>) -> Result<reqwest::Client, String> 
         Some(proxy_url) => match reqwest::Proxy::all(proxy_url) {
             Ok(proxy) => builder.proxy(proxy),
             Err(e) => {
-                eprintln!("[proxy] 代理配置 {proxy_url} 无法使用({e})，改用直连");
+                log::warn!("[proxy] 代理配置 {proxy_url} 无法使用({e})，改用直连");
                 builder.no_proxy()
             }
         },
@@ -106,13 +106,13 @@ where
         Ok(response) => {
             // 只做一次性兜底，不把代理"记仇"：真需要代理的站点（YouTube）可能只是
             // 抖一下，记下来会让后续 60 秒全部直连失败。重试一次的代价只是一次本地 RTT。
-            eprintln!("[proxy] {reason}（代理 {proxy}）；{url} 由直连取回");
+            log::info!("[proxy] {reason}（代理 {proxy}）；{url} 由直连取回");
             Ok(response)
         }
         Err(retry_detail) => match attempt {
             // 代理回了网关错误：仍把原始响应交给上层，行为与不做兜底时一致
             Ok(response) => {
-                eprintln!("[proxy] {reason}（代理 {proxy}），直连重试也失败({retry_detail})");
+                log::warn!("[proxy] {reason}（代理 {proxy}），直连重试也失败({retry_detail})");
                 Ok(response)
             }
             Err(error) => Err(request_error(
@@ -559,7 +559,10 @@ mod tests {
             Some("bytes=1234-")
         );
         // 普通站点首包不带 Range
-        assert_eq!(initial_media_range_value("https://example.com/a.zip", 0), None);
+        assert_eq!(
+            initial_media_range_value("https://example.com/a.zip", 0),
+            None
+        );
         // 普通站点续传仍要带 Range
         assert_eq!(
             initial_media_range_value("https://example.com/a.zip", 42).as_deref(),
@@ -613,12 +616,17 @@ mod tests {
         let started = std::time::Instant::now();
         let result = tokio::time::timeout(
             CONNECT_TIMEOUT + std::time::Duration::from_secs(5),
-            send_media_request(&client, "test", "http://192.0.2.1:9/x", |c| c.get("http://192.0.2.1:9/x")),
+            send_media_request(&client, "test", "http://192.0.2.1:9/x", |c| {
+                c.get("http://192.0.2.1:9/x")
+            }),
         )
         .await;
 
         let elapsed = started.elapsed();
-        assert!(result.is_ok(), "请求应在建连超时内失败，实际挂起到 {elapsed:?}");
+        assert!(
+            result.is_ok(),
+            "请求应在建连超时内失败，实际挂起到 {elapsed:?}"
+        );
         assert!(result.unwrap().is_err(), "不可达地址必须返回错误");
         assert!(
             elapsed < CONNECT_TIMEOUT + std::time::Duration::from_secs(3),

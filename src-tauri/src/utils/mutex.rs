@@ -8,7 +8,7 @@ pub trait SafeLock<T> {
 impl<T> SafeLock<T> for Mutex<T> {
     fn safe_lock(&self) -> MutexGuard<'_, T> {
         self.lock().unwrap_or_else(|poisoned| {
-            eprintln!("[mutex] recovering from poisoned state");
+            log::warn!("[mutex] recovering from poisoned state");
             poisoned.into_inner()
         })
     }

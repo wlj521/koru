@@ -75,8 +75,15 @@ pub(crate) async fn run_task_transcode(
     let serve_state = state.inner().clone();
 
     tauri::async_runtime::spawn(async move {
-        let result =
-            transcode_job(&ffmpeg_bin, &input, &mode, &job_id, Arc::clone(&cancel), &app).await;
+        let result = transcode_job(
+            &ffmpeg_bin,
+            &input,
+            &mode,
+            &job_id,
+            Arc::clone(&cancel),
+            &app,
+        )
+        .await;
 
         jobs.safe_lock().remove(&job_id);
 
@@ -253,7 +260,11 @@ fn build_output_path(input: &Path, mode: &str) -> Result<PathBuf, String> {
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "output".into());
-    let ext = if mode == "extract_audio" { "mp3" } else { "mp4" };
+    let ext = if mode == "extract_audio" {
+        "mp3"
+    } else {
+        "mp4"
+    };
 
     let mut candidate = dir.join(format!("{stem}.{ext}"));
     let mut n = 1;
@@ -436,7 +447,10 @@ where
         }
     }
 
-    let status = child.wait().await.map_err(|e| format!("ffmpeg wait: {e}"))?;
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("ffmpeg wait: {e}"))?;
 
     // 取消导致的失败不当作错误上抛（外层按 cancelled 处理）。
     if cancel.load(Ordering::SeqCst) {
@@ -449,7 +463,11 @@ where
         } else {
             format!("\n{}", stderr_lines.join("\n"))
         };
-        return Err(format!("ffmpeg failed (exit {:?}){}", status.code(), detail));
+        return Err(format!(
+            "ffmpeg failed (exit {:?}){}",
+            status.code(),
+            detail
+        ));
     }
     Ok(())
 }
@@ -486,7 +504,9 @@ mod tests {
             .join("..")
             .join("ffmpeg")
             .join("ffmpeg.exe");
-        candidate.is_file().then(|| candidate.to_string_lossy().into_owned())
+        candidate
+            .is_file()
+            .then(|| candidate.to_string_lossy().into_owned())
     }
 
     /// 取消必须真的杀掉 ffmpeg 并让函数返回，而不是留下一个还在跑的子进程。

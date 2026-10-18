@@ -126,7 +126,10 @@ mod tests {
         for text in ["pending", "downloading", "paused", "completed", "failed"] {
             let parsed: TaskStatus =
                 serde_json::from_str(&format!("\"{text}\"")).expect("deserialize");
-            assert_eq!(serde_json::to_string(&parsed).unwrap(), format!("\"{text}\""));
+            assert_eq!(
+                serde_json::to_string(&parsed).unwrap(),
+                format!("\"{text}\"")
+            );
         }
     }
 }

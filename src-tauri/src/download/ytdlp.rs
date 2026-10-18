@@ -369,10 +369,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
             for line in reader.lines() {
                 match line {
                     Ok(line) => {
-                        eprintln!("{}", line);
+                        log::debug!("{line}");
                     }
                     Err(err) => {
-                        eprintln!("stderr read error: {}", err);
+                        log::warn!("stderr read error: {err}");
                         break;
                     }
                 }
@@ -760,7 +760,7 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
         std::thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
-                eprintln!("[generic-ytdlp] {}", line);
+                log::debug!("[generic-ytdlp] {line}");
             }
         })
     });
@@ -867,11 +867,9 @@ pub(crate) async fn list_youtube_subtitles(
     // 否则同一 runtime 上的分片下载与进度上报都会被卡住。
     let page_url = page_url.to_string();
     let request_headers = request_headers.map(str::to_string);
-    tokio::task::spawn_blocking(move || {
-        run_yt_dlp_list_subs(&page_url, request_headers.as_deref())
-    })
-    .await
-    .map_err(|e| format!("yt-dlp list-subs join: {e}"))?
+    tokio::task::spawn_blocking(move || run_yt_dlp_list_subs(&page_url, request_headers.as_deref()))
+        .await
+        .map_err(|e| format!("yt-dlp list-subs join: {e}"))?
 }
 
 fn run_yt_dlp_list_subs(
