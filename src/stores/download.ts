@@ -235,6 +235,27 @@ export const useDownloadStore = defineStore('download', () => {
     }
   }
 
+  /**
+   * 批量删除。逐条 `deleteTask` 会发 N 次 IPC，且每次都替换 `tasks` 数组，
+   * 让 `filteredTasks` 重算、`filterCountCache` 整体失效、整表重渲染——
+   * 几百个任务时界面会卡住几分钟。这里一次 IPC，前端只刷新一次。
+   *
+   * 返回仍未能删除的 id：文件被占用的任务后端会拒绝，不能从列表里抹掉。
+   */
+  async function deleteTasks(taskIds: number[], deleteFiles = false): Promise<number[]> {
+    let failed: number[] = []
+    if (!isPreviewMode.value && hasTauriRuntime()) {
+      failed = await invoke<number[]>('delete_tasks', { taskIds, deleteFiles })
+    }
+
+    const removed = new Set(taskIds.filter(id => !failed.includes(id)))
+    tasks.value = tasks.value.filter(task => !removed.has(task.id))
+    if (selectedTaskId.value !== null && removed.has(selectedTaskId.value)) {
+      selectedTaskId.value = filteredTasks.value[0]?.id ?? tasks.value[0]?.id ?? null
+    }
+    return failed
+  }
+
   async function pauseTask(taskId: number) {
     if (!isPreviewMode.value && hasTauriRuntime()) {
       await invoke('pause_task', { taskId })
@@ -427,6 +448,7 @@ export const useDownloadStore = defineStore('download', () => {
     loadTasks,
     addTask,
     deleteTask,
+    deleteTasks,
     deleteSelectedTask,
     pauseTask,
     resumeTask,

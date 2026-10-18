@@ -20,9 +20,13 @@ const tree: TreeNode[] = [
     children: [
       { key: 'archive', label: '压缩文件', icon: 'archive' },
       { key: 'document', label: '文档', icon: 'document' },
+      { key: 'image', label: '图片', icon: 'image' },
       { key: 'music', label: '音乐', icon: 'music' },
       { key: 'program', label: '程序', icon: 'program' },
       { key: 'video', label: '视频', icon: 'video' },
+      // `taskKindOf` 对未知扩展名返回 'file'（.torrent/.srt/无扩展名直链）。
+      // 没有这个节点时，这类任务只计入「全部任务」，任何子分类都点不到。
+      { key: 'file', label: '其他', icon: 'file' },
     ],
   },
 ]
@@ -105,6 +109,15 @@ function toggleNode(key: string) {
                 </svg>
                 <svg v-else-if="child.icon === 'video'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>
+                </svg>
+                <svg v-else-if="child.icon === 'image'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/>
+                  <circle cx="8.5" cy="8.5" r="1.5"/>
+                  <path d="M21 15l-5-5L5 21"/>
+                </svg>
+                <svg v-else-if="child.icon === 'file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <path d="M14 2v6h6"/>
                 </svg>
               </span>
               <span class="nav-label-text">{{ child.label }}</span>
@@ -333,6 +346,8 @@ function toggleNode(key: string) {
 .nav-icon.folder { color: var(--color-primary); }
 .nav-icon.archive { color: var(--color-tree-archive); }
 .nav-icon.document { color: var(--color-tree-document); }
+.nav-icon.image { color: var(--color-file-image); }
+.nav-icon.file { color: var(--color-text-muted); }
 .nav-icon.music { color: var(--color-tree-music); }
 .nav-icon.program { color: var(--color-tree-program); }
 .nav-icon.video { color: var(--color-tree-video); }

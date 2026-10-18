@@ -15,16 +15,16 @@
     "extension:sync": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-extension.ps1",
     "verify": "pnpm run verify:web && pnpm run verify:extension && pnpm run verify:rust && pnpm run verify:test && pnpm run verify:version",
     "verify:web": "vue-tsc --noEmit",
-    "verify:extension": "cd extension && pnpm run build",
-    "verify:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path nmh/Cargo.toml --all-targets -- -D warnings",
-    "verify:test": "cargo test --manifest-path src-tauri/Cargo.toml --lib && cargo test --manifest-path nmh/Cargo.toml",
+    "verify:extension": "cd extension && pnpm run build && pnpm test",
+    "verify:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check && cargo fmt --manifest-path nmh/Cargo.toml -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path nmh/Cargo.toml --all-targets -- -D warnings",
+    "verify:test": "cargo test --manifest-path src-tauri/Cargo.toml --lib && cargo test --manifest-path nmh/Cargo.toml && vitest run",
     "verify:version": "node scripts/sync-version.mjs --check",
     "version:sync": "node scripts/sync-version.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",
     "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-fs": "^2.5.1",
@@ -42,6 +42,7 @@
     "sharp": "^0.35.3",
     "typescript": "^6.0.3",
     "vite": "^8.0.13",
+    "vitest": "^5.0.5",
     "vue-tsc": "^3.3.0"
   }
 }

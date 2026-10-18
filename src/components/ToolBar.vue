@@ -61,8 +61,11 @@ async function confirmDeleteAll(deleteFiles: boolean) {
   busyDeletingAll.value = true
   try {
     const taskIds = store.tasks.map(task => task.id)
-    for (const id of taskIds) {
-      await store.deleteTask(id, deleteFiles)
+    const failed = await store.deleteTasks(taskIds, deleteFiles)
+    if (failed.length > 0) {
+      // 文件仍被占用（下载刚被取消、ffmpeg 还没退出）时后端会拒绝删除，
+      // 这些任务留在列表里，提示用户稍后重试。
+      reportIpcError('删除部分任务', `${failed.length} 个任务正在停止中，请稍后重试`)
     }
   } finally {
     busyDeletingAll.value = false
