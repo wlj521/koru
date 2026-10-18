@@ -882,8 +882,12 @@ Section Uninstall
     DeleteRegKey /ifempty HKCU "${MANUKEY}"
 
     SetShellVarContext current
-    RmDir /r "$APPDATA\${BUNDLEID}"
-    RmDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    ; 数据目录按**产品名**命名，不是 bundle id：DB 在 $APPDATA\Koru\tasks.db
+    ; （lib.rs 的 dirs_next::data_dir），令牌/扩展在 $LOCALAPPDATA\Koru
+    ; （utils/path.rs 的 koru_data_dir）。原先删的是 $APPDATA\com.koru.desktop，
+    ; 那个目录根本不存在——卸载后 tasks.db（含明文 Cookie）与 api-token.txt 会永远留下。
+    RmDir /r "$APPDATA\${PRODUCTNAME}"
+    RmDir /r "$LOCALAPPDATA\${PRODUCTNAME}"
   ${EndIf}
 
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL

@@ -2,6 +2,19 @@
 ; Browser integration hooks for Tauri NSIS installer
 
 
+; Native Messaging Host 由浏览器启动并**常驻**：Chrome 拉起 koru-nmh.exe 后会一直
+; 持有进程等待扩展消息。安装程序覆盖这个 exe 时 Windows 会拒绝写入，`File` 会弹出
+; 「无法打开要写入的文件 / 中止·重试·忽略」。这里在拷贝前先结束它——Chrome 下次
+; 发消息时会按注册表路径重新拉起，不需要用户手动做什么。
+!macro NSIS_HOOK_PREINSTALL
+  ; 用绝对路径：安装程序不一定继承完整的 PATH（尤其是从资源管理器启动时）。
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${NATIVE_HOST_EXE}"'
+  Pop $0
+  ; 进程不存在时 taskkill 返回非 0，属正常情况，不提示。
+  ; 稍等文件句柄释放，否则紧接着的 File 仍可能撞上占用。
+  Sleep 300
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ; --- Extension (version-gated copy) ---
   IfFileExists "$LOCALAPPDATA\Koru\Extension\version.txt" 0 _ext_copy
