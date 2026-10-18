@@ -71,13 +71,11 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     // Screenshot capture and jsmediatags' XHR need these headers, so Range is allowed
     // and range headers are exposed.
     let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::predicate(|origin, _parts| is_trusted_origin(origin)))
+        .allow_origin(AllowOrigin::predicate(|origin, _parts| {
+            is_trusted_origin(origin)
+        }))
         .allow_methods([Method::GET, Method::POST])
-        .allow_headers([
-            header::CONTENT_TYPE,
-            header::RANGE,
-            api_token_header_name(),
-        ])
+        .allow_headers([header::CONTENT_TYPE, header::RANGE, api_token_header_name()])
         .expose_headers([
             header::CONTENT_RANGE,
             header::CONTENT_LENGTH,
@@ -94,7 +92,7 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     let (listener, bound_port) = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
         Ok(listener) => (listener, port),
         Err(error) => {
-            eprintln!("[api] port {port} unavailable ({error}), using an ephemeral port");
+            log::warn!("[api] port {port} unavailable ({error}), using an ephemeral port");
             let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
                 .await
                 .expect("failed to bind fallback loopback port");
@@ -133,7 +131,7 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     let server_addr = addr.clone();
     tokio::spawn(async move {
         if let Err(e) = axum::serve(listener, app).await {
-            eprintln!("[api] server on {server_addr} stopped: {e}");
+            log::error!("[api] server on {server_addr} stopped: {e}");
         }
     });
 
@@ -197,12 +195,16 @@ fn publish_credentials(port: u16, token: &str) {
     });
 }
 
+/// 该端点是否接受 `?token=`。
+///
+/// 只有「调用方无法设置请求头」的两个端点需要：`<video src>` 与 EventSource。
+/// 放宽到其它端点会让令牌进入 DOM、代理日志与崩溃转储。
+fn allows_query_token(path: &str) -> bool {
+    matches!(path, "/serve" | "/api/events")
+}
+
 /// 校验令牌。`/health` 保持开放，供扩展在未拿到令牌时探测服务是否在线。
-async fn require_api_token(
-    State(token): State<String>,
-    req: Request,
-    next: Next,
-) -> Response {
+async fn require_api_token(State(token): State<String>, req: Request, next: Next) -> Response {
     if req.uri().path() == "/health" {
         return next.run(req).await;
     }
@@ -215,11 +217,18 @@ async fn require_api_token(
         .headers()
         .get(API_TOKEN_HEADER)
         .and_then(|value| value.to_str().ok());
-    // SSE 由 EventSource 发起，无法自定义请求头，改为接受查询参数
+    // 查询参数只给无法自定义请求头的两个端点：`<video src>`（/serve）和
+    // EventSource（/api/events）。其余端点必须走请求头——URL 里的令牌会进
+    // DOM、代理日志和崩溃转储。
     let provided = provided.or_else(|| {
-        req.uri()
-            .query()
-            .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("token=")))
+        if !allows_query_token(req.uri().path()) {
+            return None;
+        }
+        req.uri().query().and_then(|query| {
+            query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("token="))
+        })
     });
     if crate::api::token::matches(&token, provided) {
         return next.run(req).await;
@@ -388,9 +397,10 @@ async fn list_tasks(State(api): State<DesktopApiState>) -> impl IntoResponse {
     // (or a writer mid-commit) does not block a tokio worker or the download tasks
     // that contend for the same store mutex.
     let store = api.state.store.clone();
-    let tasks = tokio::task::spawn_blocking(move || store.safe_lock().list_tasks().unwrap_or_default())
-        .await
-        .unwrap_or_default();
+    let tasks =
+        tokio::task::spawn_blocking(move || store.safe_lock().list_tasks().unwrap_or_default())
+            .await
+            .unwrap_or_default();
 
     // Merge with real-time progress from yt-dlp stderr parsing
     let realtime = api.state.task_progress.safe_lock();
@@ -467,7 +477,10 @@ async fn serve_file(
     if !api.state.is_servable(&path) {
         // 这类 403 只会在"文件确实存在、任务也已完成，但没登记进白名单"时出现，
         // 之前完全静默，只能靠播放器黑屏去猜。留一行日志，便于定位漏登记的分支。
-        eprintln!("[api] /serve denied (not servable): {}", path.to_string_lossy());
+        log::warn!(
+            "[api] /serve denied (not servable): {}",
+            path.to_string_lossy()
+        );
         return (StatusCode::FORBIDDEN, "path is not servable").into_response();
     }
     let metadata = match tokio::fs::metadata(&path).await {
@@ -597,10 +610,55 @@ mod serve_tests {
         assert_eq!(bytes.len(), 2);
     }
 
+    /// `?token=` 只给两个「无法自定义请求头」的端点用：`<video src>` 和
+    /// EventSource。其余端点必须走 `X-Koru-Token`——否则令牌会出现在 DOM、
+    /// 代理日志、崩溃转储和用户截图里。
+    #[test]
+    fn query_token_is_only_accepted_for_streaming_endpoints() {
+        assert!(allows_query_token("/serve"));
+        assert!(allows_query_token("/api/events"));
+        // 这些端点都能设置请求头，没有理由接受 URL 里的令牌。
+        assert!(!allows_query_token("/download"));
+        assert!(!allows_query_token("/tasks"));
+        assert!(!allows_query_token("/api/file-types"));
+        assert!(!allows_query_token("/health"));
+    }
+
     #[tokio::test]
     async fn open_ended_body_streams_to_eof() {
         let body = limited_body(std::io::Cursor::new(vec![0x47u8; 1024]), 1024);
         let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
         assert_eq!(bytes.len(), 1024);
+    }
+
+    /// 跨端契约：扩展与 nmh 发来的 JSON 必须能被 `DownloadRequest` 原样接住。
+    /// 这条测试是 nmh 静默丢 `outputFormat`/`subtitleUrls` 那次缺陷的护栏——
+    /// serde 默认忽略未知字段，漏字段不会报错，只能靠断言关键字段非 None 发现。
+    #[test]
+    fn download_request_accepts_extension_and_nmh_payloads() {
+        // 扩展主路径（service.ts:133-146）+ intercept.ts 多带的 mimeType
+        let payload = serde_json::json!({
+            "url": "https://x/a.mp4",
+            "filename": "a.mp4",
+            "platform": "bilibili",
+            "pageUrl": "https://x/page",
+            "audioUrl": "https://x/a.m4a",
+            "requestHeaders": { "cookie": "k=v" },
+            "audioRequestHeaders": { "referer": "https://x" },
+            "referer": "https://x/page",
+            "formatSelector": "bestvideo",
+            "contentLength": 123,
+            "outputFormat": "mp3",
+            "subtitleUrls": "[]",
+            "subtitleLangs": "zh",
+            // intercept.ts 会多带这个键，必须被容忍
+            "mimeType": "video/mp4"
+        });
+        let req: DownloadRequest =
+            serde_json::from_value(payload).expect("extension payload must deserialize");
+        assert_eq!(req.output_format.as_deref(), Some("mp3"));
+        assert_eq!(req.subtitle_urls.as_deref(), Some("[]"));
+        assert_eq!(req.subtitle_langs.as_deref(), Some("zh"));
+        assert_eq!(req.audio_url.as_deref(), Some("https://x/a.m4a"));
     }
 }

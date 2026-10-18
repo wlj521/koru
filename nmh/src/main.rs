@@ -27,6 +27,12 @@ struct BrowserMessage {
     format_selector: Option<String>,
     #[serde(rename = "contentLength")]
     content_length: Option<u64>,
+    #[serde(rename = "outputFormat")]
+    output_format: Option<String>,
+    #[serde(rename = "subtitleUrls")]
+    subtitle_urls: Option<String>,
+    #[serde(rename = "subtitleLangs")]
+    subtitle_langs: Option<String>,
     referer: Option<String>,
     candidates: Option<Vec<Candidate>>,
     // 扩展发的是 camelCase 的 tabId（service.ts:281）；字段名不一致时 Option
@@ -127,12 +133,13 @@ fn parse_port_file(contents: &str) -> Option<(u16, String)> {
 
 fn read_port_file() -> Result<(u16, String), String> {
     let port_path = std::env::temp_dir().join("koru-port.txt");
-    let contents = std::fs::read_to_string(&port_path).map_err(|_| "Tauri not running".to_string())?;
+    let contents =
+        std::fs::read_to_string(&port_path).map_err(|_| "Tauri not running".to_string())?;
     parse_port_file(&contents).ok_or_else(|| "invalid port".to_string())
 }
 
-fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
-    let body = serde_json::json!({
+fn download_body(msg: &BrowserMessage) -> serde_json::Value {
+    serde_json::json!({
         "url": msg.url,
         "filename": msg.filename,
         "platform": msg.platform,
@@ -142,8 +149,15 @@ fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
         "audioRequestHeaders": msg.audio_request_headers,
         "formatSelector": msg.format_selector,
         "contentLength": msg.content_length,
+        "outputFormat": msg.output_format,
+        "subtitleUrls": msg.subtitle_urls,
+        "subtitleLangs": msg.subtitle_langs,
         "referer": msg.referer,
-    });
+    })
+}
+
+fn forward_to_tauri(msg: &BrowserMessage) -> Result<(), String> {
+    let body = download_body(msg);
 
     let post = || {
         let (port, token) = read_port_file()?;
@@ -286,7 +300,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_message, parse_port_file};
+    use super::{download_body, parse_message, parse_port_file};
 
     /// 端口文件是两行（port + token）。曾经这里把整份内容 parse 成 u16，
     /// 导致 `tauri_health_ok` 恒为 false、`wait_for_tauri` 白等 15 秒后失败。
@@ -338,7 +352,8 @@ mod tests {
                 }
             ]
         }"#;
-        let msg = parse_message(payload.as_bytes()).expect("extension candidates payload must parse");
+        let msg =
+            parse_message(payload.as_bytes()).expect("extension candidates payload must parse");
         assert_eq!(msg.msg_type, "candidates");
         assert_eq!(msg.tab_id, Some(7));
         let candidates = msg.candidates.expect("candidates should be present");
@@ -353,8 +368,9 @@ mod tests {
     /// filename/mime_type/source 缺失时不应让整条消息失败（防御性默认值）。
     #[test]
     fn candidate_missing_optional_fields_use_defaults() {
-        let msg = parse_message(br#"{"type":"candidates","candidates":[{"url":"https://x/a.mp4"}]}"#)
-            .expect("candidate with only url must parse");
+        let msg =
+            parse_message(br#"{"type":"candidates","candidates":[{"url":"https://x/a.mp4"}]}"#)
+                .expect("candidate with only url must parse");
         let candidate = &msg.candidates.expect("candidates should be present")[0];
         assert_eq!(candidate.filename, "");
         assert_eq!(candidate.mime_type, "");
@@ -365,5 +381,68 @@ mod tests {
     #[test]
     fn malformed_json_returns_error() {
         assert!(parse_message(b"{not json").is_err());
+    }
+
+    /// 契约测试：扩展 fallback 会发 outputFormat / subtitleUrls（service.ts:170），
+    /// 宿主转发给桌面 API 的 body 必须把它们带上。serde 默认忽略未知字段，
+    /// 漏一个字段不会报错——只会让 B站 mp3 请求退回页面 URL、字幕永不下载。
+    #[test]
+    fn forwards_output_format_and_subtitles() {
+        let payload = r#"{
+            "type": "download",
+            "url": "https://x/a.mp4",
+            "outputFormat": "mp3",
+            "subtitleUrls": "[{\"lang\":\"zh\",\"url\":\"https://x/zh.vtt\"}]",
+            "subtitleLangs": "zh"
+        }"#;
+        let msg = parse_message(payload.as_bytes()).expect("download payload must parse");
+        let body = download_body(&msg);
+        assert_eq!(body["outputFormat"], "mp3");
+        assert_eq!(
+            body["subtitleUrls"],
+            "[{\"lang\":\"zh\",\"url\":\"https://x/zh.vtt\"}]"
+        );
+        assert_eq!(body["subtitleLangs"], "zh");
+    }
+
+    /// 桌面 API 的 DownloadRequest（server.rs:38-56）接受的键，宿主必须原样转发。
+    /// 这里逐一断言，避免以后再加字段时又漏掉一处。
+    #[test]
+    fn forwards_every_field_desktop_api_accepts() {
+        let payload = r#"{
+            "type": "download",
+            "url": "https://x/a.mp4",
+            "filename": "a.mp4",
+            "platform": "bilibili",
+            "pageUrl": "https://x/page",
+            "audioUrl": "https://x/a.m4a",
+            "requestHeaders": {"cookie": "k=v"},
+            "audioRequestHeaders": {"referer": "https://x"},
+            "formatSelector": "bestvideo",
+            "contentLength": 123,
+            "referer": "https://x/page",
+            "outputFormat": "mp3",
+            "subtitleUrls": "[]",
+            "subtitleLangs": "zh"
+        }"#;
+        let msg = parse_message(payload.as_bytes()).expect("download payload must parse");
+        let body = download_body(&msg);
+        for key in [
+            "url",
+            "filename",
+            "platform",
+            "pageUrl",
+            "audioUrl",
+            "requestHeaders",
+            "audioRequestHeaders",
+            "formatSelector",
+            "contentLength",
+            "referer",
+            "outputFormat",
+            "subtitleUrls",
+            "subtitleLangs",
+        ] {
+            assert!(body.get(key).is_some(), "body must carry `{key}`");
+        }
     }
 }
