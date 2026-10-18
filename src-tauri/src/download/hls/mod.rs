@@ -19,7 +19,7 @@ use crate::download::http::{apply_media_headers, media_http_client};
 use crate::download::types::{DownloadProgress, DownloadResult};
 use crate::task::store::TaskRow;
 use crate::utils::mutex::SafeLock;
-use crate::utils::path::{segment_dir_path, sidecar_path};
+use crate::utils::path::{ensure_free_space, segment_dir_path, sidecar_path};
 use crate::AppState;
 
 /// 判断该任务是否应走 HLS（m3u8）下载通道。
@@ -83,10 +83,7 @@ pub(crate) async fn download_hls_with_ffmpeg(
     // AES-128 加密流 → 下载密钥后走并发下载 + 解密
     let encryption_key: Option<Vec<u8>> = if playlist.has_encryption {
         if let Some(ref key_url) = playlist.encryption_key_url {
-            Some(
-                fetch_encryption_key(&client, key_url, platform, referer, request_headers)
-                    .await?,
-            )
+            Some(fetch_encryption_key(&client, key_url, platform, referer, request_headers).await?)
         } else {
             return Err("HLS 流标记为加密但未找到密钥 URL".to_string());
         }
@@ -110,6 +107,12 @@ pub(crate) async fn download_hls_with_ffmpeg(
             .store
             .safe_lock()
             .update_total_size(task.id, estimated_total)?;
+    }
+
+    // 分片 + 合并副本同时存在，峰值约为文件大小的两倍。缺了这一步，5GB 的 4K
+    // HLS 要下几十分钟，直到最后合并才发现磁盘不够，而且数 GB 分片残留在盘上。
+    if estimated_total > 0 {
+        ensure_free_space(destination, peak_disk_need(estimated_total))?;
     }
 
     // 2) 并发下载分片到临时目录。
@@ -237,10 +240,16 @@ async fn fetch_encryption_key(
     referer: Option<&str>,
     request_headers: Option<&str>,
 ) -> Result<Vec<u8>, String> {
-    let resp = apply_media_headers(client.get(key_url), key_url, platform, referer, request_headers)
-        .send()
-        .await
-        .map_err(|e| format!("获取加密密钥失败: {e}"))?;
+    let resp = apply_media_headers(
+        client.get(key_url),
+        key_url,
+        platform,
+        referer,
+        request_headers,
+    )
+    .send()
+    .await
+    .map_err(|e| format!("获取加密密钥失败: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("获取加密密钥 HTTP {}", resp.status()));
     }
@@ -707,7 +716,10 @@ async fn download_hls_with_ffmpeg_native(
     });
 
     // 等待 ffmpeg 完成。
-    let status = child.wait().await.map_err(|e| format!("ffmpeg 等待: {e}"))?;
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("ffmpeg 等待: {e}"))?;
     let _ = monitor.await;
     if let Some(task) = stderr_task {
         let _ = task.await;
@@ -724,12 +736,17 @@ async fn download_hls_with_ffmpeg_native(
         return Err(format!(
             "ffmpeg HLS 下载失败 (exit {:?}): {}",
             status.code(),
-            if stderr_tail.is_empty() { "无 stderr 输出" } else { &stderr_tail }
+            if stderr_tail.is_empty() {
+                "无 stderr 输出"
+            } else {
+                &stderr_tail
+            }
         ));
     }
 
     // 成功后替换目标文件（Windows 上 rename 不能覆盖已存在文件）。
-    crate::utils::path::replace_file(&part_path, destination).await
+    crate::utils::path::replace_file(&part_path, destination)
+        .await
         .map_err(|e| format!("finalize hls output: {e}"))?;
 
     // 完成上报：用最终文件实际大小。
@@ -762,10 +779,33 @@ async fn download_hls_with_ffmpeg_native(
     Ok(DownloadResult::Completed(final_bytes))
 }
 
+/// 下载 HLS 需要的峰值磁盘空间：全部分片 + 合并出的副本。
+/// 用 saturating_mul 而非 `* 2`：极大值回绕成小数会让预检形同虚设。
+fn peak_disk_need(file_size: u64) -> u64 {
+    file_size.saturating_mul(2)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HLS 的峰值占用是「全部分片 + 合并副本」≈ 2 倍文件大小。
+    /// 预检若只按 1 倍算，5GB 的视频会在合并阶段才失败。
+    #[test]
+    fn hls_peak_disk_need_is_twice_the_file_size() {
+        assert_eq!(peak_disk_need(0), 0);
+        assert_eq!(peak_disk_need(1), 2);
+        assert_eq!(
+            peak_disk_need(5 * 1024 * 1024 * 1024),
+            10 * 1024 * 1024 * 1024
+        );
+    }
+
+    /// 极大值不能溢出回绕成一个很小的数（那会让预检形同虚设）。
+    #[test]
+    fn hls_peak_disk_need_saturates_instead_of_overflowing() {
+        assert_eq!(peak_disk_need(u64::MAX), u64::MAX);
+    }
 
     fn parse(text: &str) -> types::HlsPlaylist {
         let rt = tokio::runtime::Builder::new_current_thread()

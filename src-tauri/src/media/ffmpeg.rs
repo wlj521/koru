@@ -97,6 +97,10 @@ impl Ffmpeg {
         let mut cmd = Command::new(&self.bin);
         #[cfg(target_os = "windows")]
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+                                        // 下载任务被 abort 时，tokio 只 drop 掉 `Child`，默认**不杀进程**——
+                                        // ffmpeg 会变成孤儿继续写目标文件，用户看到的是「任务停了但磁盘还在动」。
+                                        // 正常取消路径会显式 kill，这里兜住 abort / panic / 提前 return 的情况。
+        cmd.kill_on_drop(true);
         cmd
     }
 
@@ -332,6 +336,81 @@ impl Ffmpeg {
 #[cfg(test)]
 mod tests {
     use super::Ffmpeg;
+
+    /// 进程是否仍存在。
+    ///
+    /// 用 `OpenProcess` 而不是 `tasklist`：后者每次要起一个进程、耗时上百毫秒，
+    /// 轮询几十次会把测试拖到几十秒，正好拖过子进程自然结束的时间点，
+    /// 于是测试会在「进程自己跑完了」的情况下假通过。
+    fn process_is_alive(pid: u32) -> bool {
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+            use windows_sys::Win32::System::Threading::{
+                GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+            };
+            // SAFETY: 只查询进程状态，句柄立即关闭。
+            unsafe {
+                let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if handle.is_null() {
+                    return false;
+                }
+                let mut code = 0u32;
+                let ok = GetExitCodeProcess(handle, &mut code) != 0;
+                CloseHandle(handle);
+                ok && code == STILL_ACTIVE as u32
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        }
+    }
+
+    /// 下载任务被 abort 时，tokio 只会 drop 掉 `Child`，**不会**杀进程——
+    /// ffmpeg 会变成孤儿继续写目标文件。`kill_on_drop(true)` 让 drop 也杀进程。
+    ///
+    /// 用一个长 sleep 模拟 ffmpeg：drop 之后该 pid 必须已经不存在。
+    #[tokio::test]
+    async fn dropping_a_spawned_child_kills_the_process() {
+        let ffmpeg = Ffmpeg {
+            // 绝对路径：Git Bash 的 PATH 里有同名程序，会抢在系统程序之前。
+            bin: if cfg!(windows) {
+                r"C:\Windows\System32\PING.EXE"
+            } else {
+                "sleep"
+            }
+            .to_string(),
+        };
+        let mut cmd = ffmpeg.new_command();
+        // 必须真的跑几十秒：若子进程秒退，这条测试会在什么都没验证的情况下通过。
+        // 直接调 PING.EXE（不经 shell），避免 `>` 被当成参数。
+        #[cfg(windows)]
+        cmd.args(["-n", "30", "127.0.0.1"]);
+        #[cfg(not(windows))]
+        cmd.arg("30");
+
+        let child = cmd.spawn().expect("spawn test child");
+        let pid = child.id().expect("child should have a pid");
+        // 先确认它真的活着，否则「drop 后进程没了」可能只是它自己秒退了。
+        assert!(process_is_alive(pid), "测试子进程应当仍在运行");
+        drop(child);
+
+        // drop 是同步的，但进程退出需要一点时间；轮询确认它确实没了。
+        let mut dead = false;
+        for _ in 0..50 {
+            if !process_is_alive(pid) {
+                dead = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(dead, "drop 之后子进程 {pid} 仍在运行（会成为孤儿）");
+    }
 
     /// 固定 120 秒对大文件偏紧：10GB 的 4K 文件在机械盘 / 杀软扫描下 remux
     /// 可能超过 120s，被误判成超时后整单退化。超时应当随输入大小放宽。

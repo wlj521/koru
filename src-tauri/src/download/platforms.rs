@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -114,11 +114,18 @@ pub(crate) async fn download_youtube_stream_pair(
     let task_id = task.id;
     let video_temp_for_progress = video_temp.clone();
     let audio_temp_for_progress = audio_temp.clone();
+    let cancel_for_progress = Arc::clone(&cancel);
     let progress_handle = tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(400));
         let mut last_sqlite_total: u64 = 0;
         loop {
             interval.tick().await;
+            // 必须能自己退出：外层 abort() 只 drop 这个 future 的外壳，一旦
+            // 走到 5 秒超时的 abort 分支，这个循环会以 400ms 间隔永久跑下去，
+            // 每轮两次 metadata + 两次 SQLite 写，还永久占一个 worker。
+            if progress_loop_should_stop(&cancel_for_progress) {
+                break;
+            }
             let video_size = tokio::fs::metadata(&video_temp_for_progress)
                 .await
                 .map(|m| m.len())
@@ -539,6 +546,11 @@ pub(crate) fn extract_bilibili_subtitles(
         .collect()
 }
 
+/// 进度轮询是否该退出。抽成函数是为了让「循环有退出条件」这件事可被单测锁定。
+fn progress_loop_should_stop(cancel: &AtomicBool) -> bool {
+    cancel.load(Ordering::SeqCst)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,6 +562,18 @@ mod tests {
             codecid,
             bandwidth: 0,
         }
+    }
+
+    /// 进度轮询必须能被取消信号终止。原先循环没有任何退出条件，靠外层
+    /// `abort()` 停——但 `tauri::async_runtime` 的 abort 只 drop 外层 future，
+    /// 不会传播到裸 `tokio::spawn` 出来的子任务，于是 5 秒超时后它以 400ms
+    /// 间隔永久跑下去，还永久占一个 tokio worker。
+    #[test]
+    fn progress_poll_stops_when_download_is_cancelled() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        assert!(!progress_loop_should_stop(&cancel));
+        cancel.store(true, Ordering::SeqCst);
+        assert!(progress_loop_should_stop(&cancel));
     }
 
     /// 回归：未登录 / 部分稿件会出现"1080p 只有 AVC、720p 才有 AV1"。
