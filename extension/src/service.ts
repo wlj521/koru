@@ -7,7 +7,9 @@ import {
   bypassUrls, BYPASS_TTL,
   persistTabMaps, rehydrateTabMaps,
   API_TOKEN_KEY, API_PORT_KEY, authHeaders, desktopApi, setApiCredentials, apiToken,
+  setAuthFailureHandler,
 } from './types.js'
+import { buildDownloadRequest } from './download-request.js'
 import {
   isBypassed, isHostDisabled, hostFromUrl,
   persistDisabledHosts, loadStorageState, setupStorageListener,
@@ -130,20 +132,7 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
     // 桌面端没起/端口被占时不要让请求悬着，6 秒后回到 Native Messaging 兜底。
     signal: AbortSignal.timeout(6000),
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({
-      url: msg.url,
-      filename: msg.filename,
-      platform: msg.platform,
-      pageUrl: msg.pageUrl,
-      audioUrl: msg.audioUrl,
-      requestHeaders: msg.requestHeaders,
-      audioRequestHeaders: msg.audioRequestHeaders,
-      referer: msg.referer,
-      formatSelector: msg.formatSelector,
-      contentLength: msg.contentLength,
-      outputFormat: msg.outputFormat,
-      subtitleUrls: msg.subtitles ? JSON.stringify(msg.subtitles) : undefined,
-    }),
+    body: JSON.stringify(buildDownloadRequest(msg)),
   }).then((response) => {
     if (response.status === 401) {
       reportAuthFailure('desktop API rejected the token (HTTP 401)')
@@ -403,12 +392,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 
   const filename = inferFilenameFromLink(linkUrl, info.selectionText)
-  const body: Record<string, unknown> = {
+  const body = buildDownloadRequest({
     url: linkUrl,
     platform: 'browser',
-  }
-  if (filename) body.filename = filename
-  if (tab?.url) { body.pageUrl = tab.url; body.referer = tab.url }
+    filename,
+    pageUrl: tab?.url,
+    referer: tab?.url,
+  })
 
   try {
     await fetch(`${desktopApi()}/download`, {
@@ -605,6 +595,10 @@ function refreshDesktopSession() {
   void handshake()
   connectSse()
 }
+
+// intercept.ts 的下载接管路径遇到 401 时走这里：与 DOWNLOAD_NOW 路径共用同一套
+// 通知 + 会话刷新，避免两条路径的鉴权处理分叉。
+setAuthFailureHandler(reportAuthFailure)
 
 // ===== Initialize (runs on every worker startup, including wake from suspension) =====
 loadStorageState()

@@ -125,3 +125,20 @@ export function authHeaders(extra?: Record<string, string>): Record<string, stri
 export function desktopApi(): string {
   return `http://127.0.0.1:${apiPort}`
 }
+
+// ===== 鉴权失败回调 =====
+// 401 意味着「桌面端在运行，但令牌已过期」，必须重新握手。刷新逻辑住在
+// service.ts（依赖握手/SSE 的模块级状态），而 intercept.ts 又会被 service.ts
+// 导入——直接互相 import 会形成循环依赖。这里只放一个钩子：service.ts 启动时
+// 注册实现，intercept.ts 在 401 时调用。
+type AuthFailureHandler = (reason: string) => void
+let authFailureHandler: AuthFailureHandler | null = null
+
+export function setAuthFailureHandler(handler: AuthFailureHandler) {
+  authFailureHandler = handler
+}
+
+/** 通知「令牌被拒」。未注册时静默——单测和 content script 环境没有 service 侧实现。 */
+export function notifyAuthFailure(reason: string) {
+  authFailureHandler?.(reason)
+}

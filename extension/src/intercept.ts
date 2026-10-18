@@ -5,8 +5,10 @@ import {
   setCachedFileTypes, setInterceptEnabled, setDisabledHosts, setGlobalInterceptDisabled,
   setDesktopAvailable,
   authHeaders, desktopApi,
+  notifyAuthFailure,
   Candidate,
 } from './types.js'
+import { buildDownloadRequest } from './download-request.js'
 
 export function isBypassed(url: string): boolean {
   const expireAt = bypassUrls.get(url)
@@ -126,15 +128,16 @@ export async function handleDownloadIntercept(item: chrome.downloads.DownloadIte
   chrome.downloads.cancel(item.id, () => { void chrome.runtime.lastError })
 
   const referer = item.referrer || ''
-  const body: Record<string, unknown> = {
+  // 统一构造：浏览器接管只有基础字段（没有音视频双流、字幕、转码），
+  // 但键名与其它两条路径共用同一份定义，避免各拼各的。
+  const body = buildDownloadRequest({
     url: item.finalUrl || item.url,
     platform: 'browser',
-  }
-  const filename = extractFilename(item)
-  if (filename) body.filename = filename
-  if (item.mime) body.mimeType = item.mime
-  if (referer) { body.pageUrl = referer; body.referer = referer }
-  if (item.fileSize > 0) body.contentLength = item.fileSize
+    filename: extractFilename(item),
+    pageUrl: referer || undefined,
+    referer: referer || undefined,
+    contentLength: item.fileSize > 0 ? item.fileSize : undefined,
+  })
 
   let sent = false
   try {
@@ -144,6 +147,11 @@ export async function handleDownloadIntercept(item: chrome.downloads.DownloadIte
       body: JSON.stringify(body),
     })
     sent = resp.ok
+    // 401 = 桌面端在跑但令牌过期。必须重新握手，否则每次下载都会静默降级成
+    // 浏览器接管，而提示还会把用户引向「Koru 可能未正常运行」这个错误方向。
+    if (resp.status === 401) {
+      notifyAuthFailure('desktop API rejected the token (HTTP 401)')
+    }
   } catch {
     sent = false
   }

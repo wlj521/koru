@@ -5,11 +5,13 @@
   "scripts": {
     "build": "tsc --noEmit && node esbuild.mjs",
     "typecheck": "tsc --noEmit",
-    "watch": "node esbuild.mjs --watch"
+    "watch": "node esbuild.mjs --watch",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/chrome": "^0.2.2",
     "esbuild": "^0.28.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.5"
   }
 }
