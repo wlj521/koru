@@ -77,7 +77,7 @@ pub(crate) struct AppState {
     ///
     /// 只收录两类来源：下载完成任务的落盘路径，以及用户在原生文件对话框里
     /// 主动选中的本地视频。这样 loopback 端口不再是一个"任意文件读取"原语。
-    pub(crate) servable_paths: Arc<Mutex<HashSet<String>>>,
+    pub(crate) servable_paths: Arc<Mutex<ServableSet>>,
 }
 
 impl AppState {
@@ -96,7 +96,7 @@ impl AppState {
             task_progress: Arc::new(Mutex::new(HashMap::new())),
             file_types_tx,
             app_handle: Arc::new(Mutex::new(None)),
-            servable_paths: Arc::new(Mutex::new(HashSet::new())),
+            servable_paths: Arc::new(Mutex::new(ServableSet::default())),
             // Default wubai light theme colors
             theme_colors: Arc::new(RwLock::new(native_titlebar::ThemeColors {
                 background: [255, 255, 255],
@@ -116,27 +116,41 @@ impl AppState {
         }
     }
 
-    /// 登记一个允许由 `/serve` 读取的文件。
+    /// 永久登记一个允许由 `/serve` 读取的文件（下载完成、转码输出）。
     pub(crate) fn allow_servable(&self, path: &std::path::Path) {
-        let key = normalize_servable_key(path);
-        self.servable_paths.safe_lock().insert(key);
+        self.servable_paths.safe_lock().allow(path);
     }
 
-    /// 批量登记（用于文件对话框一次选中多个视频）。
+    /// 批量永久登记。
     pub(crate) fn allow_servable_many<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a std::path::Path>,
     ) {
         let mut servable = self.servable_paths.safe_lock();
         for path in paths {
-            servable.insert(normalize_servable_key(path));
+            servable.allow(path);
         }
+    }
+
+    /// 会话级批量登记（播放器选中的文件夹）。播放器关闭时用 [`revoke_servable_session`] 撤销。
+    pub(crate) fn allow_servable_session<'a>(
+        &self,
+        session: &str,
+        paths: impl IntoIterator<Item = &'a std::path::Path>,
+    ) {
+        let mut servable = self.servable_paths.safe_lock();
+        for path in paths {
+            servable.allow_for_session(session, path);
+        }
+    }
+
+    pub(crate) fn revoke_servable_session(&self, session: &str) {
+        self.servable_paths.safe_lock().revoke_session(session);
     }
 
     /// 该路径是否已被授权。Windows 路径大小写不敏感，统一小写比较。
     pub(crate) fn is_servable(&self, path: &std::path::Path) -> bool {
-        let key = normalize_servable_key(path);
-        self.servable_paths.safe_lock().contains(&key)
+        self.servable_paths.safe_lock().is_servable(path)
     }
 
     /// 占位：同一任务已在运行时返回 false。
@@ -195,7 +209,13 @@ impl AppState {
         map.insert(task_id, progress.clone());
         drop(map);
         if let Some(handle) = self.app_handle.safe_lock().as_ref() {
-            let _ = handle.emit("task-progress", TaskProgressEvent { id: task_id, progress });
+            let _ = handle.emit(
+                "task-progress",
+                TaskProgressEvent {
+                    id: task_id,
+                    progress,
+                },
+            );
         }
     }
 
@@ -231,7 +251,7 @@ impl AppState {
                 // 否则这个任务会永久占着 running 表，后续 resume/restart 全部被挡住。
                 handle.abort();
                 self.finish_download(task_id);
-                eprintln!("[koru] task {task_id} aborted after {timeout:?}");
+                log::warn!("[koru] task {task_id} aborted after {timeout:?}");
                 false
             }
         }
@@ -258,36 +278,151 @@ fn normalize_servable_key(path: &std::path::Path) -> String {
     path.to_string_lossy().to_lowercase()
 }
 
+/// `/serve` 的可读路径集合。
+///
+/// 分两种来源：
+/// - **永久**：下载完成的文件、转码输出。它们本来就是任务产物，随任务生命周期存在。
+/// - **会话级**：播放器让用户选的文件夹（会递归展开其中所有视频）。播放器关掉就撤销，
+///   否则「选过一次文件夹」等于把整个目录永久暴露给 loopback 端口。
+///
+/// 同一路径可能同时被两者授权：撤销会话时必须检查是否还有永久授权，不能直接删。
+#[derive(Default)]
+pub(crate) struct ServableSet {
+    permanent: HashSet<String>,
+    sessions: HashMap<String, HashSet<String>>,
+}
+
+impl ServableSet {
+    /// 永久授权。
+    pub(crate) fn allow(&mut self, path: &std::path::Path) {
+        self.permanent.insert(normalize_servable_key(path));
+    }
+
+    /// 会话级授权。`session` 标识一次播放会话。
+    pub(crate) fn allow_for_session(&mut self, session: &str, path: &std::path::Path) {
+        self.sessions
+            .entry(session.to_string())
+            .or_default()
+            .insert(normalize_servable_key(path));
+    }
+
+    /// 结束一个会话，撤销它授予的全部路径。
+    pub(crate) fn revoke_session(&mut self, session: &str) {
+        self.sessions.remove(session);
+    }
+
+    pub(crate) fn is_servable(&self, path: &std::path::Path) -> bool {
+        let key = normalize_servable_key(path);
+        self.permanent.contains(&key) || self.sessions.values().any(|set| set.contains(&key))
+    }
+}
+
+/// 删除任务前是否必须拒绝。
+///
+/// `cancel_download_and_wait` 超时后会 abort 任务并返回 false，但 ffmpeg 子进程
+/// 可能仍在写文件（tokio 的 `Child` drop 不杀进程）。此时若继续删文件，Windows
+/// 上大概率失败，而 `remove_download_artifacts` 内部全是 `let _ =` 静默吞错——
+/// 结果正是注释想避免的「DB 行已删、GB 级孤儿文件留在盘上」。
+///
+/// 不删文件时任务没停也无所谓：清 DB 行和进度与文件句柄无关。
+fn should_refuse_delete(delete_files: bool, stopped: bool) -> bool {
+    delete_files && !stopped
+}
+
+#[cfg(test)]
+mod delete_task_tests {
+    use super::should_refuse_delete;
+
+    #[test]
+    fn refuses_file_deletion_when_download_did_not_stop() {
+        assert!(should_refuse_delete(true, false));
+    }
+
+    #[test]
+    fn allows_file_deletion_when_download_stopped() {
+        assert!(!should_refuse_delete(true, true));
+    }
+
+    #[test]
+    fn allows_db_only_deletion_even_if_download_did_not_stop() {
+        assert!(!should_refuse_delete(false, false));
+    }
+}
+
 #[cfg(test)]
 mod servable_tests {
     use super::*;
     use std::path::Path;
 
-    /// 提取出的判定逻辑，与 `AppState::is_servable` 共用同一套归一化。
-    fn is_servable_in(set: &HashSet<String>, path: &Path) -> bool {
-        set.contains(&normalize_servable_key(path))
-    }
-
     #[test]
     fn windows_paths_compare_case_insensitively() {
-        let mut set = HashSet::new();
-        set.insert(normalize_servable_key(Path::new("D:\\Downloads\\Clip.MP4")));
+        let mut set = ServableSet::default();
+        set.allow(Path::new("D:\\Downloads\\Clip.MP4"));
 
-        assert!(is_servable_in(&set, Path::new("D:\\Downloads\\Clip.MP4")));
-        assert!(is_servable_in(&set, Path::new("d:\\downloads\\clip.mp4")));
+        assert!(set.is_servable(Path::new("D:\\Downloads\\Clip.MP4")));
+        assert!(set.is_servable(Path::new("d:\\downloads\\clip.mp4")));
     }
 
     #[test]
     fn unregistered_paths_are_rejected() {
-        let mut set = HashSet::new();
-        set.insert(normalize_servable_key(Path::new("D:\\Downloads\\Clip.mp4")));
+        let mut set = ServableSet::default();
+        set.allow(Path::new("D:\\Downloads\\Clip.mp4"));
 
         // 同目录的其它文件不应被放行
-        assert!(!is_servable_in(&set, Path::new("D:\\Downloads\\Other.mp4")));
+        assert!(!set.is_servable(Path::new("D:\\Downloads\\Other.mp4")));
         // 典型的越权尝试：系统文件
-        assert!(!is_servable_in(&set, Path::new("C:\\Windows\\win.ini")));
+        assert!(!set.is_servable(Path::new("C:\\Windows\\win.ini")));
         // 相似前缀不能误命中
-        assert!(!is_servable_in(&set, Path::new("D:\\Downloads\\Clip.mp4.bak")));
+        assert!(!set.is_servable(Path::new("D:\\Downloads\\Clip.mp4.bak")));
+    }
+
+    /// 播放器选中的文件夹会递归登记其中所有视频。播放会话结束时必须撤销，
+    /// 否则「选过一次文件夹」= 「该文件夹永久可被 loopback 端口读取」。
+    #[test]
+    fn session_grants_are_revoked_when_the_playback_session_ends() {
+        let mut set = ServableSet::default();
+        // 下载完成的文件是永久的
+        set.allow(Path::new("D:\\Downloads\\done.mp4"));
+        // 播放器选中的是会话级
+        set.allow_for_session("player", Path::new("D:\\Movies\\a.mp4"));
+        set.allow_for_session("player", Path::new("D:\\Movies\\b.mp4"));
+
+        assert!(set.is_servable(Path::new("D:\\Movies\\a.mp4")));
+
+        set.revoke_session("player");
+
+        assert!(!set.is_servable(Path::new("D:\\Movies\\a.mp4")));
+        assert!(!set.is_servable(Path::new("D:\\Movies\\b.mp4")));
+        // 永久授权不受影响
+        assert!(set.is_servable(Path::new("D:\\Downloads\\done.mp4")));
+    }
+
+    /// 同一文件既被永久授权又被会话授权时，撤销会话不能把永久授权一起删掉。
+    #[test]
+    fn revoking_a_session_keeps_grants_from_other_sources() {
+        let mut set = ServableSet::default();
+        set.allow(Path::new("D:\\Downloads\\clip.mp4"));
+        set.allow_for_session("player", Path::new("D:\\Downloads\\clip.mp4"));
+
+        set.revoke_session("player");
+
+        assert!(
+            set.is_servable(Path::new("D:\\Downloads\\clip.mp4")),
+            "下载完成的文件必须仍然可播放"
+        );
+    }
+
+    /// 撤销一个会话不能影响另一个会话（例如视频播放器与转码任务同时开着）。
+    #[test]
+    fn revoking_one_session_leaves_others_intact() {
+        let mut set = ServableSet::default();
+        set.allow_for_session("player", Path::new("D:\\Movies\\a.mp4"));
+        set.allow_for_session("transcode", Path::new("D:\\Out\\b.mp4"));
+
+        set.revoke_session("player");
+
+        assert!(!set.is_servable(Path::new("D:\\Movies\\a.mp4")));
+        assert!(set.is_servable(Path::new("D:\\Out\\b.mp4")));
     }
 }
 
@@ -564,18 +699,17 @@ async fn show_download_completed(task_id: i64, app: tauri::AppHandle) -> Result<
     open_download_completed_window(&app, task_id)
 }
 
-#[tauri::command]
-async fn delete_task(
-    task_id: i64,
-    delete_files: bool,
-    state: tauri::State<'_, AppState>,
-) -> Result<(), String> {
+/// 删除单个任务。单个与批量删除共用，保证两条路径的等待/拒绝语义一致。
+async fn delete_one(state: &AppState, task_id: i64, delete_files: bool) -> Result<(), String> {
     // 先让下载任务停下并等它真正退出，再动文件：ffmpeg/分片写入还持有目标文件时，
     // Windows 上删除会失败，而 remove_download_artifacts 会静默吞掉错误，
     // 结果是 DB 行已删、GB 级孤儿文件留在盘上。
-    state
+    let stopped = state
         .cancel_download_and_wait(task_id, std::time::Duration::from_secs(5))
         .await;
+    if should_refuse_delete(delete_files, stopped) {
+        return Err("任务仍在停止中，请稍后重试（未删除任何文件）".to_string());
+    }
     // 需要先取出任务行才能算出磁盘文件路径,删 DB 后就取不到了
     if delete_files {
         let destination = {
@@ -592,8 +726,40 @@ async fn delete_task(
     }
     state.store.safe_lock().delete_task(task_id)?;
     state.task_progress.safe_lock().remove(&task_id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn delete_task(
+    task_id: i64,
+    delete_files: bool,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    delete_one(state.inner(), task_id, delete_files).await?;
     state.emit_tasks_changed();
     Ok(())
+}
+
+/// 批量删除。逐条串行 IPC 会让前端每删一条就重算一次全表，几百个任务时
+/// 界面会卡住几分钟；这里一次调用完成，前端只需刷新一次。
+#[tauri::command]
+async fn delete_tasks(
+    task_ids: Vec<i64>,
+    delete_files: bool,
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<i64>, String> {
+    let mut failed = Vec::new();
+    for task_id in task_ids {
+        // 单条失败不中断整批：某个任务的文件仍被占用时，其余任务照常删。
+        if delete_one(state.inner(), task_id, delete_files)
+            .await
+            .is_err()
+        {
+            failed.push(task_id);
+        }
+    }
+    state.emit_tasks_changed();
+    Ok(failed)
 }
 
 #[tauri::command]
@@ -947,6 +1113,30 @@ pub fn run() {
     let window_event_state = app_state.clone();
 
     tauri::Builder::default()
+        // release 构建是 windows_subsystem = "windows"，没有控制台可写；前端
+        // DevTools 在 release 下也关闭。没有文件日志时，用户报「下载失败」我们
+        // 手里只有一个 UI 文案。这里把日志落到 %LOCALAPPDATA%\Koru\logs\。
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                // 用显式目录而不是 `LogDir`：后者按 identifier 落到
+                // `%LOCALAPPDATA%\com.koru.desktop\logs`，与数据目录 `Koru` 分叉，
+                // 卸载钩子（删 `%LOCALAPPDATA%\Koru`）就清不掉日志。
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::Folder {
+                        path: crate::utils::path::koru_data_dir().join("logs"),
+                        file_name: Some("koru".to_string()),
+                    },
+                ))
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::Stdout,
+                ))
+                .level(log::LevelFilter::Info)
+                .max_file_size(5 * 1024 * 1024)
+                // 只留最近 5 个文件：KeepAll 会让日志无限增长，长期运行的机器
+                // 上几十 MB 的日志对排障也没帮助。
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
@@ -976,6 +1166,7 @@ pub fn run() {
             get_task,
             show_download_completed,
             delete_task,
+            delete_tasks,
             pause_task,
             pause_all,
             resume_task,
@@ -1015,7 +1206,7 @@ pub fn run() {
             // 不会再有完成/失败回调，不回收的话任务会永远显示"下载中"。
             if let Ok(recovered) = api_state.store.safe_lock().recover_interrupted() {
                 if recovered > 0 {
-                    eprintln!("[koru] {recovered} interrupted task(s) marked paused");
+                    log::info!("[koru] {recovered} interrupted task(s) marked paused");
                 }
             }
 
@@ -1092,6 +1283,12 @@ pub fn run() {
                         api.prevent_close();
                     } else if let Some(request_id) = label.strip_prefix("download-request-") {
                         remove_pending_download(&window_event_state, request_id);
+                    } else if label == player::commands::PLAYER_SERVABLE_SESSION {
+                        // 视频播放器关闭：撤销它递归登记的那批文件。
+                        // 否则「选过一次文件夹」= 该目录永久可被 /serve 读取。
+                        window_event_state
+                            .revoke_servable_session(player::commands::PLAYER_SERVABLE_SESSION);
+                        log::info!("[serve] 视频播放器已关闭，撤销本次会话的文件授权");
                     }
                 }
                 tauri::WindowEvent::Focused(true) => {

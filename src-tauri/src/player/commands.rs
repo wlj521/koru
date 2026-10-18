@@ -10,6 +10,10 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "ts", "m4v", "m3u8",
 ];
 
+/// 视频播放器文件授权的会话标识。窗口关闭时用它撤销整批授权。
+/// 只有视频播放器会调用 `collect_video_files`（音频播放器用任务自带路径）。
+pub(crate) const PLAYER_SERVABLE_SESSION: &str = "video-player";
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct AudioTask {
     pub id: i64,
@@ -239,9 +243,15 @@ pub(crate) async fn collect_video_files(
     let files = tokio::task::spawn_blocking(move || collect_video_paths(paths))
         .await
         .map_err(|error| format!("scan video files: {error}"))?;
-    // 用户通过原生文件对话框主动选中的视频，登记为可播放，
-    // 否则 /serve 会因为不在白名单而拒绝。
-    state.allow_servable_many(files.iter().map(|file| std::path::Path::new(&file.file_path)));
+    // 用户通过原生文件对话框主动选中的视频，登记为可播放，否则 /serve 会拒绝。
+    // 这是**会话级**授权：选一个文件夹会递归登记其中所有视频，若永久有效，
+    // 等于把整个目录永久暴露给 loopback 端口。播放器关闭时撤销。
+    state.allow_servable_session(
+        PLAYER_SERVABLE_SESSION,
+        files
+            .iter()
+            .map(|file| std::path::Path::new(&file.file_path)),
+    );
     Ok(files)
 }
 
