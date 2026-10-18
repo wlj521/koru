@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -241,8 +241,13 @@ impl Ffmpeg {
         }
     }
 
-    pub async fn extract_audio_to_mp3(&self, input: &Path, output: &Path) -> Result<(), String> {
-        let status = self
+    pub async fn extract_audio_to_mp3(
+        &self,
+        input: &Path,
+        output: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        let mut child = self
             .new_command()
             .args([
                 "-y",
@@ -258,15 +263,66 @@ impl Ffmpeg {
                 &output.to_string_lossy(),
             ])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await
+            .stderr(Stdio::piped())
+            .spawn()
             .map_err(|e| format!("ffmpeg mp3: {e}"))?;
 
+        // 全片 libmp3lame 重编码可能跑几分钟，沿用 merge_audio_video 的做法：
+        // 轮询 try_wait 以便及时响应暂停，并单独把 stderr 读干——否则管道写满会让
+        // ffmpeg 卡在写日志上，永远等不到退出。
+        let mut stderr_pipe = child.stderr.take();
+        let stderr_task = tokio::spawn(async move {
+            let mut buf = Vec::new();
+            if let Some(pipe) = stderr_pipe.as_mut() {
+                let _ = pipe.read_to_end(&mut buf).await;
+            }
+            buf
+        });
+
+        // 超时口径与 remux 一致：按输入大小放宽，避免大文件在慢盘/杀软下被误判。
+        let input_bytes = tokio::fs::metadata(input)
+            .await
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let timeout = Duration::from_secs(Self::remux_timeout_secs(input_bytes));
+        let started = Instant::now();
+
+        let status = loop {
+            if cancel.load(Ordering::SeqCst) {
+                let _ = child.kill().await;
+                let _ = stderr_task.await;
+                let _ = tokio::fs::remove_file(output).await;
+                return Err(crate::download::types::paused_error());
+            }
+            if started.elapsed() >= timeout {
+                let _ = child.kill().await;
+                let _ = stderr_task.await;
+                let _ = tokio::fs::remove_file(output).await;
+                return Err(format!(
+                    "ffmpeg mp3 超时（{}秒，输入 {} 字节）",
+                    timeout.as_secs(),
+                    input_bytes
+                ));
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => tokio::time::sleep(Duration::from_millis(100)).await,
+                Err(e) => {
+                    let _ = child.kill().await;
+                    let _ = stderr_task.await;
+                    let _ = tokio::fs::remove_file(output).await;
+                    return Err(format!("ffmpeg mp3 wait: {e}"));
+                }
+            }
+        };
+
+        let stderr = stderr_task.await.unwrap_or_default();
         if !status.success() {
+            let stderr = String::from_utf8_lossy(&stderr);
             return Err(format!(
-                "ffmpeg mp3 conversion failed with exit code {:?}",
-                status.code()
+                "ffmpeg mp3 conversion failed with exit code {:?}: {}",
+                status.code(),
+                stderr.lines().last().unwrap_or("").trim()
             ));
         }
         Ok(())

@@ -101,7 +101,7 @@ pub(crate) async fn download_youtube_stream_pair(
     let video_temp_clone = video_temp.clone();
     let audio_temp_clone = audio_temp.clone();
 
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task.id,
         DownloadProgress {
             phase: "downloading".to_string(),
@@ -128,7 +128,7 @@ pub(crate) async fn download_youtube_stream_pair(
                 .map(|m| m.len())
                 .unwrap_or(0);
             let total = video_size + audio_size;
-            state_clone.task_progress.safe_lock().insert(
+            state_clone.publish_task_progress(
                 task_id,
                 DownloadProgress {
                     total_bytes: total,
@@ -246,7 +246,7 @@ pub(crate) async fn download_youtube_stream_pair(
     };
 
     let premerge_size = video_size + audio_size;
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task.id,
         DownloadProgress {
             total_bytes: premerge_size,
@@ -285,7 +285,7 @@ pub(crate) async fn download_youtube_stream_pair(
         .safe_lock()
         .update_progress(task.id, final_size)?;
 
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task.id,
         DownloadProgress {
             total_bytes: final_size,

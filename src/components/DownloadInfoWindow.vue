@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
+import { categoryOfFile } from '../utils/fileKind'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
@@ -16,6 +17,8 @@ interface PendingDownload {
   content_length: number | null
   subtitle_urls: string | null
   subtitle_langs: string | null
+  /** 后端解析到的内网目标提示（只提示不拦截） */
+  target_warning?: string | null
 }
 
 interface FileInfo {
@@ -45,6 +48,8 @@ const submitting = ref(false)
 const fetchingInfo = ref(false)
 const error = ref('')
 const infoHint = ref('')
+/** 目标指向本机/内网时的提示；不阻断下载，只在确认前告知 */
+const targetWarning = ref('')
 
 const url = ref('')
 const category = ref('视频')
@@ -190,14 +195,7 @@ function pathLooksLikeFile(path: string, filename: string) {
 }
 
 function inferCategory(name: string, type?: string | null) {
-  const ext = name.split('.').pop()?.toLowerCase() || ''
-  const mime = (type || '').toLowerCase()
-  if (mime.startsWith('video/') || ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'm3u8'].includes(ext)) return '视频'
-  if (mime.startsWith('audio/') || ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'].includes(ext)) return '音乐'
-  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '压缩文件'
-  if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return '程序'
-  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return '文档'
-  return '常规'
+  return categoryOfFile(name, type)
 }
 
 function syncSaveAsFromCategoryPath() {
@@ -247,6 +245,7 @@ async function loadPending() {
   loading.value = true
   error.value = ''
   infoHint.value = ''
+  targetWarning.value = ''
 
   try {
     const [pending, defaultDir] = await Promise.all([
@@ -254,6 +253,7 @@ async function loadPending() {
       invoke<string>('default_download_dir').catch(() => ''),
     ])
 
+    targetWarning.value = pending.target_warning || ''
     url.value = pending.url
     platform.value = pending.platform
     pageUrl.value = pending.page_url
@@ -487,6 +487,7 @@ onBeforeUnmount(() => {
           <div v-if="subtitleTracks.length === 0 && !loading && !fetchingInfo" class="w-sub-hint">未检测到可用字幕</div>
         </div>
 
+        <div v-if="targetWarning" class="w-hint" role="status">{{ targetWarning }}</div>
         <div v-if="infoHint" class="w-hint">{{ infoHint }}</div>
         <div v-if="error" class="w-error">{{ error }}</div>
       </form>

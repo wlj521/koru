@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { fileKindOf } from '../utils/fileKind'
+import { reportIpcError } from '../utils/ipcAlert'
 import { useModalBehavior } from '../composables/useModalBehavior'
 
 const emit = defineEmits<{ close: [] }>()
@@ -21,18 +23,10 @@ const fileTypes = ref<string[]>([])
 const interceptEnabled = ref(true)
 const newFileType = ref('')
 
-const VIDEO_EXTS = new Set(['3gp','asf','avi','m4v','mkv','mov','mp4','mpe','mpeg','mpg','ogv','qt','rm','rmvb','wmv','flv','webm'])
-const AUDIO_EXTS = new Set(['aac','aif','m4a','mp3','mpa','ogg','ra','wav','wma','flac'])
-const ARCHIVE_EXTS = new Set(['7z','ace','arj','bz2','gz','gzip','iso','lzh','r0*','r1*','rar','sea','sit','sitx','tar','z','zip'])
-const DOCUMENT_EXTS = new Set(['pdf','plj','pps','ppt','tif','tiff','doc','docx','xls','xlsx','txt','md'])
-
+// 文件类型标签复用全项目唯一的扩展名表；没有对应图标分支的类型按"程序"显示。
 function fileCategory(ext: string): string {
-  const lower = ext.toLowerCase().replace(/\*$/, '')
-  if (VIDEO_EXTS.has(lower) || VIDEO_EXTS.has(ext)) return 'video'
-  if (AUDIO_EXTS.has(lower) || AUDIO_EXTS.has(ext)) return 'audio'
-  if (ARCHIVE_EXTS.has(lower) || ARCHIVE_EXTS.has(ext)) return 'archive'
-  if (DOCUMENT_EXTS.has(lower) || DOCUMENT_EXTS.has(ext)) return 'document'
-  return 'program'
+  const kind = fileKindOf(ext)
+  return ['video', 'audio', 'archive', 'document'].includes(kind) ? kind : 'program'
 }
 
 async function loadFileTypes() {
@@ -129,8 +123,13 @@ async function openBrowserEdge() {
 }
 
 onMounted(async () => {
-  await refreshInfo()
-  await loadFileTypes()
+  try {
+    await refreshInfo()
+    await loadFileTypes()
+  } catch (error) {
+    // 初始化失败时对话框不能整块空白，至少让用户知道为什么
+    reportIpcError('读取设置信息', error)
+  }
   try {
     extensionUpdated.value = await invoke<boolean>('check_extension_update')
   } catch {}

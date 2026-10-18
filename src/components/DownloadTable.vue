@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isAudioFilename, isVideoFilename, useDownloadStore, type TaskRow } from '../stores/download'
 import { useMediaTool } from '../composables/useMediaTool'
 import DownloadRow from './DownloadRow.vue'
@@ -141,14 +141,64 @@ async function openRow(task: TaskRow) {
   }
 }
 
+// ── 虚拟滚动 ────────────────────────────────────────────────
+// 行高固定（单行截断 + 固定 grid），任务多时只挂载可视区附近的行，
+// 避免 500 行 × 每行 6 次 fileKind()/SVG 的整表 patch。
+const bodyRef = ref<HTMLElement | null>(null)
+const scrollTop = ref(0)
+const viewportHeight = ref(520)
+const rowHeight = ref(46)
+const OVERSCAN = 6
+const VIRTUAL_THRESHOLD = 80
+const isVirtual = computed(() => store.filteredTasks.length > VIRTUAL_THRESHOLD)
+const startIndex = computed(() =>
+  isVirtual.value ? Math.max(0, Math.floor(scrollTop.value / rowHeight.value) - OVERSCAN) : 0,
+)
+const endIndex = computed(() => {
+  if (!isVirtual.value) return store.filteredTasks.length
+  const visible = Math.ceil(viewportHeight.value / rowHeight.value)
+  return Math.min(store.filteredTasks.length, startIndex.value + visible + OVERSCAN * 2)
+})
+const visibleTasks = computed(() => store.filteredTasks.slice(startIndex.value, endIndex.value))
+const paddingTop = computed(() => startIndex.value * rowHeight.value)
+const paddingBottom = computed(() =>
+  Math.max(0, (store.filteredTasks.length - endIndex.value) * rowHeight.value),
+)
+
+function onTableScroll(event: Event) {
+  scrollTop.value = (event.target as HTMLElement).scrollTop
+}
+
+let resizeObserver: ResizeObserver | null = null
+watch(() => store.filter, () => {
+  bodyRef.value?.scrollTo({ top: 0 })
+  scrollTop.value = 0
+})
+
 onMounted(() => {
   document.addEventListener('click', closeContextMenu)
   window.addEventListener('blur', closeContextMenu)
+  if (bodyRef.value) {
+    viewportHeight.value = bodyRef.value.clientHeight
+    resizeObserver = new ResizeObserver(() => {
+      if (!bodyRef.value) return
+      viewportHeight.value = bodyRef.value.clientHeight
+      const row = bodyRef.value.querySelector<HTMLElement>('.table-row')
+      // 行之间有 2px margin；量到一次后沿用（行高在一套主题内是固定的）
+      if (row) {
+        const measured = row.getBoundingClientRect().height + 2
+        if (measured > 1) rowHeight.value = measured
+      }
+    })
+    resizeObserver.observe(bodyRef.value)
+  }
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', closeContextMenu)
   window.removeEventListener('blur', closeContextMenu)
+  resizeObserver?.disconnect()
+  resizeObserver = null
 })
 </script>
 
@@ -162,17 +212,24 @@ onBeforeUnmount(() => {
       <span class="th-source">来源</span>
     </div>
 
-    <div class="table-body">
-      <DownloadRow
-        v-for="(task, i) in store.filteredTasks"
-        :key="task.id"
-        :task="task"
-        :index="i"
-        :selected="store.selectedTaskId === task.id"
-        @select="store.selectTask(task.id)"
-        @open="openRow(task)"
-        @context="showContextMenu(task, $event)"
-      />
+    <div
+      ref="bodyRef"
+      class="table-body"
+      :class="{ 'is-virtual': isVirtual }"
+      @scroll.passive="onTableScroll"
+    >
+      <div :style="{ paddingTop: paddingTop + 'px', paddingBottom: paddingBottom + 'px' }">
+        <DownloadRow
+          v-for="(task, i) in visibleTasks"
+          :key="task.id"
+          :task="task"
+          :index="startIndex + i"
+          :selected="store.selectedTaskId === task.id"
+          @select="store.selectTask(task.id)"
+          @open="openRow(task)"
+          @context="showContextMenu(task, $event)"
+        />
+      </div>
 
       <div v-if="store.filteredTasks.length === 0" class="empty">
         <span>当前分类没有任务</span>
@@ -308,6 +365,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+/* 虚拟滚动时行会被反复创建/销毁，入场动画会在每次滚动时重播，必须关掉。 */
+.table-body.is-virtual :deep(.table-row) {
+  animation: none;
+  opacity: 1;
+  transform: none;
 }
 
 .task-menu {

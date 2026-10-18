@@ -197,13 +197,26 @@ impl TaskStore {
     }
 
     pub fn mark_completed(&self, task_id: i64, downloaded_size: u64) -> Result<(), String> {
+        // CAS 到 downloading：完成回调可能晚于用户暂停到达，不能把 paused 覆盖成 completed。
+        // 0 行受影响说明状态已被改掉，属正常竞态，不算错误。
         self.conn
             .execute(
-                "UPDATE tasks SET status = 'completed', downloaded_size = ?1, completed_at = datetime('now'), error_message = NULL, total_size = MAX(total_size, ?1) WHERE id = ?2",
+                "UPDATE tasks SET status = 'completed', downloaded_size = ?1, completed_at = datetime('now'), error_message = NULL, total_size = MAX(total_size, ?1) WHERE id = ?2 AND status = 'downloading'",
                 params![downloaded_size as i64, task_id],
             )
             .map_err(|e| format!("mark completed: {e}"))?;
         Ok(())
+    }
+
+    /// 启动时把上次进程残留的 downloading 归为 paused：下载线程已随进程消失，不会再有回调。
+    /// 返回受影响行数，供启动日志说明恢复了多少条。
+    pub fn recover_interrupted(&self) -> Result<usize, String> {
+        self.conn
+            .execute(
+                "UPDATE tasks SET status = 'paused', error_message = NULL WHERE status = 'downloading'",
+                [],
+            )
+            .map_err(|e| format!("recover interrupted: {e}"))
     }
 
     pub fn mark_failed(&self, task_id: i64, error_message: &str) -> Result<(), String> {
@@ -393,7 +406,37 @@ impl std::str::FromStr for TaskStatus {
 
 #[cfg(test)]
 mod tests {
-    use super::TaskStore;
+    use super::{NewTask, TaskStore};
+    use crate::download::types::TaskStatus;
+
+    fn insert_task(store: &TaskStore, url: &str) -> i64 {
+        store
+            .insert_task(&NewTask {
+                url,
+                filename: "video.mp4",
+                save_path: "C:/tmp/video.mp4",
+                total_size: 0,
+                segments: 1,
+                mime_type: Some("video/mp4"),
+                platform: Some("generic"),
+                audio_url: None,
+                referer: None,
+                request_headers: None,
+                audio_request_headers: None,
+                format_selector: None,
+                subtitle_urls: None,
+                subtitle_langs: None,
+            })
+            .expect("insert task")
+    }
+
+    fn status_of(store: &TaskStore, task_id: i64) -> TaskStatus {
+        store
+            .get_task(task_id)
+            .expect("get task")
+            .expect("task exists")
+            .status
+    }
 
     #[test]
     fn open_in_memory_creates_schema() {
@@ -405,5 +448,39 @@ mod tests {
             .expect("query tasks");
 
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn mark_completed_does_not_override_paused() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+        let task_id = insert_task(&store, "https://example.com/paused.mp4");
+
+        store.mark_paused(task_id).expect("mark paused");
+        // 迟到的完成回调不能把用户暂停覆盖掉
+        store.mark_completed(task_id, 1024).expect("mark completed");
+
+        assert_eq!(status_of(&store, task_id), TaskStatus::Paused);
+    }
+
+    #[test]
+    fn recover_interrupted_pauses_only_downloading() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+        let interrupted = insert_task(&store, "https://example.com/interrupted.mp4");
+        let finished = insert_task(&store, "https://example.com/finished.mp4");
+
+        store
+            .mark_downloading(interrupted)
+            .expect("mark interrupted downloading");
+        // 完成态必须从 downloading 迁入，pending 直接 mark_completed 会被 CAS 拒绝
+        store
+            .mark_downloading(finished)
+            .expect("mark finished downloading");
+        store.mark_completed(finished, 2048).expect("mark completed");
+
+        let recovered = store.recover_interrupted().expect("recover interrupted");
+
+        assert_eq!(recovered, 1);
+        assert_eq!(status_of(&store, interrupted), TaskStatus::Paused);
+        assert_eq!(status_of(&store, finished), TaskStatus::Completed);
     }
 }

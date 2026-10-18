@@ -14,8 +14,7 @@ pub(crate) fn queue_pending_download(state: &AppState, mut pending: PendingDownl
     let id = pending.id.clone();
     state
         .pending_downloads
-        .lock()
-        .unwrap()
+        .safe_lock()
         .insert(id.clone(), pending);
     id
 }

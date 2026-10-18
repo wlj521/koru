@@ -40,3 +40,5 @@ webview2-com = "0.38"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+# 下载前查可用磁盘空间（GetDiskFreeSpaceExW）
+windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem"] }

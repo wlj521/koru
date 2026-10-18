@@ -6,6 +6,8 @@ use std::io::{self, Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// Chrome 扩展发来的消息。字段名必须与 `extension/src/service.ts` 的
+/// postMessage 保持一致（camelCase），否则 serde 只能拿到 None / 缺字段。
 #[derive(Deserialize)]
 struct BrowserMessage {
     #[serde(rename = "type")]
@@ -27,14 +29,25 @@ struct BrowserMessage {
     content_length: Option<u64>,
     referer: Option<String>,
     candidates: Option<Vec<Candidate>>,
+    // 扩展发的是 camelCase 的 tabId（service.ts:281）；字段名不一致时 Option
+    // 只会静默变成 None，看不出契约已经断了，所以显式 rename 对齐。
+    #[serde(rename = "tabId")]
     tab_id: Option<u64>,
 }
 
+/// 扩展侧 Candidate 是 camelCase（extension/src/types.ts:14-38 的 `mimeType`），
+/// 且不同平台会带很多本宿主不用的字段（height/formatSelector/subtitles...）。
+/// 这里用 camelCase 对齐 + 缺失字段给默认值，避免“字段名对不上 → serde 解析失败
+/// → 整个宿主退出”的契约事故。多余字段 serde 默认忽略，不要加 deny_unknown_fields。
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 struct Candidate {
     url: String,
+    #[serde(default)]
     filename: String,
+    #[serde(default)]
     mime_type: String,
+    #[serde(default)]
     source: String,
 }
 
@@ -51,16 +64,45 @@ struct NmhResponse {
 /// 一段伪造的长度前缀就能让 host 分配巨量内存。
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
-fn read_message() -> Result<BrowserMessage, String> {
+/// 读取一条消息时的两类失败。必须区分：JSON 坏了但长度前缀已消费完，流仍然
+/// 对齐，可以回错误继续；长度超限/管道坏了则无法重新同步消息边界，只能退出。
+enum ReadError {
+    /// 消息体已完整读出，但 JSON 结构不合法（字段对不上等）。可回错误后继续。
+    Parse(String),
+    /// 长度前缀不可信或 stdin I/O 失败，无法重新同步，进程必须退出。
+    Fatal(String),
+}
+
+/// 读一条消息。
+/// - `Ok(Some(msg))`：成功解析；
+/// - `Ok(None)`：stdin EOF（Chrome 关闭端口 / 浏览器退出），主循环正常结束；
+/// - `Err(Parse)`：JSON 解析失败，调用方回 `status:"error"` 后继续；
+/// - `Err(Fatal)`：长度前缀超限或底层 I/O 错误，调用方退出。
+fn read_message() -> Result<Option<BrowserMessage>, ReadError> {
     let mut len_buf = [0u8; 4];
-    io::stdin().read_exact(&mut len_buf).map_err(|e| e.to_string())?;
+    if let Err(e) = io::stdin().read_exact(&mut len_buf) {
+        // Chrome 关闭端口时 stdin 在消息边界上 EOF，read_exact 报 UnexpectedEof；
+        // “长度前缀只读了一半”同样报这个错，但两种情况下流都已不可用，按正常
+        // 退出处理（与旧实现的 while let Ok 行为一致，只是不再吞掉其它 I/O 错误）。
+        return match e.kind() {
+            io::ErrorKind::UnexpectedEof => Ok(None),
+            _ => Err(ReadError::Fatal(format!("read length prefix: {e}"))),
+        };
+    }
     let len = u32::from_ne_bytes(len_buf) as usize;
     if len > MAX_MESSAGE_BYTES {
-        return Err(format!("message too large: {len} bytes"));
+        return Err(ReadError::Fatal(format!("message too large: {len} bytes")));
     }
     let mut msg_buf = vec![0u8; len];
-    io::stdin().read_exact(&mut msg_buf).map_err(|e| e.to_string())?;
-    serde_json::from_slice(&msg_buf).map_err(|e| e.to_string())
+    io::stdin()
+        .read_exact(&mut msg_buf)
+        .map_err(|e| ReadError::Fatal(format!("read message body: {e}")))?;
+    parse_message(&msg_buf).map(Some).map_err(ReadError::Parse)
+}
+
+/// 单独抽出 JSON 解析，便于用扩展的真实消息形状写契约测试。
+fn parse_message(bytes: &[u8]) -> Result<BrowserMessage, String> {
+    serde_json::from_slice(bytes).map_err(|e| e.to_string())
 }
 
 fn write_message(msg: &NmhResponse) -> Result<(), String> {
@@ -168,7 +210,28 @@ fn wait_for_tauri(timeout: Duration) -> Result<(), String> {
 }
 
 fn main() {
-    while let Ok(msg) = read_message() {
+    loop {
+        let msg = match read_message() {
+            Ok(Some(msg)) => msg,
+            // stdin EOF：Chrome 关闭端口 / 浏览器退出，正常结束。
+            Ok(None) => break,
+            Err(ReadError::Parse(e)) => {
+                // JSON 坏了但长度前缀已消费完，流仍对齐：回 error 让扩展可见，
+                // 然后继续等下一条。旧实现会让整个宿主在这里静默退出。
+                let _ = write_message(&NmhResponse {
+                    status: "error".to_string(),
+                    message: e,
+                    token: None,
+                });
+                continue;
+            }
+            Err(ReadError::Fatal(e)) => {
+                // 长度前缀超限 / 管道损坏，消息边界已丢失，只能退出。
+                eprintln!("koru-nmh: fatal protocol error: {e}");
+                break;
+            }
+        };
+
         match msg.msg_type.as_str() {
             // 扩展启动/重连时握手：把端口与令牌交给它，供直连 HTTP API 兜底使用。
             // 令牌只走 Native Messaging（仅本扩展可调），不落到网页可读的位置。
@@ -223,7 +286,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_port_file;
+    use super::{parse_message, parse_port_file};
 
     /// 端口文件是两行（port + token）。曾经这里把整份内容 parse 成 u16，
     /// 导致 `tauri_health_ok` 恒为 false、`wait_for_tauri` 白等 15 秒后失败。
@@ -255,5 +318,52 @@ mod tests {
         assert_eq!(parse_port_file("not-a-port\n0123456789abcdef"), None);
         // 端口越界（> 65535）
         assert_eq!(parse_port_file("70000"), None);
+    }
+
+    /// 契约测试：扩展真实发的 candidates 消息是 camelCase（service.ts:277-283），
+    /// 且带很多本宿主不用的额外字段。`mimeType` 必须被接受——旧结构体只认
+    /// `mime_type`，遇到扩展消息会解析失败并把整个宿主带下线。
+    #[test]
+    fn parses_extension_candidates_message() {
+        let payload = r#"{
+            "type": "candidates",
+            "tabId": 7,
+            "candidates": [
+                {
+                    "url": "https://x/a.mp4",
+                    "filename": "a.mp4",
+                    "mimeType": "video/mp4",
+                    "source": "generic",
+                    "extraField": 1
+                }
+            ]
+        }"#;
+        let msg = parse_message(payload.as_bytes()).expect("extension candidates payload must parse");
+        assert_eq!(msg.msg_type, "candidates");
+        assert_eq!(msg.tab_id, Some(7));
+        let candidates = msg.candidates.expect("candidates should be present");
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].url, "https://x/a.mp4");
+        assert_eq!(candidates[0].filename, "a.mp4");
+        // camelCase 的 mimeType 必须映射到 mime_type 字段
+        assert_eq!(candidates[0].mime_type, "video/mp4");
+        assert_eq!(candidates[0].source, "generic");
+    }
+
+    /// filename/mime_type/source 缺失时不应让整条消息失败（防御性默认值）。
+    #[test]
+    fn candidate_missing_optional_fields_use_defaults() {
+        let msg = parse_message(br#"{"type":"candidates","candidates":[{"url":"https://x/a.mp4"}]}"#)
+            .expect("candidate with only url must parse");
+        let candidate = &msg.candidates.expect("candidates should be present")[0];
+        assert_eq!(candidate.filename, "");
+        assert_eq!(candidate.mime_type, "");
+        assert_eq!(candidate.source, "");
+    }
+
+    /// 坏 JSON 只返回 Err，由主循环回 status:"error" 后继续，不应 panic/退出。
+    #[test]
+    fn malformed_json_returns_error() {
+        assert!(parse_message(b"{not json").is_err());
     }
 }

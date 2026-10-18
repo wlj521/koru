@@ -15,49 +15,54 @@ use crate::download::http::{
 use crate::download::types::*;
 use crate::task::store::TaskRow;
 use crate::utils::mutex::SafeLock;
-use crate::utils::path::{part_file_path, segment_dir_path, segment_part_path, sidecar_path};
+use crate::utils::path::{
+    ensure_free_space, part_file_path, segment_dir_path, segment_part_path, sidecar_path,
+};
 use crate::utils::url::{is_bilibili_media_url, is_bilibili_page_url, is_youtube_media_url};
 use crate::AppState;
 
 pub(crate) fn spawn_download(state: AppState, task_id: i64) -> Result<(), String> {
-    // 一次性占位：contains_key 再 insert 分两次加锁的话，两个并发的 resume_task
+    // 一次性占位：判重与插入在同一把锁内完成，否则两个并发的 resume_task
     // 都能通过检查，于是同一任务被跑两份、同时写同一个 .part 文件。
-    // 用 entry() 在同一次加锁内判定并插入。
     let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut running = state.running.safe_lock();
-        if running.contains_key(&task_id) {
-            return Ok(());
-        }
-        running.insert(task_id, Arc::clone(&cancel));
+    if !state.try_reserve_download(task_id, Arc::clone(&cancel)) {
+        return Ok(());
     }
 
     let task = match state.store.safe_lock().get_task(task_id) {
         // 已完成：不需要下载，占位回滚
         Ok(Some(task)) if task.status == TaskStatus::Completed => {
-            state.running.safe_lock().remove(&task_id);
+            state.finish_download(task_id);
             return Ok(());
         }
         Ok(Some(task)) => task,
         Ok(None) => {
-            state.running.safe_lock().remove(&task_id);
+            state.finish_download(task_id);
             return Err(format!("task {task_id} not found"));
         }
         Err(error) => {
-            state.running.safe_lock().remove(&task_id);
+            state.finish_download(task_id);
             return Err(error);
         }
     };
 
-    tauri::async_runtime::spawn(async move {
-        let result = run_download_task(state.clone(), task, cancel).await;
-        state.running.safe_lock().remove(&task_id);
+    let task_state = state.clone();
+    let handle = tauri::async_runtime::spawn(async move {
+        // 占位之后、真正开跑之前可能已被删除/暂停：直接收尾，不要再 mark_downloading。
+        if cancel.load(Ordering::SeqCst) {
+            task_state.finish_download(task_id);
+            return;
+        }
+        let result = run_download_task(task_state.clone(), task, Arc::clone(&cancel)).await;
+        task_state.finish_download(task_id);
 
         if let Err(error) = result {
-            let _ = state.store.safe_lock().mark_failed(task_id, &error);
+            let _ = task_state.store.safe_lock().mark_failed(task_id, &error);
         }
-        state.emit_tasks_changed();
+        task_state.emit_tasks_changed();
     });
+    // 登记 JoinHandle，删除/退出时才能等任务真正退出再动文件。
+    state.attach_download_handle(task_id, handle);
 
     Ok(())
 }
@@ -257,9 +262,25 @@ pub(crate) async fn download_direct_file(
     };
 
     if known_total > 0 && resume_from >= known_total {
+        if cancel.load(Ordering::SeqCst) {
+            // 用户在上报进度期间点了暂停：保留 .part，恢复时仍走这个分支。
+            return Ok(DownloadResult::Paused);
+        }
         finalize_part_file(&part_path, destination).await?;
-        maybe_finalize_audio_output(state, task, destination).await?;
+        if let Err(error) = maybe_finalize_audio_output(state, task, destination, &cancel).await {
+            if error == PAUSED_ERROR {
+                // 提取还没替换目标文件，destination 仍是原始下载内容：
+                // 回滚成 .part，恢复时不用重下整个文件。
+                let _ = tokio::fs::rename(destination, &part_path).await;
+            }
+            return Err(error);
+        }
         return Ok(DownloadResult::Completed(known_total));
+    }
+
+    // 空间预检：宁可提前给出"磁盘不足"，也不要让下载/合并跑到一半才失败。
+    if known_total > 0 {
+        ensure_free_space(destination, known_total.saturating_sub(existing_size))?;
     }
 
     let mut response = send_media_request(&client, "download request failed", &url, |client| {
@@ -324,6 +345,8 @@ pub(crate) async fn download_direct_file(
     };
 
     let mut downloaded = resume_from;
+    // 进度写入只服务秒级展示，1s 一次足够：每次都要抢全局 DB 锁并开写事务，
+    // 350ms 的频率对长时间下载是纯粹的写放大（SQLite WAL 也扛不住白写）。
     state
         .store
         .safe_lock()
@@ -344,7 +367,7 @@ pub(crate) async fn download_direct_file(
             .map_err(|e| format!("write partial file: {e}"))?;
         downloaded += chunk.len() as u64;
 
-        if last_update.elapsed() >= Duration::from_millis(350) {
+        if last_update.elapsed() >= Duration::from_secs(1) {
             state
                 .store
                 .safe_lock()
@@ -359,7 +382,7 @@ pub(crate) async fn download_direct_file(
             } else {
                 0.0
             };
-            state.task_progress.safe_lock().insert(
+            state.publish_task_progress(
                 task.id,
                 DownloadProgress {
                     total_bytes: total_size,
@@ -390,8 +413,19 @@ pub(crate) async fn download_direct_file(
         ));
     }
 
+    if cancel.load(Ordering::SeqCst) {
+        // 数据已收完但调用方已取消：保留 .part，交给下一次 resume 收尾。
+        return Ok(DownloadResult::Paused);
+    }
+
     finalize_part_file(&part_path, destination).await?;
-    maybe_finalize_audio_output(state, task, destination).await?;
+    if let Err(error) = maybe_finalize_audio_output(state, task, destination, &cancel).await {
+        if error == PAUSED_ERROR {
+            // 与上面的早退分支一致：destination 还是原始内容，回滚成 .part 断点续传。
+            let _ = tokio::fs::rename(destination, &part_path).await;
+        }
+        return Err(error);
+    }
     Ok(DownloadResult::Completed(downloaded))
 }
 
@@ -454,10 +488,17 @@ pub(crate) async fn download_segmented_file(
         .safe_lock()
         .update_progress(task.id, progress_offset + existing_total)?;
 
+    // 分片 + 合并出来的副本 ≈ 两倍占用；已有分片的部分可以扣掉。
+    if total_size > 0 {
+        let remaining = total_size.saturating_sub(existing_total);
+        ensure_free_space(destination, remaining.saturating_add(total_size))?;
+    }
+
     if existing_total >= total_size {
-        merge_segment_parts(destination, &segment_dir, &ranges).await?;
+        merge_segment_parts(destination, &segment_dir, &ranges, &cancel).await?;
+        // 分片目录先留着：提取阶段被暂停时，恢复后只需重新合并 + 重试提取，不用重下。
+        maybe_finalize_audio_output(state, task, destination, &cancel).await?;
         let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-        maybe_finalize_audio_output(state, task, destination).await?;
         return Ok(DownloadResult::Completed(total_size));
     }
 
@@ -549,9 +590,10 @@ pub(crate) async fn download_segmented_file(
         }
     }
 
-    merge_segment_parts(destination, &segment_dir, &ranges).await?;
+    merge_segment_parts(destination, &segment_dir, &ranges, &cancel).await?;
+    // 同上面的早退分支：提取被暂停时保留分片目录，恢复后重新合并即可。
+    maybe_finalize_audio_output(state, task, destination, &cancel).await?;
     let _ = tokio::fs::remove_dir_all(&segment_dir).await;
-    maybe_finalize_audio_output(state, task, destination).await?;
     Ok(DownloadResult::Completed(total_size))
 }
 
@@ -666,7 +708,7 @@ async fn download_segment_part(
             let downloaded =
                 aggregate.fetch_add(write_len as u64, Ordering::SeqCst) + write_len as u64;
 
-            if last_update.elapsed() >= Duration::from_millis(350) {
+            if last_update.elapsed() >= Duration::from_secs(1) {
                 state
                     .store
                     .safe_lock()
@@ -785,6 +827,7 @@ async fn merge_segment_parts(
     destination: &Path,
     segment_dir: &Path,
     ranges: &[(u32, u64, u64)],
+    cancel: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     // 先校验所有分片完整，再动目标文件。
     // 反过来（先删 .part 再校验）一旦校验失败就丢了全部进度，而且目标文件
@@ -810,6 +853,13 @@ async fn merge_segment_parts(
         .await
         .map_err(|e| format!("create merged partial file: {e}"))?;
     for (index, _, _) in ranges {
+        // 合并 1.5GB 的 4K 也要几十秒，必须能暂停：取消后删掉半成品 .part，
+        // 分片仍然完整，恢复时重新合并即可，不会重下。
+        if cancel.load(Ordering::SeqCst) {
+            drop(output);
+            let _ = tokio::fs::remove_file(&part_path).await;
+            return Err(crate::download::types::paused_error());
+        }
         let segment_path = segment_part_path(segment_dir, *index);
         let mut segment = tokio::fs::File::open(&segment_path)
             .await
@@ -817,6 +867,9 @@ async fn merge_segment_parts(
         tokio::io::copy(&mut segment, &mut output)
             .await
             .map_err(|e| format!("merge segment {index}: {e}"))?;
+        // 逐片删除：分片、merged、成品同时存在的峰值从 3x 降到约 2x。
+        drop(segment);
+        let _ = tokio::fs::remove_file(&segment_path).await;
     }
     output
         .flush()
@@ -883,6 +936,13 @@ pub(crate) async fn download_media_to_file(
         .await
         .map(|meta| meta.len())
         .unwrap_or(0);
+    // 双流合并（B站/YouTube DASH）走的也是这里：每一路都要落盘，先按已知大小预检。
+    if known_total > 0 {
+        ensure_free_space(
+            args.destination,
+            known_total.saturating_sub(existing_size),
+        )?;
+    }
     if known_total > 0 && existing_size >= known_total {
         args.state
             .store
@@ -1008,7 +1068,7 @@ pub(crate) async fn download_media_to_file(
             .await
             .map_err(|e| format!("write media temp file: {e}"))?;
         downloaded += chunk.len() as u64;
-        if last_update.elapsed() >= Duration::from_millis(350) {
+        if last_update.elapsed() >= Duration::from_secs(1) {
             args.state
                 .store
                 .safe_lock()
@@ -1034,15 +1094,7 @@ pub(crate) async fn download_media_to_file(
 }
 
 pub(crate) async fn finalize_part_file(part_path: &Path, destination: &Path) -> Result<(), String> {
-    if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination)
-            .await
-            .map_err(|e| format!("replace existing file: {e}"))?;
-    }
-    tokio::fs::rename(part_path, destination)
-        .await
-        .map_err(|e| format!("finalize download: {e}"))?;
-    Ok(())
+    crate::utils::path::replace_file(part_path, destination).await
 }
 
 pub(crate) fn is_audio_extraction_task(task: &TaskRow) -> bool {
@@ -1057,6 +1109,7 @@ pub(crate) async fn maybe_finalize_audio_output(
     state: &AppState,
     task: &TaskRow,
     destination: &Path,
+    cancel: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     if !is_audio_extraction_task(task) {
         return Ok(());
@@ -1074,6 +1127,11 @@ pub(crate) async fn maybe_finalize_audio_output(
     if state.ffmpeg.first_audio_is_mp3(destination).await {
         return Ok(());
     }
+    // 提取是分钟级的重编码，必须可取消；否则用户点暂停后任务会跑到结束，
+    // 再把 paused 覆盖成 completed。
+    if cancel.load(Ordering::SeqCst) {
+        return Err(crate::download::types::paused_error());
+    }
     let mp3_temp = sidecar_path(destination, "audio.mp3");
     if tokio::fs::metadata(&mp3_temp).await.is_ok() {
         tokio::fs::remove_file(&mp3_temp)
@@ -1082,12 +1140,18 @@ pub(crate) async fn maybe_finalize_audio_output(
     }
     state
         .ffmpeg
-        .extract_audio_to_mp3(destination, &mp3_temp)
+        .extract_audio_to_mp3(destination, &mp3_temp, cancel)
         .await?;
+    // 关键：替换目标文件之前再查一次取消。此时 destination 仍是原始下载内容，
+    // 调用方回滚成 .part 不会把 mp3 当原始流续传（那会写出损坏文件）。
+    if cancel.load(Ordering::SeqCst) {
+        let _ = tokio::fs::remove_file(&mp3_temp).await;
+        return Err(crate::download::types::paused_error());
+    }
     if tokio::fs::metadata(destination).await.is_ok() {
-        tokio::fs::remove_file(destination)
-            .await
-            .map_err(|e| format!("replace audio output: {e}"))?;
+        crate::utils::path::replace_file(&mp3_temp, destination).await
+            .map_err(|e| format!("finalize mp3 output: {e}"))?;
+        return Ok(());
     }
     tokio::fs::rename(&mp3_temp, destination)
         .await
@@ -1417,7 +1481,8 @@ mod tests {
             .await
             .unwrap();
 
-        let error = merge_segment_parts(&destination, &seg_dir, &ranges)
+        let cancel = Arc::new(AtomicBool::new(false));
+        let error = merge_segment_parts(&destination, &seg_dir, &ranges, &cancel)
             .await
             .expect_err("分片不完整时必须报错");
         assert!(error.contains("incomplete"), "错误信息应指出分片不完整: {error}");

@@ -51,11 +51,20 @@ use crate::utils::path::{
 use crate::utils::url::{infer_platform_from_url, normalize_media_url};
 use crate::window::{open_download_completed_window, open_download_progress_window};
 
+/// 一个正在运行的任务。
+///
+/// `cancel` 由外部置位；`handle` 只在任务真正 spawn 之后才有值——占位插入发生在
+/// spawn 之前（为了在同一把锁内完成"判重 + 占位"），所以这里必须是 Option。
+pub(crate) struct RunningDownload {
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) handle: Option<tauri::async_runtime::JoinHandle<()>>,
+}
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     store: Arc<Mutex<TaskStore>>,
     ffmpeg: Ffmpeg,
-    running: Arc<Mutex<HashMap<i64, Arc<AtomicBool>>>>,
+    running: Arc<Mutex<HashMap<i64, RunningDownload>>>,
     /// 右键菜单转码任务的取消标志表：job_id -> cancel flag
     media_jobs: MediaJobs,
     pending_downloads: Arc<Mutex<HashMap<String, PendingDownload>>>,
@@ -129,6 +138,120 @@ impl AppState {
         let key = normalize_servable_key(path);
         self.servable_paths.safe_lock().contains(&key)
     }
+
+    /// 占位：同一任务已在运行时返回 false。
+    ///
+    /// 判重与插入必须在同一把锁内完成，否则两个并发的 resume 都能通过检查，
+    /// 于是同一任务跑两份、同时写同一个 `.part`（历史缺陷）。
+    pub(crate) fn try_reserve_download(&self, task_id: i64, cancel: Arc<AtomicBool>) -> bool {
+        let mut running = self.running.safe_lock();
+        if running.contains_key(&task_id) {
+            return false;
+        }
+        running.insert(
+            task_id,
+            RunningDownload {
+                cancel,
+                handle: None,
+            },
+        );
+        true
+    }
+
+    /// 下载任务真正 spawn 之后登记 JoinHandle，供删除/退出时等待它退出。
+    pub(crate) fn attach_download_handle(
+        &self,
+        task_id: i64,
+        handle: tauri::async_runtime::JoinHandle<()>,
+    ) {
+        // entry 不存在说明任务已在 attach 之前结束并清理，handle 直接丢弃即可。
+        if let Some(entry) = self.running.safe_lock().get_mut(&task_id) {
+            entry.handle = Some(handle);
+        }
+    }
+
+    /// 任务收尾：移除运行标记并清掉内存进度快照。
+    ///
+    /// 进度快照原先只插不删，进程活得越久 map 越大；任务结束后它的进度没有消费者，
+    /// 留着只是内存泄漏。
+    pub(crate) fn finish_download(&self, task_id: i64) {
+        self.running.safe_lock().remove(&task_id);
+        self.task_progress.safe_lock().remove(&task_id);
+    }
+
+    pub(crate) fn download_cancel_flag(&self, task_id: i64) -> Option<Arc<AtomicBool>> {
+        self.running
+            .safe_lock()
+            .get(&task_id)
+            .map(|entry| Arc::clone(&entry.cancel))
+    }
+
+    /// 更新内存进度并推给前端。
+    ///
+    /// 所有下载路径都走这里：前端不必再靠 `get_task` 轮询拿进度，
+    /// 也避免"写了内存但忘了发事件"的分叉。
+    pub(crate) fn publish_task_progress(&self, task_id: i64, progress: DownloadProgress) {
+        let mut map = self.task_progress.safe_lock();
+        map.insert(task_id, progress.clone());
+        drop(map);
+        if let Some(handle) = self.app_handle.safe_lock().as_ref() {
+            let _ = handle.emit("task-progress", TaskProgressEvent { id: task_id, progress });
+        }
+    }
+
+    /// 置取消并等待下载任务退出（最多 `timeout`），返回是否在超时前退出。
+    ///
+    /// 不删除 entry：由任务自己的 `finish_download` 清理。否则等待期间新一次
+    /// resume 会立刻通过判重，和还没退出的旧任务同时写文件。
+    pub(crate) async fn cancel_download_and_wait(
+        &self,
+        task_id: i64,
+        timeout: std::time::Duration,
+    ) -> bool {
+        let handle = {
+            let mut running = self.running.safe_lock();
+            match running.get_mut(&task_id) {
+                Some(entry) => {
+                    entry.cancel.store(true, Ordering::SeqCst);
+                    entry.handle.take()
+                }
+                // 没有运行中的任务，直接可删。
+                None => return true,
+            }
+        };
+        let Some(handle) = handle else {
+            // 任务还没 spawn 完（占位阶段），它启动后会立刻看到 cancel。
+            return true;
+        };
+        let mut handle = handle;
+        match tokio::time::timeout(timeout, &mut handle).await {
+            Ok(_) => true,
+            Err(_) => {
+                // 5 秒还没退出（ffmpeg/磁盘 IO 卡住）：强制 abort 并把运行标记清掉，
+                // 否则这个任务会永久占着 running 表，后续 resume/restart 全部被挡住。
+                handle.abort();
+                self.finish_download(task_id);
+                eprintln!("[koru] task {task_id} aborted after {timeout:?}");
+                false
+            }
+        }
+    }
+
+    /// 所有运行中任务置取消并标 paused（暂停全部 / 托盘退出用）。
+    pub(crate) fn pause_all_running(&self) -> Result<(), String> {
+        let ids: Vec<i64> = {
+            let mut running = self.running.safe_lock();
+            for entry in running.values_mut() {
+                entry.cancel.store(true, Ordering::SeqCst);
+            }
+            running.keys().copied().collect()
+        };
+        let store = self.store.safe_lock();
+        for id in ids {
+            store.mark_paused(id)?;
+        }
+        Ok(())
+    }
 }
 
 fn normalize_servable_key(path: &std::path::Path) -> String {
@@ -168,6 +291,15 @@ mod servable_tests {
     }
 }
 
+/// 进度事件载荷：`id` 指明任务，其余字段与 `DownloadProgress` 平铺，
+/// 前端可以直接按字段合并到列表行/进度窗，无需再发一次 IPC。
+#[derive(Clone, Serialize)]
+pub(crate) struct TaskProgressEvent {
+    pub(crate) id: i64,
+    #[serde(flatten)]
+    pub(crate) progress: DownloadProgress,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct PendingDownload {
     pub(crate) id: String,
@@ -187,6 +319,10 @@ pub(crate) struct PendingDownload {
     pub(crate) content_length: Option<u64>,
     pub(crate) subtitle_urls: Option<String>,
     pub(crate) subtitle_langs: Option<String>,
+    /// 创建下载时解析到的内网目标提示。产品决策是"只提示不拦截"，
+    /// 因此这里只给确认窗口展示，不参与任何校验。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) target_warning: Option<String>,
 }
 
 #[derive(Default)]
@@ -290,8 +426,7 @@ async fn get_pending_download(
 ) -> Result<PendingDownload, String> {
     state
         .pending_downloads
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get(&request_id)
         .cloned()
         .ok_or_else(|| format!("pending download {request_id} not found"))
@@ -435,9 +570,12 @@ async fn delete_task(
     delete_files: bool,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    if let Some(cancel) = state.running.safe_lock().remove(&task_id) {
-        cancel.store(true, Ordering::SeqCst);
-    }
+    // 先让下载任务停下并等它真正退出，再动文件：ffmpeg/分片写入还持有目标文件时，
+    // Windows 上删除会失败，而 remove_download_artifacts 会静默吞掉错误，
+    // 结果是 DB 行已删、GB 级孤儿文件留在盘上。
+    state
+        .cancel_download_and_wait(task_id, std::time::Duration::from_secs(5))
+        .await;
     // 需要先取出任务行才能算出磁盘文件路径,删 DB 后就取不到了
     if delete_files {
         let destination = {
@@ -453,13 +591,14 @@ async fn delete_task(
         }
     }
     state.store.safe_lock().delete_task(task_id)?;
+    state.task_progress.safe_lock().remove(&task_id);
     state.emit_tasks_changed();
     Ok(())
 }
 
 #[tauri::command]
 async fn pause_task(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    if let Some(cancel) = state.running.safe_lock().get(&task_id) {
+    if let Some(cancel) = state.download_cancel_flag(task_id) {
         cancel.store(true, Ordering::SeqCst);
     }
     state.store.safe_lock().mark_paused(task_id)?;
@@ -500,10 +639,15 @@ async fn restart_task(
     state: tauri::State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    if let Some(cancel) = state.running.safe_lock().get(&task_id) {
-        cancel.store(true, Ordering::SeqCst);
-        state.store.safe_lock().mark_paused(task_id)?;
-        return Err("任务正在暂停，请稍后再重新下载".to_string());
+    if state.download_cancel_flag(task_id).is_some() {
+        // 旧任务是"正在暂停"而不是"已停止"：等它真正退出再重开，
+        // 省掉用户"等几秒再点一次"的来回（超时仍按原样拒绝）。
+        state
+            .cancel_download_and_wait(task_id, std::time::Duration::from_secs(5))
+            .await;
+        if state.download_cancel_flag(task_id).is_some() {
+            return Err("任务正在停止，请稍后再重新下载".to_string());
+        }
     }
 
     let task = state
@@ -529,8 +673,7 @@ async fn restart_task(
 async fn open_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let task = state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
     let path = task_file_path(&task);
@@ -564,8 +707,7 @@ async fn open_user_guide(app: tauri::AppHandle) -> Result<(), String> {
 async fn reveal_task_file(task_id: i64, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let task = state
         .store
-        .lock()
-        .unwrap()
+        .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
     reveal_path(&task_file_path(&task))
@@ -772,12 +914,8 @@ pub(crate) async fn create_download_task(
 }
 
 pub(crate) fn pause_all_downloads(state: &AppState) -> Result<(), String> {
-    {
-        let running = state.running.safe_lock();
-        for cancel in running.values() {
-            cancel.store(true, Ordering::SeqCst);
-        }
-    }
+    // 先置取消并标 paused（含那些已在跑但状态还没落库的），再兜底扫一遍 DB。
+    state.pause_all_running()?;
 
     let store = state.store.safe_lock();
     for task in store.list_tasks()? {
@@ -872,6 +1010,14 @@ pub fn run() {
 
             // Store AppHandle in AppState for event emission
             api_state.set_app_handle(app_handle.clone());
+
+            // 启动时把上次进程残留的 downloading 归为 paused：下载线程已随进程消失，
+            // 不会再有完成/失败回调，不回收的话任务会永远显示"下载中"。
+            if let Ok(recovered) = api_state.store.safe_lock().recover_interrupted() {
+                if recovered > 0 {
+                    eprintln!("[koru] {recovered} interrupted task(s) marked paused");
+                }
+            }
 
             // 启动时把历史已完成任务登记进 /serve 白名单，
             // 否则重启后播放器读不到上一轮下载的文件。

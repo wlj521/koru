@@ -8,6 +8,7 @@ import { BaseDirectory, exists, mkdir, writeFile } from '@tauri-apps/plugin-fs'
 import { writeImage } from '@tauri-apps/plugin-clipboard-manager'
 import { serveUrlFor } from '../../composables/useApiCredentials'
 import { formatTime } from '../../utils/format'
+import { VIDEO_EXTENSIONS } from '../../utils/fileKind'
 import VideoControls from './VideoControls.vue'
 import VideoPlaylistPanel from './VideoPlaylistPanel.vue'
 import VideoInfoPanel from './VideoInfoPanel.vue'
@@ -55,8 +56,6 @@ interface VideoInfo {
   bit_rate: number
   format_name: string
 }
-
-const VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v', 'm3u8']
 
 const playerRef = ref<HTMLElement>()
 const videoRef = ref<HTMLVideoElement>()
@@ -595,16 +594,27 @@ async function takeScreenshot(action: ScreenshotAction, size: ScreenshotSize) {
   }
 }
 
+/**
+ * loadFile 的序号。`serveUrlFor` 是异步的（首次还要等 `api_credentials` IPC），
+ * 等待期间用户可能又切到别的文件；没有序号时旧请求晚 resolve 会把 src 写回去，
+ * 结果是画面和标题/信息面板对不上（画面是上一个文件，标题是新的那个）。
+ */
+let loadSeq = 0
+
 async function loadFile(filePath: string) {
   const video = videoRef.value
   if (!video || !filePath) return
+  const seq = ++loadSeq
+  // /serve 需要令牌，而 <video src> 无法带请求头，只能拼到查询参数上
+  const url = await serveUrlFor(filePath)
+  // 已经发起了更新的 loadFile：本次结果作废，所有状态都不落地
+  if (seq !== loadSeq) return
   currentFilePath.value = filePath
   errorMsg.value = ''
   currentTime.value = 0
   duration.value = 0
   clearABLoop(false)
-  // /serve 需要令牌，而 <video src> 无法带请求头，只能拼到查询参数上
-  video.src = await serveUrlFor(filePath)
+  video.src = url
   video.load()
   video.volume = volume.value
   video.playbackRate = playbackRate.value
@@ -709,7 +719,7 @@ async function chooseVideoFiles() {
   const selection = await open({
     multiple: true,
     directory: false,
-    filters: [{ name: '视频文件', extensions: VIDEO_EXTENSIONS }],
+    filters: [{ name: '视频文件', extensions: [...VIDEO_EXTENSIONS] }],
   })
   await addVideoPaths(normalizeDialogSelection(selection))
 }

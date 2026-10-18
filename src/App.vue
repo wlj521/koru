@@ -1,22 +1,40 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useDownloadStore } from './stores/download'
+import type { IpcToastDetail } from './utils/ipcAlert'
 import ToolBar from './components/ToolBar.vue'
 import CategoryTree from './components/CategoryTree.vue'
 import DownloadTable from './components/DownloadTable.vue'
 import DetailPanel from './components/DetailPanel.vue'
-import DownloadInfoWindow from './components/DownloadInfoWindow.vue'
-import DownloadProgressWindow from './components/DownloadProgressWindow.vue'
-import DownloadCompleteWindow from './components/DownloadCompleteWindow.vue'
 import MediaToolDialog from './components/MediaToolDialog.vue'
-import PlayerWindow from './components/player/PlayerWindow.vue'
-import VideoPlayerWindow from './components/video-player/VideoPlayerWindow.vue'
+
+// 非主窗口组件按需加载：所有窗口共享同一份 index.html/bundle，静态 import 会让
+// 主下载窗口白白解析 jsmediatags、plugin-fs/dialog/clipboard 和整个播放器。
+const DownloadInfoWindow = defineAsyncComponent(() => import('./components/DownloadInfoWindow.vue'))
+const DownloadProgressWindow = defineAsyncComponent(() => import('./components/DownloadProgressWindow.vue'))
+const DownloadCompleteWindow = defineAsyncComponent(() => import('./components/DownloadCompleteWindow.vue'))
+const PlayerWindow = defineAsyncComponent(() => import('./components/player/PlayerWindow.vue'))
+const VideoPlayerWindow = defineAsyncComponent(() => import('./components/video-player/VideoPlayerWindow.vue'))
 
 const store = useDownloadStore()
 const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
   ? getCurrentWindow().label
   : 'main'
+
+/** IPC 失败的统一提示（见 utils/ipcAlert.ts）。 */
+const toast = ref('')
+let toastTimer: number | null = null
+
+function onIpcToast(event: Event) {
+  const detail = (event as CustomEvent<IpcToastDetail>).detail
+  toast.value = `${detail.action}失败：${detail.message || '未知错误'}`
+  if (toastTimer !== null) window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+    toastTimer = null
+  }, 5000)
+}
 
 const windowMode = computed(() => {
   if (currentLabel.startsWith('download-request-')) return 'request'
@@ -28,12 +46,20 @@ const windowMode = computed(() => {
 })
 
 onMounted(async () => {
+  window.addEventListener('koru-toast', onIpcToast)
   if (windowMode.value !== 'main') return
-  await store.loadTasks()
+  try {
+    await store.loadTasks()
+  } catch (error) {
+    console.error('[koru] 加载任务列表失败:', error)
+  }
   store.startAutoRefresh()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('koru-toast', onIpcToast)
+  if (toastTimer !== null) window.clearTimeout(toastTimer)
+  toastTimer = null
   if (windowMode.value !== 'main') return
   store.stopAutoRefresh()
 })
@@ -68,6 +94,8 @@ onBeforeUnmount(() => {
     <MediaToolDialog />
   </main>
   </template>
+
+  <div v-if="toast && windowMode === 'main'" class="ipc-toast" role="alert">{{ toast }}</div>
 </template>
 
 <style scoped>
@@ -117,6 +145,23 @@ onBeforeUnmount(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.ipc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 400;
+  max-width: min(70vw, 560px);
+  padding: 9px 14px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--color-status-failed-border);
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed);
+  font-size: var(--font-size-sm, 12px);
+  line-height: 1.5;
+  box-shadow: var(--shadow-md);
 }
 
 @media (max-width: 1220px) {

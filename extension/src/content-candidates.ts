@@ -9,6 +9,7 @@ import {
   captureSourceRank, isYoutubeMediaUrl, youtubeMediaContainer,
   trustedContentSize, youtubeItagFromUrl, sanitizeFilename,
   filenameFromPage, formatBytes, buildYoutubeFormatSelector,
+  stableYoutubeMediaUrl,
 } from './shared-candidate-utils.js'
 import { youtubePageCandidate, currentYouTubePageKey } from './content-youtube.js'
 
@@ -407,16 +408,11 @@ function normalizedQualityLabel(label?: string, height?: number) {
 }
 
 export function contentStableMediaUrl(url: string) {
-  if (!isYoutubeMediaUrl(url) && !isDouyinMediaUrl(url)) return url
+  if (isYoutubeMediaUrl(url)) return stableYoutubeMediaUrl(url)
+  if (!isDouyinMediaUrl(url)) return url
   try {
     const parsed = new URL(url)
-    if (isYoutubeMediaUrl(url)) {
-      for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn', 'clen', 'lmt', 'expire', 'sig', 'lsig']) {
-        parsed.searchParams.delete(key)
-      }
-    } else {
-      parsed.search = ''
-    }
+    parsed.search = ''
     return parsed.toString()
   } catch {
     return url

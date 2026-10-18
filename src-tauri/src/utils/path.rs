@@ -1,5 +1,94 @@
 use std::path::{Component, Path, PathBuf};
 
+/// 目标路径所在卷的可用空间（字节）。查不到时返回 None（不阻断下载）。
+#[cfg(windows)]
+pub(crate) fn available_space(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut free: u64 = 0;
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(free)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn available_space(_path: &Path) -> Option<u64> {
+    None
+}
+
+/// 下载前预检磁盘空间。宁可提前报"磁盘不足"，也别让下载/合并跑到一半才失败
+/// （那种错误会和网络失败混在一起，用户不知道该怎么办）。
+pub(crate) fn ensure_free_space(destination: &Path, required: u64) -> Result<(), String> {
+    const MARGIN: u64 = 64 * 1024 * 1024;
+    let Some(free) = destination.parent().and_then(available_space) else {
+        return Ok(());
+    };
+    let needed = required.saturating_add(MARGIN);
+    if required > 0 && free < needed {
+        return Err(format!(
+            "磁盘空间不足：需要约 {}，可用 {}。请清理磁盘或更换保存位置。",
+            format_bytes(needed),
+            format_bytes(free)
+        ));
+    }
+    Ok(())
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    let value = bytes as f64;
+    if value >= GB {
+        format!("{:.1} GB", value / GB)
+    } else {
+        format!("{:.0} MB", (value / MB).max(1.0))
+    }
+}
+
+/// 用 `from` 原子替换 `to`。
+///
+/// Windows 的 `rename` 不能覆盖已存在文件，所以各处都写成"先删目标再 rename"——
+/// 一旦 rename 失败（杀软占用、跨卷、权限），旧文件已经没了，用户看到"文件消失"。
+/// 这里改成：先把旧文件挪到 `.bak`，再 rename 新的，成功才删 `.bak`，失败回滚。
+pub(crate) async fn replace_file(from: &Path, to: &Path) -> Result<(), String> {
+    let backup = to.with_extension(format!(
+        "{}.bak",
+        to.extension().and_then(|ext| ext.to_str()).unwrap_or("tmp")
+    ));
+    let had_existing = tokio::fs::metadata(to).await.is_ok();
+    if had_existing {
+        let _ = tokio::fs::remove_file(&backup).await;
+        tokio::fs::rename(to, &backup)
+            .await
+            .map_err(|e| format!("backup existing file: {e}"))?;
+    }
+    match tokio::fs::rename(from, to).await {
+        Ok(()) => {
+            if had_existing {
+                let _ = tokio::fs::remove_file(&backup).await;
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if had_existing {
+                let _ = tokio::fs::rename(&backup, to).await;
+            }
+            Err(format!("replace file: {error}"))
+        }
+    }
+}
+
 pub(crate) fn default_download_dir_path() -> PathBuf {
     dirs_next::download_dir()
         .or_else(dirs_next::home_dir)

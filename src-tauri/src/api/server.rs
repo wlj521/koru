@@ -87,13 +87,27 @@ pub async fn start_server(port: u16, state: AppState, app_handle: tauri::AppHand
     // loopback 端口对同机任意进程可见，仅靠 Host 校验防不住本地程序。
     // 除 /health 外所有端点都要求令牌。
     let token = crate::api::token::load_or_create();
-    // 绑定成功后再发布端口，否则扩展会拿到一个连不上的地址
-    let addr = format!("127.0.0.1:{port}");
-    let listener = tokio::net::TcpListener::bind(&addr)
-        .await
-        .expect("failed to bind address");
-    write_port_file(port, &token);
-    publish_credentials(port, &token);
+    // 绑定成功后再发布端口，否则扩展会拿到一个连不上的地址。
+    // 首选端口被占（另一实例、端口冲突）时退回系统分配：这个函数跑在 detach 的
+    // task 里，expect panic 会让整个本地 API 静默消失，而旧端口文件还在，
+    // 扩展/nhm 会一直把令牌发往一个陌生的进程。
+    let (listener, bound_port) = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(listener) => (listener, port),
+        Err(error) => {
+            eprintln!("[api] port {port} unavailable ({error}), using an ephemeral port");
+            let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .expect("failed to bind fallback loopback port");
+            let bound_port = listener
+                .local_addr()
+                .map(|addr| addr.port())
+                .unwrap_or(port);
+            (listener, bound_port)
+        }
+    };
+    let addr = format!("127.0.0.1:{bound_port}");
+    write_port_file(bound_port, &token);
+    publish_credentials(bound_port, &token);
 
     let app = Router::new()
         .route("/health", get(health_check))
@@ -190,6 +204,11 @@ async fn require_api_token(
     next: Next,
 ) -> Response {
     if req.uri().path() == "/health" {
+        return next.run(req).await;
+    }
+    // CORS 预检不能带自定义请求头，必须放行给内层的 CorsLayer 处理；
+    // 否则任何带 X-Koru-Token 的跨源请求都会在预检阶段收到 401。
+    if req.method() == axum::http::Method::OPTIONS {
         return next.run(req).await;
     }
     let provided = req
@@ -298,6 +317,16 @@ async fn create_download(
     };
 
     let request_id = uuid::Uuid::new_v4().to_string();
+    // 只提示不拦截：浏览器来源的链接如果指向本机/内网，在确认窗口里提示一句。
+    // 解析带 1 秒超时，DNS 慢或失败就不提示（不拖慢确认窗口）。
+    let target_warning = crate::utils::net_guard::private_target_warning(
+        [Some(url.clone()), payload.audio_url.clone()]
+            .into_iter()
+            .flatten()
+            .filter(|value| !value.trim().is_empty())
+            .collect(),
+    )
+    .await;
     let pending = PendingDownload {
         id: request_id.clone(),
         url,
@@ -317,6 +346,7 @@ async fn create_download(
         content_length: payload.content_length,
         subtitle_urls: payload.subtitle_urls,
         subtitle_langs: payload.subtitle_langs,
+        target_warning,
     };
     queue_pending_download(&api.state, pending);
 

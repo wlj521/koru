@@ -1,17 +1,11 @@
 <script setup lang="ts">
 import type { TaskRow } from '../stores/download'
 import { formatSize as formatSizeValue } from '../utils/format'
+import { fileKindOf } from '../utils/fileKind'
+import { statusLabel, taskProgress } from '../utils/taskDisplay'
 
 const props = defineProps<{ task: TaskRow; index: number; selected: boolean }>()
 const emit = defineEmits<{ select: []; context: [event: MouseEvent]; open: [] }>()
-
-const statusLabels: Record<string, string> = {
-  pending: '等待中',
-  downloading: '下载中',
-  paused: '已暂停',
-  completed: '已完成',
-  failed: '失败',
-}
 
 function normalizedStatus(): string {
   return props.task.status
@@ -23,21 +17,11 @@ function formatSize(bytes: number): string {
 }
 
 function progress(): number {
-  if (normalizedStatus() === 'completed') return 100
-  if (props.task.total_size <= 0) return 0
-  const value = (props.task.downloaded_size / props.task.total_size) * 100
-  return Math.max(0, Math.min(100, Math.round(value)))
+  return Math.round(taskProgress(props.task))
 }
 
 function fileKind(): string {
-  const ext = props.task.filename.split('.').pop()?.toLowerCase() || ''
-  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(ext)) return 'video'
-  if (['mp3', 'wav', 'flac', 'aac', 'ogg'].includes(ext)) return 'audio'
-  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
-  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return 'document'
-  if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) return 'image'
-  if (['exe', 'msi', 'msu', 'apk', 'bin', 'img', 'iso'].includes(ext)) return 'program'
-  return 'file'
+  return fileKindOf(props.task.filename)
 }
 
 function formatDownloadTime(value: string): string {
@@ -56,7 +40,7 @@ function formatDownloadTime(value: string): string {
   <article
     class="table-row"
     :class="[normalizedStatus(), { selected }]"
-    :style="{ animationDelay: (index * 0.045) + 's' }"
+    :style="{ animationDelay: (Math.min(index, 12) * 0.03) + 's' }"
     role="button"
     tabindex="0"
     :aria-selected="selected"
@@ -104,7 +88,7 @@ function formatDownloadTime(value: string): string {
 
     <!-- 失败原因在行里没有空间展示，挂到 badge 的 tooltip 上，鼠标停留即可看全文 -->
     <span class="status-badge" :class="normalizedStatus()" :title="task.error_message || undefined">
-      {{ statusLabels[normalizedStatus()] || task.status }}
+      {{ statusLabel(task.status) }}
     </span>
 
     <span class="col-source">{{ task.platform || '—' }}</span>

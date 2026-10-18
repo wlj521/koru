@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { isAudioFilename, isVideoFilename, taskKindOf } from '../utils/fileKind'
+
+export { isAudioFilename, isVideoFilename }
 
 /** 任务状态。Rust 侧 `TaskStatus` 用 `#[serde(rename_all = "lowercase")]` 序列化。 */
 export type TaskStatus = 'pending' | 'downloading' | 'paused' | 'completed' | 'failed'
@@ -42,6 +45,25 @@ export interface TaskRow {
   hls_finished_duration?: number
 }
 
+/** 后端 `task-progress` 事件载荷：`id` + 平铺的 DownloadProgress 字段。 */
+export interface TaskProgressEvent {
+  id: number
+  total_bytes: number
+  downloaded_bytes: number
+  percent: number
+  phase: string
+  message: string
+  video_total: number
+  video_downloaded: number
+  audio_total: number
+  audio_downloaded: number
+  merge_phase: string
+  total_segments: number
+  completed_segments: number
+  total_duration: number
+  finished_duration: number
+}
+
 const DEMO_TASKS: TaskRow[] = [
   { id: 1, url: 'https://example.com/doc4k.mp4', filename: '2026 年度纪录片_4K 超清版.mp4', save_path: 'D:\\Downloads', total_size: 2_576_980_377, downloaded_size: 1_881_196_675, status: 'downloading', segments: 4, mime_type: 'video/mp4', platform: 'youtube', created_at: '2026-05-19T10:00:00Z', completed_at: null, error_message: null },
   { id: 2, url: 'https://example.com/podcast127.mp3', filename: '播客_第127期_人工智能与未来.mp3', save_path: 'D:\\Downloads\\Audio', total_size: 163_577_856, downloaded_size: 73_610_035, status: 'downloading', segments: 2, mime_type: 'audio/mpeg', platform: 'bilibili', created_at: '2026-05-19T09:45:00Z', completed_at: null, error_message: null },
@@ -55,38 +77,12 @@ function hasTauriRuntime() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
-function normalizeStatus(status: TaskStatus): TaskStatus {
-  return status
-}
-
-const AUDIO_EXTENSIONS = new Set(['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'])
-const VIDEO_EXTENSIONS = new Set(['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v'])
-
-function filenameExtension(filename: string) {
-  return filename.split('.').pop()?.toLowerCase() || ''
-}
-
-export function isAudioFilename(filename: string) {
-  return AUDIO_EXTENSIONS.has(filenameExtension(filename))
-}
-
-export function isVideoFilename(filename: string) {
-  return VIDEO_EXTENSIONS.has(filenameExtension(filename))
-}
-
 function taskKind(task: TaskRow) {
-  const ext = task.filename.split('.').pop()?.toLowerCase() || ''
-  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return 'archive'
-  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md'].includes(ext)) return 'document'
-  if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'].includes(ext)) return 'music'
-  if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return 'program'
-  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'm3u8'].includes(ext)) return 'video'
-  if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) return 'image'
-  return 'file'
+  return taskKindOf(task.filename)
 }
 
 function matchesFilter(task: TaskRow, activeFilter: string) {
-  const status = normalizeStatus(task.status)
+  const status = task.status
   if (activeFilter === 'all') return true
   if (activeFilter === 'unfinished') return status !== 'completed'
   if (activeFilter === 'queue') return ['pending', 'paused'].includes(status)
@@ -144,8 +140,20 @@ function mergeTasks(previous: TaskRow[], next: TaskRow[]): TaskRow[] {
   let changed = false
   const merged = next.map((task, index) => {
     const old = previous[index]
-    // 同一位置 id 相同 + 内容相同 => 复用旧对象
-    if (old && old.id === task.id && sameTask(old, task)) return old
+    if (old && old.id === task.id) {
+      // 事件推送的进度可能比 SQLite 里已落盘的更新（写库有 1s 节流），
+      // 用 DB 值覆盖会让进度条倒退，所以同一状态下取最大值。
+      // created_at 变了说明任务被"重新下载"过（restart 会重置它），此时必须用新值。
+      if (
+        task.status === old.status
+        && task.created_at === old.created_at
+        && task.downloaded_size < old.downloaded_size
+      ) {
+        task = { ...task, downloaded_size: old.downloaded_size }
+      }
+      // 同一位置 id 相同 + 内容相同 => 复用旧对象
+      if (sameTask(old, task)) return old
+    }
     changed = true
     return task
   })
@@ -159,6 +167,8 @@ export const useDownloadStore = defineStore('download', () => {
   const isPreviewMode = ref(!hasTauriRuntime())
   let refreshTimer: number | null = null
   let unlisten: (() => void) | null = null
+  /** 后端进度事件：主列表不必等轮询就能刷新下载中的行。 */
+  let unlistenProgress: (() => void) | null = null
   /** 每次 loadTasks 递增，用于丢弃过期的响应。 */
   let loadSeq = 0
   /** stopAutoRefresh 时置位，避免在途的 listen() 解析后漏掉解绑。 */
@@ -175,7 +185,7 @@ export const useDownloadStore = defineStore('download', () => {
   })
 
   const stats = computed(() => {
-    const downloading = tasks.value.filter(task => normalizeStatus(task.status) === 'downloading').length
+    const downloading = tasks.value.filter(task => task.status === 'downloading').length
     return { downloading }
   })
 
@@ -267,7 +277,7 @@ export const useDownloadStore = defineStore('download', () => {
       return
     }
     tasks.value.forEach(task => {
-      if (normalizeStatus(task.status) === 'downloading') task.status = 'paused'
+      if (task.status === 'downloading') task.status = 'paused'
     })
   }
 
@@ -334,6 +344,36 @@ export const useDownloadStore = defineStore('download', () => {
         unlisten = stop
       }
     }
+    // 进度事件：只更新下载中那一行的字节数，不触发整表重拉
+    if (!unlistenProgress) {
+      const stopProgress = await listen<TaskProgressEvent>('task-progress', (event) => {
+        const progress = event.payload
+        const row = tasks.value.find(task => task.id === progress.id)
+        if (!row) return
+        if (progress.total_bytes > 0) {
+          row.total_size = Math.max(row.total_size, progress.total_bytes)
+        }
+        row.downloaded_size = Math.max(row.downloaded_size, progress.downloaded_bytes)
+        if (progress.video_total > 0 || progress.audio_total > 0) {
+          row.video_total = progress.video_total
+          row.video_downloaded = progress.video_downloaded
+          row.audio_total = progress.audio_total
+          row.audio_downloaded = progress.audio_downloaded
+          row.merge_phase = progress.merge_phase
+        }
+        if (progress.total_segments > 0) {
+          row.hls_total_segments = progress.total_segments
+          row.hls_completed_segments = progress.completed_segments
+          row.hls_total_duration = progress.total_duration
+          row.hls_finished_duration = progress.finished_duration
+        }
+      })
+      if (disposed) {
+        stopProgress()
+      } else {
+        unlistenProgress = stopProgress
+      }
+    }
   }
 
   function stopAutoRefresh() {
@@ -345,6 +385,10 @@ export const useDownloadStore = defineStore('download', () => {
     if (unlisten) {
       unlisten()
       unlisten = null
+    }
+    if (unlistenProgress) {
+      unlistenProgress()
+      unlistenProgress = null
     }
   }
 

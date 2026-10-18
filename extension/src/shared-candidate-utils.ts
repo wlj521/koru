@@ -54,6 +54,27 @@ export function youtubeMediaContainer(url: string, mimeType?: string) {
   return 'mp4'
 }
 
+/**
+ * YouTube 媒体 URL 中随每次播放请求变化的参数。去重/音视频配对/菜单比较时
+ * 必须剔除，否则同一个流会被当成两条。content 与 service 两侧曾各维护一份
+ * （分别删 11 个和 5 个），导致跨侧 key 不一致。
+ */
+export const YOUTUBE_STABLE_MEDIA_PARAMS = [
+  'range', 'rn', 'rbuf', 'alr', 'cpn', 'clen', 'lmt', 'expire', 'sig', 'lsig',
+] as const
+
+/** 归一化 YouTube 媒体 URL：去掉易变参数；非 YouTube 流原样返回。 */
+export function stableYoutubeMediaUrl(url: string): string {
+  if (!isYoutubeMediaUrl(url)) return url
+  try {
+    const parsed = new URL(url)
+    for (const key of YOUTUBE_STABLE_MEDIA_PARAMS) parsed.searchParams.delete(key)
+    return parsed.toString()
+  } catch {
+    return url
+  }
+}
+
 export function trustedContentSize(value?: number) {
   const parsed = Number(value || 0)
   return Number.isFinite(parsed) && parsed >= 100_000 && parsed <= 200 * 1024 * 1024 * 1024 ? parsed : undefined

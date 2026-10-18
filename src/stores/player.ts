@@ -165,12 +165,23 @@ export const usePlayerStore = defineStore('player', () => {
     loadCurrentTrack()
   }
 
+  /**
+   * loadCurrentTrack 的序号。`serveUrlFor` 异步返回（首次还要等 `api_credentials` IPC），
+   * 等待期间用户可能又切了曲目；没有序号时旧请求晚 resolve 会把 src 和元数据写回去，
+   * 结果是这首歌唱的是上一首、标题却是这一首。
+   */
+  let loadSeq = 0
+
   async function loadCurrentTrack() {
     const track = currentTrack.value
     if (!track || !audioEl) return
+    const seq = ++loadSeq
+    // /serve 需要令牌，而 `<audio src>` 无法带请求头，只能拼到查询参数上
+    const url = await serveUrlFor(track.file_path)
+    // 已经发起了更新的切换：本次结果作废，src 与元数据都不落地
+    if (seq !== loadSeq) return
+    audioEl.src = url
     filePath.value = track.file_path
-    // /serve 需要令牌，而 <audio src> 无法带请求头，只能拼到查询参数上
-    audioEl.src = await serveUrlFor(track.file_path)
     title.value = track.file_name.replace(/\.[^.]+$/, '')
     artist.value = ''
     album.value = ''

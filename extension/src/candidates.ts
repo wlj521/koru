@@ -7,7 +7,7 @@ import {
 import {
   isLikelyAudioUrl, isNonVideoMimeType, captureSourceRank,
   isYoutubeMediaUrl, youtubeMediaContainer, trustedContentSize,
-  youtubeItagFromUrl, youtubeQualityFromItag,
+  youtubeItagFromUrl, youtubeQualityFromItag, stableYoutubeMediaUrl,
 } from './shared-candidate-utils.js'
 
 export { youtubeQualityFromItag } from './shared-candidate-utils.js'
@@ -65,17 +65,8 @@ export function normalizeMediaUrl(url: string) {
 }
 
 export function stableServiceMediaUrl(url: string) {
-  if (!isYoutubeMediaRequest(url)) return url
-
-  try {
-    const parsed = new URL(url)
-    for (const key of ['range', 'rn', 'rbuf', 'alr', 'cpn']) {
-      parsed.searchParams.delete(key)
-    }
-    return parsed.toString()
-  } catch {
-    return url
-  }
+  // 与 content 侧共用同一套参数集合，避免同一 URL 在两侧算出不同的 key。
+  return stableYoutubeMediaUrl(url)
 }
 
 export function titleFromUrl(url?: string) {

@@ -212,7 +212,7 @@ pub(crate) async fn download_hls_with_ffmpeg(
         .store
         .safe_lock()
         .update_progress(task.id, final_bytes)?;
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task.id,
         DownloadProgress {
             total_bytes: final_bytes,
@@ -557,6 +557,11 @@ async fn download_hls_with_ffmpeg_native(
         }
     }
 
+    // 先写 sidecar `.part`，成功后替换目标文件：直接写最终路径时，失败/取消会在
+    // 用户可见的位置留下一个截断的 mp4，播放器/白名单会读到半成品。
+    let part_path = sidecar_path(destination, "hls.part");
+    let part_path_arg = part_path.to_string_lossy().to_string();
+
     let mut args: Vec<&str> = vec!["-y", "-hide_banner", "-progress", "pipe:1"];
 
     if !ffmpeg_headers.is_empty() {
@@ -571,7 +576,7 @@ async fn download_hls_with_ffmpeg_native(
     args.push("copy");
     args.push("-movflags");
     args.push("+faststart");
-    args.push(destination.to_str().unwrap_or("output.mp4"));
+    args.push(&part_path_arg);
 
     let mut cmd = tokio::process::Command::new(state.ffmpeg.binary());
     #[cfg(target_os = "windows")]
@@ -593,11 +598,36 @@ async fn download_hls_with_ffmpeg_native(
     let task_id_for_monitor = task.id;
     let total_duration_for_monitor = total_duration;
 
-    let monitor = tokio::spawn(async move {
-        // 总时长已从 m3u8 playlist 获取，无需从 stderr 解析。
-        // 丢弃 stderr（ffmpeg 的日志输出）。
-        drop(stderr);
+    // stderr 保留最后几行：fMP4/加密流失败时只报退出码没法定位（403、协议不支持都在 stderr）。
+    let stderr_tail: Arc<std::sync::Mutex<String>> = Arc::new(std::sync::Mutex::new(String::new()));
+    let stderr_tail_for_task = Arc::clone(&stderr_tail);
+    let stderr_task = stderr.map(|s| {
+        tokio::spawn(async move {
+            let mut reader = tokio::io::BufReader::new(s);
+            let mut line = String::new();
+            let mut lines: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line).await {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let trimmed = line.trim();
+                        if !trimmed.is_empty() {
+                            lines.push_back(trimmed.to_string());
+                            if lines.len() > 8 {
+                                lines.pop_front();
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            *stderr_tail_for_task.safe_lock() = lines.into_iter().collect::<Vec<_>>().join(" | ");
+        })
+    });
 
+    let monitor = tokio::spawn(async move {
+        // 总时长已从 m3u8 playlist 获取，无需从 stderr 解析；stderr 由上面的任务单独收集。
         // 逐行读取 stdout（-progress pipe:1 输出），支持取消中断。
         if let Some(s) = stdout {
             let mut reader = tokio::io::BufReader::new(s);
@@ -652,7 +682,7 @@ async fn download_hls_with_ffmpeg_native(
                                     }
                                     // total_segments=1 触发 get_task 的 HLS overlay → 前端走时长进度；
                                     // total_bytes=0 避免 overlay 用 max() 覆盖上面写入的动态总大小。
-                                    state_for_monitor.task_progress.safe_lock().insert(
+                                    state_for_monitor.publish_task_progress(
                                         task_id_for_monitor,
                                         DownloadProgress {
                                             total_bytes: 0,
@@ -679,17 +709,28 @@ async fn download_hls_with_ffmpeg_native(
     // 等待 ffmpeg 完成。
     let status = child.wait().await.map_err(|e| format!("ffmpeg 等待: {e}"))?;
     let _ = monitor.await;
+    if let Some(task) = stderr_task {
+        let _ = task.await;
+    }
+    let stderr_tail = stderr_tail.safe_lock().clone();
 
     if cancel.load(Ordering::SeqCst) {
+        let _ = tokio::fs::remove_file(&part_path).await;
         return Err(crate::download::types::paused_error());
     }
 
     if !status.success() {
+        let _ = tokio::fs::remove_file(&part_path).await;
         return Err(format!(
-            "ffmpeg HLS 下载失败 (exit {:?})",
+            "ffmpeg HLS 下载失败 (exit {:?}): {}",
             status.code(),
+            if stderr_tail.is_empty() { "无 stderr 输出" } else { &stderr_tail }
         ));
     }
+
+    // 成功后替换目标文件（Windows 上 rename 不能覆盖已存在文件）。
+    crate::utils::path::replace_file(&part_path, destination).await
+        .map_err(|e| format!("finalize hls output: {e}"))?;
 
     // 完成上报：用最终文件实际大小。
     let final_bytes = tokio::fs::metadata(destination)
@@ -706,7 +747,7 @@ async fn download_hls_with_ffmpeg_native(
         .store
         .safe_lock()
         .update_progress(task.id, final_bytes)?;
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task.id,
         DownloadProgress {
             total_bytes: final_bytes,

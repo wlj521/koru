@@ -109,6 +109,7 @@ release/            # 打包输出目录（pnpm build:release）
 | 扩展构建并同步到安装目录 | `pnpm extension:sync` |
 | 准备浏览器资源（构建 NMH + 扩展 → `src-tauri/resources/`） | `pnpm prepare:browser` |
 | NMH 单独构建 | `cd nmh && cargo build --release` |
+| **全部检查（前端类型 + 扩展构建 + 两个 clippy + 测试 + 版本一致性）** | `pnpm verify` |
 
 > 包管理器统一使用 **pnpm**（不要用 npm）。
 
@@ -118,9 +119,9 @@ release/            # 打包输出目录（pnpm build:release）
 pnpm build:release
 ```
 
-发版前需要手动同步版本号，以下文件需保持一致（无自动同步步骤）：
+版本号有 6 处需要保持一致，用 `pnpm version:sync [x.y.z]` 同步（不带参数则以根 `package.json` 为准）；`pnpm verify` 与 `build:release` 都会跑 `--check` 断言一致：
 
-- `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`extension/package.json`、`extension/manifest.json`
+- `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`extension/package.json`、`extension/manifest.json`、`nmh/Cargo.toml`
 
 流程（`scripts/build-release.ps1`）：
 

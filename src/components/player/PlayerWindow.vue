@@ -9,10 +9,8 @@ import PlaylistPanel from './PlaylistPanel.vue'
 
 const store = usePlayerStore()
 const audioRef = ref<HTMLAudioElement>()
-const coverRotation = ref(0)
 /** 播放失败时给用户看的提示。原先只打 console，窗口里一片空白看不出原因。 */
 const playbackError = ref('')
-let animFrame = 0
 
 function getFilePathFromUrl(): string {
   return new URLSearchParams(window.location.search).get('file') || ''
@@ -44,7 +42,10 @@ async function loadID3(filePath: string) {
       if (t.lyrics) meta.lyrics = parseLRC(t.lyrics)
       store.setMetadata(meta)
     },
-    onError: () => {},
+    onError: (error: unknown) => {
+      // 无封面/无歌词是常态，不打断播放；但别再静默吞掉，便于排查 ID3 解析问题。
+      console.warn('[koru] ID3 读取失败:', error)
+    },
   })
 }
 
@@ -87,10 +88,6 @@ function onPlayError(e: Event) {
   playbackError.value = describeAudioError(audio.error?.code)
   console.error('[Koru Player]', audio.error?.code, audio.error?.message)
 }
-function animateVinyl() {
-  if (store.isPlaying) coverRotation.value += 0.5
-  animFrame = requestAnimationFrame(animateVinyl)
-}
 function onKeyDown(e: KeyboardEvent) {
   if (e.target instanceof HTMLInputElement) return
   switch (e.code) {
@@ -116,11 +113,9 @@ onMounted(async () => {
   audioRef.value.volume = store.volume
   const fp = getFilePathFromUrl()
   if (fp) { await store.loadPlaylist(); store.playFile(fp) }
-  animFrame = requestAnimationFrame(animateVinyl)
   window.addEventListener('keydown', onKeyDown)
 })
 onBeforeUnmount(() => {
-  cancelAnimationFrame(animFrame)
   window.removeEventListener('keydown', onKeyDown)
   store.teardownListeners()
   store.pause()
@@ -134,7 +129,7 @@ onBeforeUnmount(() => {
         <div class="art-wrapper" :class="{ playing: store.isPlaying }">
           <img v-if="store.coverUrl" :src="store.coverUrl" alt="" class="cover-img">
           <div v-else class="vinyl-container">
-            <div class="vinyl" :style="{ transform: 'rotate(' + coverRotation + 'deg)' }">
+            <div class="vinyl">
               <div class="vinyl-center"></div>
             </div>
           </div>
@@ -216,6 +211,19 @@ onBeforeUnmount(() => {
   width: 110px; height: 110px; border-radius: 50%;
   background: conic-gradient(from 0deg, #222, #333, #222, #333, #222, #333, #222);
   display: flex; align-items: center; justify-content: center;
+  /* 纯 CSS 旋转：原先用 rAF 每帧写响应式 ref，会把整个播放器窗口（含歌词列表）
+     按 60fps 重渲染一遍，暂停时也照转。animation-play-state 交给暂停/播放切换。 */
+  animation: vinyl-spin 8s linear infinite;
+  animation-play-state: paused;
+}
+.art-wrapper.playing .vinyl {
+  animation-play-state: running;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vinyl { animation: none; }
+}
+@keyframes vinyl-spin {
+  to { transform: rotate(360deg); }
 }
 [data-theme="wubai"] .vinyl {
   background: conic-gradient(from 0deg, #ccc, #ddd, #ccc, #ddd, #ccc, #ddd, #ccc);

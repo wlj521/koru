@@ -365,28 +365,28 @@ pub(crate) async fn download_one_segment(
     let result = async {
         let mut stream = resp.bytes_stream();
 
-        // 加密流：需完整密文才能解密，先缓冲再解密写入；
-        // 非加密流：边收边写，不整段驻留内存。
-        let written = if let Some(key) = encryption_key {
-            let mut buf = Vec::new();
-            while let Some(chunk) = stream.next().await {
-                if cancel.load(std::sync::atomic::Ordering::SeqCst) {
-                    return Err(crate::download::types::paused_error());
+            // 加密分片：整段缓冲密文后**原地**解密（见 decrypt_aes128_cbc_in_place），
+            // 只保留一份缓冲区；非加密流：边收边写，不整段驻留内存。
+            let written = if let Some(key) = encryption_key {
+                let mut buf = Vec::new();
+                while let Some(chunk) = stream.next().await {
+                    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                        return Err(crate::download::types::paused_error());
+                    }
+                    buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
                 }
-                buf.extend_from_slice(&chunk.map_err(|e| format!("读取数据: {e}"))?);
-            }
-            // BYTERANGE 的 length 是**密文**字节数（区间作用于 URL 资源），解密去 PKCS7
-            // 填充后必然更短，所以这里校验密文长度，不能拿明文长度去比。
-            if let Some(length) = expected_len {
-                if buf.len() as u64 != length {
-                    return Err(format!("分片不完整(密文): {}/{length} 字节", buf.len()));
+                // BYTERANGE 的 length 是**密文**字节数（区间作用于 URL 资源），解密去 PKCS7
+                // 填充后必然更短，所以这里校验密文长度，不能拿明文长度去比。
+                if let Some(length) = expected_len {
+                    if buf.len() as u64 != length {
+                        return Err(format!("分片不完整(密文): {}/{length} 字节", buf.len()));
+                    }
                 }
-            }
-            let mut data = decrypt_aes128_cbc(&buf, key, encryption_iv, index)?;
-            if let Some(length) = expected_len {
-                // BYTERANGE：CDN 忽略 Range 时 data 是整个文件，截断到本段长度。
-                data.truncate((data.len() as u64).min(length) as usize);
-            }
+                let mut data = decrypt_aes128_cbc_in_place(buf, key, encryption_iv, index)?;
+                if let Some(length) = expected_len {
+                    // BYTERANGE：CDN 忽略 Range 时 data 是整个文件，截断到本段长度。
+                    data.truncate((data.len() as u64).min(length) as usize);
+                }
             let mut file = tokio::fs::File::create(&tmp_path)
                 .await
                 .map_err(|e| format!("创建临时文件: {e}"))?;
@@ -744,7 +744,7 @@ pub(crate) fn report_segment_progress(
             let _ = store.update_total_size(task_id, dynamic_total);
         }
     }
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task_id,
         DownloadProgress {
             total_bytes: 0,
@@ -781,7 +781,7 @@ pub(crate) fn set_phase(
     percent: f64,
     downloaded_bytes: u64,
 ) {
-    state.task_progress.safe_lock().insert(
+    state.publish_task_progress(
         task_id,
         DownloadProgress {
             total_bytes: downloaded_bytes,
@@ -801,8 +801,12 @@ pub(crate) fn set_phase(
 // ===== AES-128-CBC 解密（HLS 加密分片）=====
 
 /// AES-128-CBC 解密 HLS 分片（IV 规则见 [`compute_segment_iv`]）。
-fn decrypt_aes128_cbc(
-    data: &[u8],
+///
+/// **原地解密**：加密分片最长可达数十 MB，原先「密文 buf + 明文 Vec + 去填充再
+/// `to_vec`」是 3 份完整数据，8 并发长分片下峰值数百 MB。这里复用入参缓冲区：
+/// 加密块先读进 16 字节栈数组再写回，去填充只做 truncate，全程只有一份数据。
+fn decrypt_aes128_cbc_in_place(
+    mut data: Vec<u8>,
     key: &[u8],
     iv_hex: Option<&String>,
     segment_index: usize,
@@ -814,36 +818,38 @@ fn decrypt_aes128_cbc(
         return Err(format!("加密分片大小不是 16 的倍数: {}", data.len()));
     }
     if data.is_empty() {
-        return Ok(Vec::new());
+        return Ok(data);
     }
 
     let iv = compute_segment_iv(iv_hex.map(|s| s.as_str()), segment_index)?;
-
-    // CBC 模式手动解密：逐块 AES 解密 + XOR 前一个密文块
     let key_arr: [u8; 16] = key[..16].try_into().unwrap();
     let aes_cipher = aes::Aes128::new(&key_arr.into());
 
-    let mut plaintext = vec![0u8; data.len()];
     let mut prev_ciphertext = iv;
-
-    for (i, chunk) in data.chunks(16).enumerate() {
+    let blocks = data.len() / 16;
+    for i in 0..blocks {
+        let start = i * 16;
         let mut ciphertext_block = [0u8; 16];
-        ciphertext_block.copy_from_slice(chunk);
+        ciphertext_block.copy_from_slice(&data[start..start + 16]);
 
-        // AES 解密当前密文块（decrypt_block 接受 &mut [u8; 16] 通过 Into 转换）
-        let mut block_arr = ciphertext_block;
-        aes_cipher.decrypt_block((&mut block_arr).into());
-
-        // XOR 前一个密文块（CBC 模式）
-        let out_start = i * 16;
+        let mut plain_block = ciphertext_block;
+        aes_cipher.decrypt_block((&mut plain_block).into());
         for j in 0..16 {
-            plaintext[out_start + j] = block_arr[j] ^ prev_ciphertext[j];
+            data[start + j] = plain_block[j] ^ prev_ciphertext[j];
         }
         prev_ciphertext = ciphertext_block;
     }
 
-    // PKCS7 去填充
-    strip_pkcs7(&plaintext)
+    // PKCS7 去填充：校验后直接截断，不再分配新 Vec。
+    let pad = *data.last().ok_or("空数据")? as usize;
+    if pad == 0 || pad > 16 || pad > data.len() {
+        return Err(format!("无效 PKCS7 填充: {pad}"));
+    }
+    if data[data.len() - pad..].iter().any(|&b| b as usize != pad) {
+        return Err("PKCS7 填充校验失败".to_string());
+    }
+    data.truncate(data.len() - pad);
+    Ok(data)
 }
 
 /// 计算 HLS 分片的 AES-128-CBC 解密 IV（RFC 8216 §5.2）。
@@ -868,23 +874,7 @@ fn compute_segment_iv(iv_hex: Option<&str>, segment_index: usize) -> Result<[u8;
     Ok(iv)
 }
 
-/// PKCS7 去填充
-fn strip_pkcs7(data: &[u8]) -> Result<Vec<u8>, String> {
-    if data.is_empty() {
-        return Ok(data.to_vec());
-    }
-    let pad = *data.last().ok_or("空数据")? as usize;
-    if pad == 0 || pad > 16 || pad > data.len() {
-        return Err(format!("无效 PKCS7 填充: {pad}"));
-    }
-    if data[data.len() - pad..].iter().any(|&b| b as usize != pad) {
-        return Err("PKCS7 填充校验失败".to_string());
-    }
-    Ok(data[..data.len() - pad].to_vec())
-}
-
-#[cfg(test)]
-mod tests {
+#[cfg(test)]mod tests {
     use super::*;
 
     #[test]
@@ -1252,5 +1242,38 @@ mod tests {
             Some("v1 segments=1".to_string())
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn in_place_decrypt_roundtrip_strips_padding() {
+        use aes::cipher::{BlockEncrypt, KeyInit};
+
+        // 手动做一次 CBC 加密，再走下载路径的原地解密，验证结果与 PKCS7 去填充。
+        let key = hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
+        let index = 3usize;
+        let iv = compute_segment_iv(None, index).unwrap();
+        let plaintext = b"koru hls aes in place".to_vec();
+        let pad = 16 - (plaintext.len() % 16);
+        let mut padded = plaintext.clone();
+        padded.resize(padded.len() + pad, pad as u8);
+
+        let key_arr: [u8; 16] = key.clone().try_into().unwrap();
+        let cipher = aes::Aes128::new(&key_arr.into());
+        let mut prev = iv;
+        let mut ciphertext = Vec::with_capacity(padded.len());
+        for block in padded.chunks(16) {
+            let mut b = [0u8; 16];
+            b.copy_from_slice(block);
+            for j in 0..16 {
+                b[j] ^= prev[j];
+            }
+            cipher.encrypt_block((&mut b).into());
+            ciphertext.extend_from_slice(&b);
+            prev = b;
+        }
+
+        let decrypted = decrypt_aes128_cbc_in_place(ciphertext, &key, None, index)
+            .expect("in-place decrypt");
+        assert_eq!(decrypted, plaintext);
     }
 }

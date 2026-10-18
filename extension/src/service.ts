@@ -37,10 +37,15 @@ import { isSafeCandidateUrl } from './shared-candidate-utils.js'
 // ===== Native messaging =====
 
 let nativePort: chrome.runtime.Port | null = null
-let nativeHostUnavailable = false
+/**
+ * 宿主不可用时的冷却截止时间。之前一次断开就永久 `nativeHostUnavailable = true`，
+ * 桌面端重启/重装 nmh 后只能等 Chrome 回收 SW 才能恢复，表现为"点下载一直没反应"。
+ */
+let nativeHostRetryAt = 0
+const NATIVE_RETRY_COOLDOWN_MS = 30_000
 
 function connectNative() {
-  if (nativePort || nativeHostUnavailable) return nativePort
+  if (nativePort || Date.now() < nativeHostRetryAt) return nativePort
 
   try {
     const port = chrome.runtime.connectNative(NATIVE_HOST)
@@ -62,7 +67,7 @@ function connectNative() {
     port.onDisconnect.addListener(() => {
       const lastError = chrome.runtime.lastError
       if (lastError?.message) {
-        nativeHostUnavailable = true
+        nativeHostRetryAt = Date.now() + NATIVE_RETRY_COOLDOWN_MS
         console.info(`Koru native host unavailable: ${lastError.message}. Using desktop HTTP API fallback.`)
       }
       if (nativePort === port) {
@@ -71,7 +76,7 @@ function connectNative() {
     })
     return port
   } catch (error) {
-    nativeHostUnavailable = true
+    nativeHostRetryAt = Date.now() + NATIVE_RETRY_COOLDOWN_MS
     console.info('Koru native host unavailable. Using desktop HTTP API fallback.', error)
     return null
   }
@@ -102,6 +107,8 @@ let authFailureNotified = false
  */
 function reportAuthFailure(reason: string) {
   console.error(`[Koru:auth] ${reason}`)
+  // 401 / 握手失败后主动刷新会话：清宿主冷却、重新握手拿最新端口与令牌、重建 SSE。
+  refreshDesktopSession()
   if (authFailureNotified) return
   authFailureNotified = true
   try {
@@ -120,6 +127,8 @@ function reportAuthFailure(reason: string) {
 function postDownloadToDesktopApi(msg: { url: string; filename?: string; platform?: string; pageUrl?: string; audioUrl?: string; referer?: string; requestHeaders?: Record<string, string>; audioRequestHeaders?: Record<string, string>; formatSelector?: string; contentLength?: number; outputFormat?: string; subtitles?: any[] }) {
   fetch(`${desktopApi()}/download`, {
     method: 'POST',
+    // 桌面端没起/端口被占时不要让请求悬着，6 秒后回到 Native Messaging 兜底。
+    signal: AbortSignal.timeout(6000),
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       url: msg.url,
@@ -164,16 +173,25 @@ function postDownloadToDesktopApi(msg: { url: string; filename?: string; platfor
 
 // ===== SSE =====
 
+/** 当前 SSE 连接：refreshDesktopSession / 重连前必须先关掉旧的，否则会叠加。 */
+let sseConnection: EventSource | null = null
+
 function connectSse(delay = 1000) {
+  if (sseConnection) {
+    sseConnection.close()
+    sseConnection = null
+  }
   try {
     // EventSource 不能自定义请求头，令牌走查询参数；服务端两种都接受。
     const es = new EventSource(
       `${desktopApi()}/api/events${apiToken ? `?token=${encodeURIComponent(apiToken)}` : ''}`,
     )
+    sseConnection = es
     es.addEventListener('file_types_changed', () => { syncFileTypes() })
     es.onopen = () => { delay = 1000; setDesktopAvailable(true) }
     es.onerror = () => {
       es.close()
+      if (sseConnection === es) sseConnection = null
       setDesktopAvailable(false)
       setTimeout(() => connectSse(Math.min(delay * 2, 30000)), delay)
     }
@@ -356,11 +374,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 })
 
 chrome.runtime.onInstalled.addListener(() => {
-  nativeHostUnavailable = false
-  chrome.contextMenus.create({
-    id: 'vt-download',
-    title: 'Koru 下载',
-    contexts: ['link'],
+  // 重装/更新时清掉宿主冷却；重复 create 同一个菜单 id 会报错，先 removeAll。
+  nativeHostRetryAt = 0
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: 'vt-download',
+      title: 'Koru 下载',
+      contexts: ['link'],
+    })
   })
 })
 
@@ -567,7 +588,22 @@ async function handshake() {
     port.postMessage({ type: 'handshake' })
   } catch {
     nativePort = null
+    nativeHostRetryAt = Date.now() + NATIVE_RETRY_COOLDOWN_MS
   }
+}
+
+let lastHandshakeAt = 0
+/**
+ * 401 / 宿主重连后刷新会话：清冷却 → 重新握手 → 重建 SSE。
+ * 2 秒内只做一次，避免一次失败触发连环重试。
+ */
+function refreshDesktopSession() {
+  const now = Date.now()
+  if (now - lastHandshakeAt < 2000) return
+  lastHandshakeAt = now
+  nativeHostRetryAt = 0
+  void handshake()
+  connectSse()
 }
 
 // ===== Initialize (runs on every worker startup, including wake from suspension) =====

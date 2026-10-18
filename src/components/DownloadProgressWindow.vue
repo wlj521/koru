@@ -2,9 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
-import type { TaskRow } from '../stores/download'
+import type { TaskProgressEvent, TaskRow } from '../stores/download'
+import { failureTag, progressStatusText, taskProgress } from '../utils/taskDisplay'
 
 const currentWindow = getCurrentWindow()
 const taskId = Number(currentWindow.label.replace(/^download-progress-/, ''))
@@ -19,77 +21,19 @@ const maxProgress = ref(0)
 let timer: number | null = null
 /** 完成后延时关闭窗口的 timer，卸载时需要清理。 */
 let closeTimer: number | null = null
+/** 后端 task-progress 事件的解绑函数；listen 是异步的，需要"已卸载"标记兜底。 */
+let unlistenProgress: (() => void) | null = null
+let disposed = false
 
 const statusKey = computed(() => task.value?.status || '')
 
-const statusText = computed(() => {
-  if (statusKey.value === 'downloading') {
-    if (task.value?.merge_phase === 'merging') return '正在合并音视频'
-    if (task.value?.merge_phase === 'processing') return '正在处理音频'
-    return '正在接收数据'
-  }
-  if (statusKey.value === 'paused') return '已暂停'
-  if (statusKey.value === 'completed') return '下载完成'
-  if (statusKey.value === 'failed') return failureTag(failureDetail.value)
-  return '等待下载'
-})
+const statusText = computed(() => progressStatusText(task.value))
 
-// 状态角标只有 160px 且单行省略，长错误塞进去就变成 "media request failed: e…"，
-// 等于没告诉用户任何东西。所以：角标放一个能看懂的短标签，完整原因单独换行显示。
 const failureDetail = computed(() =>
   statusKey.value === 'failed' ? task.value?.error_message || '' : '',
 )
 
-function failureTag(message: string) {
-  if (!message) return '下载失败'
-  if (message.includes('连接被拒绝')) return '连接被拒绝'
-  if (message.includes('连接超时')) return '连接超时'
-  if (message.includes('域名解析失败')) return 'DNS 解析失败'
-  if (message.includes('TLS 握手失败')) return '证书/代理握手失败'
-  if (message.includes('连接被中断')) return '连接被中断'
-  const http = /got HTTP (\d{3})/.exec(message)
-  if (http) return `HTTP ${http[1]}`
-  return '下载失败'
-}
-
-const rawProgress = computed(() => {
-  if (!task.value) return 0
-  if (statusKey.value === 'completed') return 100
-  // YouTube 分阶段进度
-  if (task.value.video_total || task.value.audio_total) {
-    const vTotal = task.value.video_total || 0
-    const aTotal = task.value.audio_total || 0
-    const vDl = task.value.video_downloaded || 0
-    const aDl = task.value.audio_downloaded || 0
-    const hasVideo = vTotal > 0
-    const hasAudio = aTotal > 0
-    let pct = 0
-    if (hasVideo && hasAudio) {
-      // 视频 + 音频：视频占 0-50%，音频占 50-100%
-      const vPct = Math.min(100, (vDl / vTotal) * 100)
-      const aPct = Math.min(100, (aDl / aTotal) * 100)
-      pct = (vPct + aPct) / 2
-    } else if (hasVideo) {
-      // 仅视频：映射到 0-50%，为后续音频预留空间
-      pct = ((vDl / vTotal) * 100) / 2
-    } else if (hasAudio) {
-      // 仅音频：直接 0-100%
-      pct = (aDl / aTotal) * 100
-    }
-    if (task.value.merge_phase === 'merging' || task.value.merge_phase === 'processing') {
-      pct = 100
-    }
-    return Math.max(0, Math.min(100, pct))
-  }
-  // HLS VOD 时长进度
-  if (task.value.hls_total_duration && task.value.hls_total_duration > 0) {
-    return Math.max(0, Math.min(100,
-      ((task.value.hls_finished_duration || 0) / task.value.hls_total_duration) * 100
-    ))
-  }
-  if (task.value.total_size <= 0) return 0
-  return Math.max(0, Math.min(100, (task.value.downloaded_size / task.value.total_size) * 100))
-})
+const rawProgress = computed(() => taskProgress(task.value))
 
 // 进度只增不减，防止视频完成→音频开始时进度条回缩。
 // 用 watch 维护而不是在 computed 里写状态：computed 应当是纯函数，
@@ -284,14 +228,51 @@ const layoutSignature = computed(() =>
 
 watch(layoutSignature, () => { void resizeToFitContent() })
 
+/** 事件推进度：只合并显示字段，不发 IPC。状态/错误仍由低频轮询兜底。 */
+function applyProgressEvent(progress: TaskProgressEvent) {
+  if (progress.id !== taskId) return
+  const row = task.value
+  if (!row) {
+    void loadTask()
+    return
+  }
+  row.downloaded_size = Math.max(row.downloaded_size, progress.downloaded_bytes)
+  if (progress.total_bytes > 0) {
+    row.total_size = Math.max(row.total_size, progress.total_bytes)
+  }
+  if (progress.video_total > 0 || progress.audio_total > 0) {
+    row.video_total = progress.video_total
+    row.video_downloaded = progress.video_downloaded
+    row.audio_total = progress.audio_total
+    row.audio_downloaded = progress.audio_downloaded
+    row.merge_phase = progress.merge_phase
+  }
+  if (progress.total_segments > 0) {
+    row.hls_total_segments = progress.total_segments
+    row.hls_completed_segments = progress.completed_segments
+    row.hls_total_duration = progress.total_duration
+    row.hls_finished_duration = progress.finished_duration
+  }
+}
+
 onMounted(() => {
   // 首次量高由上面的 layoutSignature watch 触发（task 从空到有值）。
-  // 800ms 一次的 IPC + SQLite 查询对长任务负担偏重；再短对进度观感没有区别。
-  timer = window.setInterval(loadTask, 800)
+  // 进度主路径改成后端 task-progress 事件；3s 的一次 IPC 只用来兜底
+  // 状态、错误信息和事件丢失（原先 800ms 一次 get_task）。
+  timer = window.setInterval(loadTask, 3000)
   void loadTask()
+  void listen<TaskProgressEvent>('task-progress', event => applyProgressEvent(event.payload)).then(stop => {
+    if (disposed) stop()
+    else unlistenProgress = stop
+  })
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  if (unlistenProgress) {
+    unlistenProgress()
+    unlistenProgress = null
+  }
   if (timer !== null) window.clearInterval(timer)
   if (closeTimer !== null) window.clearTimeout(closeTimer)
 })

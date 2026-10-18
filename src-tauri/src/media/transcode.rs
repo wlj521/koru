@@ -234,8 +234,15 @@ fn insert_completed_record(
         subtitle_langs: None,
     };
 
-    let id = store.safe_lock().insert_task(&new)?;
-    store.safe_lock().mark_completed(id, size)?;
+    let id = {
+        let store = store.safe_lock();
+        let id = store.insert_task(&new)?;
+        // 转码产物是合成任务，没有真正的下载阶段；但 mark_completed 现在带
+        // `AND status='downloading'` 的 CAS，先显式进入 downloading 才能收尾。
+        store.mark_downloading(id)?;
+        store.mark_completed(id, size)?;
+        id
+    };
     Ok(id)
 }
 

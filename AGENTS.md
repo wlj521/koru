@@ -38,36 +38,37 @@ This file provides guidance to AI coding agents when working with code in this r
 | Extension build | `cd extension && pnpm build` |
 | Extension 同步到运行时目录 | `powershell -File scripts/sync-extension.ps1` |
 | NMH build | `cd nmh && cargo build --release` |
-| **全部检查（一条命令）** | `pnpm verify`（vue-tsc + 扩展 tsc + 两个 clippy + 两个 crate 的测试） |
+| **全部检查（一条命令）** | `pnpm verify`（vue-tsc + 扩展构建 + 两个 clippy + 两个 crate 的测试 + 版本号一致性） |
 
 ## Project Structure
 
 ```
 src-tauri/          # Rust 后端 (Tauri lib + main)
   src/
-    download/       # 下载引擎 (engine/segment/merge/manager/types)
-    extractor/      # 平台提取器 (youtube/bilibili/douyin/xiaohongshu/generic)
-    task/           # SQLite 持久化 (store.rs)
-    media/          # ffmpeg 封装 (HLS→MP4, 音视频合并, 分片拼接)
+    download/       # 下载引擎 (engine/http/hls/ytdlp/platforms/cntv/types)
+    media/          # ffmpeg 封装 (ffmpeg.rs 进程管理 + transcode.rs 转码)
     api/            # 本地 HTTP API (axum)，含令牌鉴权 (token.rs)
+    task/           # SQLite 持久化 (store.rs)
+    player/         # 播放器命令 (音频/视频窗口)
     system/         # 系统托盘
-    lib.rs          # Tauri 入口 + IPC 命令注册 + bilibili DASH 解析
-    main.rs         # 启动入口 + 托盘 + HTTP 服务
+    utils/          # 路径 / 代理 / URL / 文件名 / 内网目标提示 / 浏览器集成
+    lib.rs          # Tauri 入口 + IPC 命令注册
+    main.rs         # 启动入口
 src/                # Vue 3 前端
-  components/       # UI 组件
+  components/       # UI 组件（非主窗口组件按需异步加载）
   composables/      # 组合式函数 (凭证、媒体工具、分类)
-  stores/           # Pinia stores (download / player)
-  utils/            # 纯函数 (format.ts)
-  App.vue           # 三分区布局: 分类树 / 下载列表 / 详情面板
+  stores/           # Pinia stores (download / player / theme)
+  utils/            # 纯函数 (format.ts / fileKind.ts)
+  App.vue           # 按窗口 label 分发渲染（主窗口 = 分类树 / 下载列表 / 详情面板）
 extension/          # Chrome 扩展 MV3
   src/
-    platforms/      # 平台检测器 (bilibili/douyin/xiaohongshu/youtube)
+    platforms/      # 平台检测器 (bilibili/douyin/xiaohongshu/kuaishou/tiktok/youtube/generic)
     content.ts      # Content Script: 浮动下载按钮
     service.ts      # Service Worker: Native Messaging + HTTP API
-    popup.ts/html   # 扩展弹出面板
+    content-candidates.ts / candidates.ts  # DOM/网络候选提取（共用 shared-candidate-utils）
 nmh/                # Native Messaging Host (Rust 二进制)
 ffmpeg/             # 捆绑的 ffmpeg.exe + ffprobe.exe + yt-dlp.exe
-scripts/            # 构建脚本 (build-release.ps1, prepare-browser-assets.ps1)
+scripts/            # 构建与安装脚本（build-release / prepare-browser-assets / install-hooks 等）
 release/            # 打包输出目录 (pnpm build:release)
 ```
 
@@ -112,7 +113,7 @@ Chrome Extension → Native Messaging Host (nmh) → HTTP API (axum) → Tauri R
 
 - `pnpm build:release` 会先清空 `release/` 目录，再构建并复制安装包和扩展
 - 版本号有 **6 处**（根 `package.json`、`extension/package.json`、`extension/manifest.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`nmh/Cargo.toml`）。用 `pnpm version:sync [x.y.z]`（不带参数则以根 `package.json` 为准）同步，`build:release` 会先跑 `--check` 断言一致
-- 安装包支持中文：NSIS（`SimpChinese` + `English`）、MSI（`zh-CN`）
+- 安装包支持中文：NSIS（`SimpChinese` + `English`）；`tauri.conf.json` 的 `bundle.targets` 目前只构建 NSIS
 - 产品名 `Koru`（无空格），安装目录为 `%LOCALAPPDATA%\Koru`
 
 ## Known Issues

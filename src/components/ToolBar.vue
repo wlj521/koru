@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import { invoke } from '@tauri-apps/api/core'
+import { reportIpcError, runIpcAction } from '../utils/ipcAlert'
 import AddDownloadDialog from './AddDownloadDialog.vue'
 import OptionsDialog from './OptionsDialog.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
@@ -69,7 +70,11 @@ async function confirmDeleteAll(deleteFiles: boolean) {
 }
 
 async function openGuide() {
-  await invoke('open_user_guide')
+  try {
+    await invoke('open_user_guide')
+  } catch (error) {
+    reportIpcError('打开使用指南', error)
+  }
 }
 
 </script>
@@ -93,7 +98,7 @@ async function openGuide() {
         type="button"
         :disabled="!canResume"
         title="继续下载选中的任务"
-        @click="store.resumeSelectedTask"
+        @click="runIpcAction('继续下载', store.resumeSelectedTask)"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="5 3 19 12 5 21 5 3"/>
@@ -106,7 +111,7 @@ async function openGuide() {
         type="button"
         :disabled="!canPause"
         title="暂停选中的下载任务"
-        @click="store.pauseSelectedTask"
+        @click="runIpcAction('暂停下载', store.pauseSelectedTask)"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="6" y="6" width="12" height="12" rx="1"/>
@@ -114,7 +119,7 @@ async function openGuide() {
         <span>暂停</span>
       </button>
 
-      <button class="tb-btn" type="button" :disabled="!store.stats.downloading" title="暂停全部下载任务" @click="store.pauseAllTasks">
+      <button class="tb-btn" type="button" :disabled="!store.stats.downloading" title="暂停全部下载任务" @click="runIpcAction('暂停全部', store.pauseAllTasks)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2"/>
           <rect x="8" y="8" width="8" height="8" rx="1"/>

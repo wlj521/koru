@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
+import { isAudioFilename } from '../utils/fileKind'
+import { runIpcAction } from '../utils/ipcAlert'
+import { statusLabel, taskProgress } from '../utils/taskDisplay'
 import { useDownloadStore, type TaskStatus } from '../stores/download'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 
@@ -11,26 +14,21 @@ const showDeleteDialog = ref(false)
 
 const isAudioFile = computed(() => {
   if (!task.value) return false
-  const ext = task.value.filename.split('.').pop()?.toLowerCase()
-  return ['mp3', 'aac', 'wav', 'flac', 'ogg', 'm4a', 'wma'].includes(ext || '')
+  return isAudioFilename(task.value.filename)
 })
 
+function playAudioTask() {
+  const current = task.value
+  if (!current) return
+  return runIpcAction('打开播放器', () => store.openPlayerWindow(current.id))
+}
+
 function statusText(status: TaskStatus) {
-  const labels: Record<TaskStatus, string> = {
-    pending: '等待中',
-    downloading: '下载中',
-    paused: '已暂停',
-    completed: '已完成',
-    failed: '失败',
-  }
-  return labels[status] ?? status
+  return statusLabel(status)
 }
 
 function progress() {
-  if (!task.value) return 0
-  if (task.value.status === 'completed') return 100
-  if (task.value.total_size <= 0) return 0
-  return Math.max(0, Math.min(100, Math.round((task.value.downloaded_size / task.value.total_size) * 100)))
+  return Math.round(taskProgress(task.value))
 }
 
 // 统一实现见 src/utils/format.ts（此前 7 个组件各有一份）
@@ -111,7 +109,7 @@ function formatDate(value: string | null): string {
       </div>
 
       <!-- 只有已完成的任务才可播放：未完成时 /serve 会返回 403，播放器只会黑屏 -->
-      <button v-if="isAudioFile && task.status === 'completed'" class="play-btn" type="button" @click="store.openPlayerWindow(task.id)">
+      <button v-if="isAudioFile && task.status === 'completed'" class="play-btn" type="button" @click="playAudioTask">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         播放
       </button>

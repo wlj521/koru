@@ -53,7 +53,15 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::err
                 eprintln!("pause all downloads from tray failed: {error}");
             }
         }
-        "quit" => app.exit(0),
+        // 退出前把运行中的任务置取消并标 paused：进程被直接结束，下载线程不会再有
+        // 收尾机会，不在这里落库就会留下永远"下载中"的任务。
+        "quit" => {
+            let state = app.state::<AppState>();
+            if let Err(error) = state.pause_all_running() {
+                eprintln!("pause downloads before quit failed: {error}");
+            }
+            app.exit(0);
+        }
         _ => {}
     })
     .on_tray_icon_event(|tray, event| {

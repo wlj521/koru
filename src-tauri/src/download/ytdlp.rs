@@ -142,6 +142,18 @@ fn youtube_page_url_for_task(task: &TaskRow) -> Option<String> {
 }
 
 fn find_yt_dlp_binary() -> Option<String> {
+    // 探测要逐个候选跑 --version（PyInstaller 包启动就要几百 ms），原先每个任务
+    // 都重跑一遍。只缓存"找到了"的结果：装完 yt-dlp 后无需重启也能被探测到。
+    static CACHE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(cached) = CACHE.get() {
+        return Some(cached.clone());
+    }
+    let found = probe_yt_dlp_binary()?;
+    let _ = CACHE.set(found.clone());
+    Some(found)
+}
+
+fn probe_yt_dlp_binary() -> Option<String> {
     let mut candidates = vec![
         PathBuf::from("yt-dlp"),
         PathBuf::from("yt-dlp.exe"),
@@ -243,6 +255,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|e| format!("create download directory: {e}"))?;
+    }
+    // yt-dlp 自己不会预先检查磁盘；已知大小（扩展带来的 contentLength）时先挡一道。
+    if task.total_size > 0 {
+        crate::utils::path::ensure_free_space(destination, task.total_size)?;
     }
     if tokio::fs::metadata(destination).await.is_ok() {
         tokio::fs::remove_file(destination)
@@ -380,6 +396,9 @@ pub(crate) async fn download_youtube_with_yt_dlp(
             let mut video_downloaded: u64 = 0;
             let mut audio_total: u64 = 0;
             let mut audio_downloaded: u64 = 0;
+            // --newline + --concurrent-fragments 下进度行可达每秒几十条，
+            // 每行写两次 SQLite（还要抢全局 DB 锁）纯属写放大；500ms 合并一次。
+            let mut last_db_write = std::time::Instant::now();
 
             loop {
                 match reader.read_line_crlf() {
@@ -448,21 +467,28 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                     }
                                     audio_downloaded = audio_downloaded.max(downloaded);
                                 }
-                                // 更新 SQLite（总进度 = 视频 + 音频已下载）
+                                // 更新 SQLite（总进度 = 视频 + 音频已下载）；按 500ms 节流，
+                                // 内存里的 task_progress 仍然每行更新，进度窗不受影响。
                                 let downloaded_all = video_downloaded + audio_downloaded;
                                 let total_all = video_total + audio_total;
-                                let _ = state_for_thread
-                                    .store
-                                    .safe_lock()
-                                    .update_progress(task_id_for_thread, downloaded_all);
-                                // 同步更新 SQLite total_size，防止音频完成后进度回退
-                                if total_all > 0 {
+                                let now = std::time::Instant::now();
+                                if now.duration_since(last_db_write)
+                                    >= std::time::Duration::from_millis(500)
+                                {
+                                    last_db_write = now;
                                     let _ = state_for_thread
                                         .store
                                         .safe_lock()
-                                        .update_total_size(task_id_for_thread, total_all);
+                                        .update_progress(task_id_for_thread, downloaded_all);
+                                    // 同步更新 SQLite total_size，防止音频完成后进度回退
+                                    if total_all > 0 {
+                                        let _ = state_for_thread
+                                            .store
+                                            .safe_lock()
+                                            .update_total_size(task_id_for_thread, total_all);
+                                    }
                                 }
-                                state_for_thread.task_progress.safe_lock().insert(
+                                state_for_thread.publish_task_progress(
                                     task_id_for_thread,
                                     DownloadProgress {
                                         total_bytes: total_all,
@@ -512,7 +538,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 );
                             }
                             Some(YtDlpProgressLine::Merging) => {
-                                state_for_thread.task_progress.safe_lock().insert(
+                                state_for_thread.publish_task_progress(
                                     task_id_for_thread,
                                     DownloadProgress {
                                         total_bytes: video_total + audio_total,
@@ -535,7 +561,7 @@ pub(crate) async fn download_youtube_with_yt_dlp(
                                 );
                             }
                             Some(YtDlpProgressLine::PostProcessing) => {
-                                state_for_thread.task_progress.safe_lock().insert(
+                                state_for_thread.publish_task_progress(
                                     task_id_for_thread,
                                     DownloadProgress {
                                         total_bytes: video_total + audio_total,
@@ -681,6 +707,10 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
         tokio::fs::create_dir_all(parent)
             .await
             .map_err(|e| format!("create download directory: {e}"))?;
+    }
+    // yt-dlp 自己不会预先检查磁盘；已知大小（扩展带来的 contentLength）时先挡一道。
+    if task.total_size > 0 {
+        crate::utils::path::ensure_free_space(destination, task.total_size)?;
     }
     if tokio::fs::metadata(destination).await.is_ok() {
         tokio::fs::remove_file(destination)
@@ -830,6 +860,21 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
 }
 
 pub(crate) async fn list_youtube_subtitles(
+    page_url: &str,
+    request_headers: Option<&str>,
+) -> Result<Vec<crate::download::types::SubtitleTrack>, String> {
+    // 这是一次联网的 yt-dlp 调用（代理下常见 3-15 秒），不能跑在 tokio worker 上，
+    // 否则同一 runtime 上的分片下载与进度上报都会被卡住。
+    let page_url = page_url.to_string();
+    let request_headers = request_headers.map(str::to_string);
+    tokio::task::spawn_blocking(move || {
+        run_yt_dlp_list_subs(&page_url, request_headers.as_deref())
+    })
+    .await
+    .map_err(|e| format!("yt-dlp list-subs join: {e}"))?
+}
+
+fn run_yt_dlp_list_subs(
     page_url: &str,
     request_headers: Option<&str>,
 ) -> Result<Vec<crate::download::types::SubtitleTrack>, String> {

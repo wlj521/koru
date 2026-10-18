@@ -47,7 +47,9 @@ function looksLikeVideoUrl(url: string): boolean {
 // Content-Type 可能承载 m3u8/mpd 清单时才值得读 body。明确的 JSON/HTML/图片/
 // 视频二进制等一律跳过，避免为了嗅探而缓冲 API 响应正文。
 function contentTypeMaybeManifest(contentType: string): boolean {
-  if (!contentType) return true // 未知类型：保守允许嗅探
+  // 未知类型不再放行：很多接口/流式响应没有 Content-Type，逐个 clone 正文
+  // 既增加内存也会干扰页面自己的流式读取。只嗅探明确可能是清单的类型。
+  if (!contentType) return false
   const ct = contentType.toLowerCase()
   return ct.includes('mpegurl')
     || ct.includes('dash+xml')
@@ -184,10 +186,13 @@ window.fetch = async function (...args: Parameters<typeof fetch>) {
     // Body 内容检测（m3u8 / mpd）——仅对疑似清单的响应读取 body，
     // 避免克隆并缓冲 API JSON 等大响应正文。
     const contentType = response.headers.get('content-type') || ''
+    const contentLength = Number(response.headers.get('content-length') || 0)
+    // 超过 2MB 的响应不可能是 m3u8/mpd 清单，别为了嗅探去克隆大 body。
+    if (contentLength > 2 * 1024 * 1024) return response
     if (looksLikePlaylistUrl(url) || contentTypeMaybeManifest(contentType)) {
       const clone = response.clone()
       clone.text().then((text) => {
-        if (text.length > 8 * 1024 * 1024) return
+        if (text.length > 2 * 1024 * 1024) return
         if (isM3u8Body(text)) {
           dispatchM3u8(url, bestResolutionFromMaster(text))
         } else if (isDashBody(text)) {
@@ -237,7 +242,7 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
     const bodyContentType = xhr.getResponseHeader('content-type') || ''
     if (!looksLikePlaylistUrl(meta.url) && !contentTypeMaybeManifest(bodyContentType)) return
     const text = String(xhr.responseText || '')
-    if (text && text.length <= 8 * 1024 * 1024) {
+    if (text && text.length <= 2 * 1024 * 1024) {
       if (isM3u8Body(text)) {
         dispatchM3u8(meta.url, bestResolutionFromMaster(text))
       } else if (isDashBody(text)) {

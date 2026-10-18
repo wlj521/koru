@@ -12,6 +12,11 @@ interface ApiCredentials {
 }
 
 let cached: ApiCredentials | null = null
+/**
+ * 在途请求（单飞）。切换播放项时可能有两处几乎同时要 `/serve` 地址，
+ * 没有单飞时每次都会各发一次 `api_credentials` IPC，且两次响应到达顺序不定。
+ */
+let inflight: Promise<ApiCredentials> | null = null
 
 function hasTauriRuntime() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -24,8 +29,19 @@ async function load(): Promise<ApiCredentials> {
     cached = { port: 17320, token: '' }
     return cached
   }
-  cached = await invoke<ApiCredentials>('api_credentials')
-  return cached
+  if (!inflight) {
+    // 先写 cached 再返回本地常量：finally 只负责清空 inflight，
+    // 不会把已拿到的凭证丢掉，因此后续调用直接命中 cached 快路径。
+    inflight = (async () => {
+      const credentials = await invoke<ApiCredentials>('api_credentials')
+      cached = credentials
+      return credentials
+    })().finally(() => {
+      // 失败时也清空，让下一次调用能重试
+      inflight = null
+    })
+  }
+  return inflight
 }
 
 /** 拼出带令牌的 `/serve?path=...` 地址。 */

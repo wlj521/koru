@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
+import { categoryOfFile } from '../utils/fileKind'
 import { invoke } from '@tauri-apps/api/core'
 import { useDownloadStore } from '../stores/download'
 import { useCategoryState, withTrailingSeparator, directoryFromSaveAs } from '../composables/useCategory'
@@ -208,13 +209,7 @@ function fileNameFromPath(path: string, fallback = '') {
 
 
 function inferCategory(name: string) {
-  const ext = name.split('.').pop()?.toLowerCase() || ''
-  if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm'].includes(ext)) return '视频'
-  if (['mp3', 'wav', 'flac', 'aac', 'ogg'].includes(ext)) return '音乐'
-  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '压缩文件'
-  if (['exe', 'msi', 'dmg', 'deb', 'rpm'].includes(ext)) return '程序'
-  if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'html'].includes(ext)) return '文档'
-  return '常规'
+  return categoryOfFile(name)
 }
 
 function detectPlatform(rawUrl: string) {
