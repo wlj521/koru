@@ -104,7 +104,8 @@ pub(crate) async fn run_download_task(
     {
         download_direct_file(&state, &task, &destination, cancel).await
     } else if matches!(task.platform.as_deref(), Some("youtube")) {
-        crate::download::ytdlp::download_youtube_with_yt_dlp(&state, &task, &destination, cancel).await
+        crate::download::ytdlp::download_youtube_with_yt_dlp(&state, &task, &destination, cancel)
+            .await
     } else if is_bilibili_stream_pair_task(&task) {
         crate::download::platforms::download_bilibili_stream_pair(
             &state,
@@ -114,12 +115,14 @@ pub(crate) async fn run_download_task(
         )
         .await
     } else if is_bilibili_page_task(&task) {
-        crate::download::platforms::download_bilibili_dash(&state, &task, &destination, cancel).await
+        crate::download::platforms::download_bilibili_dash(&state, &task, &destination, cancel)
+            .await
     } else if crate::download::hls::is_hls_task(&task) {
         // m3u8 / HLS：交给 ffmpeg 拉分片并合并成 mp4（支持 master playlist 与 AES-128）
         crate::download::hls::download_hls_with_ffmpeg(&state, &task, &destination, cancel).await
     } else if matches!(task.platform.as_deref(), Some("tiktok")) {
-        crate::download::ytdlp::download_tiktok_with_yt_dlp(&state, &task, &destination, cancel).await
+        crate::download::ytdlp::download_tiktok_with_yt_dlp(&state, &task, &destination, cancel)
+            .await
     } else {
         // 通用兜底：直连 HTTP 下载（适用于扩展已提取到直链的场景）
         download_direct_file(&state, &task, &destination, cancel).await
@@ -790,10 +793,7 @@ fn segment_layout_path(segment_dir: &Path) -> PathBuf {
     segment_dir.join("layout.json")
 }
 
-async fn write_segment_layout(
-    segment_dir: &Path,
-    layout: &SegmentLayout,
-) -> Result<(), String> {
+async fn write_segment_layout(segment_dir: &Path, layout: &SegmentLayout) -> Result<(), String> {
     let json = serde_json::to_vec(layout).map_err(|e| format!("serialize segment layout: {e}"))?;
     tokio::fs::write(segment_layout_path(segment_dir), json)
         .await
@@ -801,7 +801,9 @@ async fn write_segment_layout(
 }
 
 async fn read_segment_layout(segment_dir: &Path) -> Option<SegmentLayout> {
-    let bytes = tokio::fs::read(segment_layout_path(segment_dir)).await.ok()?;
+    let bytes = tokio::fs::read(segment_layout_path(segment_dir))
+        .await
+        .ok()?;
     serde_json::from_slice(&bytes).ok()
 }
 
@@ -867,9 +869,8 @@ async fn merge_segment_parts(
         tokio::io::copy(&mut segment, &mut output)
             .await
             .map_err(|e| format!("merge segment {index}: {e}"))?;
-        // 逐片删除：分片、merged、成品同时存在的峰值从 3x 降到约 2x。
-        drop(segment);
-        let _ = tokio::fs::remove_file(&segment_path).await;
+        // 这里不能逐片删除：取消或后续分片读取失败时，已删的分片就没了，
+        // 续传要重下几个 GB。分片目录由调用方在完整成功后统一 remove_dir_all。
     }
     output
         .flush()
@@ -938,10 +939,7 @@ pub(crate) async fn download_media_to_file(
         .unwrap_or(0);
     // 双流合并（B站/YouTube DASH）走的也是这里：每一路都要落盘，先按已知大小预检。
     if known_total > 0 {
-        ensure_free_space(
-            args.destination,
-            known_total.saturating_sub(existing_size),
-        )?;
+        ensure_free_space(args.destination, known_total.saturating_sub(existing_size))?;
     }
     if known_total > 0 && existing_size >= known_total {
         args.state
@@ -1149,7 +1147,8 @@ pub(crate) async fn maybe_finalize_audio_output(
         return Err(crate::download::types::paused_error());
     }
     if tokio::fs::metadata(destination).await.is_ok() {
-        crate::utils::path::replace_file(&mp3_temp, destination).await
+        crate::utils::path::replace_file(&mp3_temp, destination)
+            .await
             .map_err(|e| format!("finalize mp3 output: {e}"))?;
         return Ok(());
     }
@@ -1311,7 +1310,7 @@ async fn download_task_subtitles(
 
         let url_lower = track.url.trim().to_ascii_lowercase();
         if !url_lower.starts_with("http://") && !url_lower.starts_with("https://") {
-            eprintln!("subtitle skipped (non-http url) for {}", track.lang);
+            log::debug!("subtitle skipped (non-http url) for {}", track.lang);
             continue;
         }
 
@@ -1332,7 +1331,7 @@ async fn download_task_subtitles(
         .await;
 
         if let Err(err) = result {
-            eprintln!("subtitle download failed for {}: {err}", track.lang);
+            log::warn!("subtitle download failed for {}: {err}", track.lang);
         }
     }
 }
@@ -1406,8 +1405,8 @@ mod tests {
         assert!(failed.is_err());
 
         // 正常完成原样透传
-        let done = classify_download_outcome(Ok(DownloadResult::Completed(1024)))
-            .expect("完成不应报错");
+        let done =
+            classify_download_outcome(Ok(DownloadResult::Completed(1024))).expect("完成不应报错");
         assert!(matches!(done, DownloadResult::Completed(1024)));
     }
 
@@ -1485,11 +1484,69 @@ mod tests {
         let error = merge_segment_parts(&destination, &seg_dir, &ranges, &cancel)
             .await
             .expect_err("分片不完整时必须报错");
-        assert!(error.contains("incomplete"), "错误信息应指出分片不完整: {error}");
+        assert!(
+            error.contains("incomplete"),
+            "错误信息应指出分片不完整: {error}"
+        );
 
         // 关键断言：旧进度仍在
-        let kept = tokio::fs::read(&part_path).await.expect("旧 .part 不能被删除");
+        let kept = tokio::fs::read(&part_path)
+            .await
+            .expect("旧 .part 不能被删除");
         assert_eq!(kept, b"previous progress");
+
+        let _ = tokio::fs::remove_dir_all(&root).await;
+    }
+
+    /// 合并中途取消必须保留全部分片：`merge_segment_parts` 的注释承诺
+    /// 「取消后分片仍然完整，恢复时重新合并即可，不会重下」。
+    /// 逐片删除会让已合并的分片消失，续传时重下几个 GB。
+    ///
+    /// 取消信号在复制期间置位：用大分片让 `tokio::io::copy` 多次 yield，
+    /// 后台任务在第一次 yield 后立刻取消。这样必然走到「已复制若干片」的取消分支。
+    #[tokio::test]
+    async fn cancel_during_merge_keeps_all_segments() {
+        const SEGMENT_SIZE: usize = 8 * 1024 * 1024;
+        let root = std::env::temp_dir().join(format!("koru-merge-cancel-{}", uuid::Uuid::new_v4()));
+        let seg_dir = root.join("dl.parts");
+        tokio::fs::create_dir_all(&seg_dir).await.unwrap();
+
+        let destination = root.join("dl.mp4");
+        let ranges: Vec<(u32, u64, u64)> = (0..4u32)
+            .map(|index| {
+                let start = index as u64 * SEGMENT_SIZE as u64;
+                (index, start, start + SEGMENT_SIZE as u64 - 1)
+            })
+            .collect();
+        for (index, _, _) in &ranges {
+            tokio::fs::write(segment_part_path(&seg_dir, *index), vec![0u8; SEGMENT_SIZE])
+                .await
+                .unwrap();
+        }
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_for_task = Arc::clone(&cancel);
+        // 延迟到第一片复制完成之后再取消，确保走到「已经删过一片」的分支。
+        let canceller = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            cancel_for_task.store(true, Ordering::SeqCst);
+        });
+
+        let result = merge_segment_parts(&destination, &seg_dir, &ranges, &cancel).await;
+        canceller.await.unwrap();
+
+        // 要么在复制前就取消（零片已删），要么复制到一半取消——两种都不该删分片。
+        if let Err(error) = &result {
+            assert!(error.contains("paused"), "应返回 paused，实际: {error}");
+        }
+        for (index, _, _) in &ranges {
+            let segment = segment_part_path(&seg_dir, *index);
+            assert!(
+                tokio::fs::metadata(&segment).await.is_ok(),
+                "取消后分片 {} 必须保留，否则续传要重下",
+                segment.display()
+            );
+        }
 
         let _ = tokio::fs::remove_dir_all(&root).await;
     }

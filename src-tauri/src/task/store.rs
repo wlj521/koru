@@ -187,9 +187,12 @@ impl TaskStore {
     }
 
     pub fn mark_paused(&self, task_id: i64) -> Result<(), String> {
+        // CAS 到「还能暂停」的状态：下载可能在同一刻已经跑完，无条件 UPDATE 会把
+        // completed 改回 paused（文件完整但界面显示已暂停）。已失败的任务同理不该
+        // 被暂停掩盖成可恢复状态。
         self.conn
             .execute(
-                "UPDATE tasks SET status = 'paused' WHERE id = ?1",
+                "UPDATE tasks SET status = 'paused' WHERE id = ?1 AND status IN ('downloading', 'pending')",
                 params![task_id],
             )
             .map_err(|e| format!("mark paused: {e}"))?;
@@ -462,6 +465,28 @@ mod tests {
         assert_eq!(status_of(&store, task_id), TaskStatus::Paused);
     }
 
+    /// 反方向竞态：下载已经跑完（completed），用户此刻点暂停。
+    /// `mark_paused` 若无条件 UPDATE，会把已完成的文件改回 paused，
+    /// 用户看到「已暂停」但文件其实是完整的，进度条卡在 99%。
+    #[test]
+    fn mark_paused_does_not_override_completed() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+        let task_id = insert_task(&store, "https://example.com/finished.mp4");
+
+        store.mark_downloading(task_id).expect("mark downloading");
+        store.mark_completed(task_id, 2048).expect("mark completed");
+        // 迟到的暂停请求不能把完成态覆盖掉
+        store.mark_paused(task_id).expect("mark paused");
+
+        assert_eq!(status_of(&store, task_id), TaskStatus::Completed);
+        // 完成时间与大小也必须保留
+        let task = store
+            .get_task(task_id)
+            .expect("get task")
+            .expect("task exists");
+        assert_eq!(task.downloaded_size, 2048);
+    }
+
     #[test]
     fn recover_interrupted_pauses_only_downloading() {
         let store = TaskStore::open_in_memory().expect("open test store");
@@ -475,7 +500,9 @@ mod tests {
         store
             .mark_downloading(finished)
             .expect("mark finished downloading");
-        store.mark_completed(finished, 2048).expect("mark completed");
+        store
+            .mark_completed(finished, 2048)
+            .expect("mark completed");
 
         let recovered = store.recover_interrupted().expect("recover interrupted");
 
