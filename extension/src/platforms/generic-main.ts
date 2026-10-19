@@ -81,6 +81,15 @@ function pageTitle(): string {
 
 // ===== Dispatch 函数 =====
 
+// 央视网（CNTV）的 m3u8 标签不可信：保护流 h5e/enc/enc2 标称 720p，明文通道
+// 实际可能只有 360p；4K 专区的明文 master 只标 720p，实际却有 1080p。后端会
+// 按档位实测并自动选最高明文流，所以这些流统一标「自动」，不展示假分辨率。
+const CNTV_AUTO_QUALITY_STREAM = /\/asp\/(?:h5e|enc|enc2)\/hls\/|\/asp\/hls\/main\//i
+
+function isCntvAutoQualityStream(url: string) {
+  return CNTV_AUTO_QUALITY_STREAM.test(url)
+}
+
 function dispatchM3u8(url: string, qualityLabel?: string) {
   if (seen.has(url)) return
   remember(url)
@@ -92,7 +101,8 @@ function dispatchM3u8(url: string, qualityLabel?: string) {
       url,
       mimeType: 'application/vnd.apple.mpegurl',
       format: 'm3u8',
-      qualityLabel: qualityLabel || 'm3u8',
+      // 央视网流由后端反查 + 档位探测决定实际清晰度，用户无需选择。
+      qualityLabel: isCntvAutoQualityStream(url) ? '自动' : (qualityLabel || 'm3u8'),
     }],
   })
 }

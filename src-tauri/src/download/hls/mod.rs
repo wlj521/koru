@@ -332,7 +332,7 @@ pub(crate) async fn resolve_playlist(
 }
 
 /// 从 master playlist 选 BANDWIDTH 最高的子流 URL（已 resolve）。
-fn pick_best_variant(text: &str, base: &str) -> Option<String> {
+pub(crate) fn pick_best_variant(text: &str, base: &str) -> Option<String> {
     let mut best: Option<(u64, String)> = None;
     let lines: Vec<&str> = text.lines().collect();
     for (i, line) in lines.iter().enumerate() {
