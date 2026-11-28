@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
+use crate::download::error_hints::manifest_error_hint;
 use crate::download::http::{apply_media_headers, media_http_client};
 use crate::download::types::{DownloadProgress, DownloadResult};
 use crate::task::store::TaskRow;
@@ -67,7 +68,7 @@ pub(crate) async fn download_hls_with_ffmpeg(
 
     // fMP4 流（#EXT-X-MAP）→ 回退到 ffmpeg 原生处理（分片格式不兼容简单拼接）
     if playlist.has_fmp4 {
-        return download_hls_with_ffmpeg_native(
+        return download_manifest_with_ffmpeg(
             state,
             task,
             &base_url,
@@ -76,6 +77,8 @@ pub(crate) async fn download_hls_with_ffmpeg(
             request_headers,
             playlist.total_duration,
             &cancel,
+            "HLS",
+            "hls.part",
         )
         .await;
     }
@@ -524,10 +527,10 @@ async fn concat_segments(
 
 // ===== ffmpeg 原生 HLS 回退（加密/fMP4 流）=====
 
-/// 加密或 fMP4 流：并发下载器无法处理，回退到 ffmpeg 原生 HLS 拉流。
-/// ffmpeg 会自动处理 AES-128 解密、master playlist 选择、分片下载和 remux。
+/// HLS 加密/fMP4 流或通用 DASH：并发下载器无法处理，回退到 ffmpeg 原生拉流。
+/// ffmpeg 会自动处理 AES-128 解密、master playlist / MPD 选择、分片下载和 remux。
 #[allow(clippy::too_many_arguments)]
-async fn download_hls_with_ffmpeg_native(
+pub(crate) async fn download_manifest_with_ffmpeg(
     state: &AppState,
     task: &TaskRow,
     base_url: &str,
@@ -536,9 +539,11 @@ async fn download_hls_with_ffmpeg_native(
     request_headers: Option<&str>,
     total_duration: f64,
     cancel: &Arc<AtomicBool>,
+    format_label: &str,
+    part_suffix: &str,
 ) -> Result<DownloadResult, String> {
     if !state.ffmpeg.is_available() {
-        return Err("ffmpeg 不可用，无法下载加密 HLS 流".to_string());
+        return Err(format!("ffmpeg 不可用，无法下载 {format_label} 流"));
     }
 
     if let Some(parent) = destination.parent() {
@@ -568,7 +573,7 @@ async fn download_hls_with_ffmpeg_native(
 
     // 先写 sidecar `.part`，成功后替换目标文件：直接写最终路径时，失败/取消会在
     // 用户可见的位置留下一个截断的 mp4，播放器/白名单会读到半成品。
-    let part_path = sidecar_path(destination, "hls.part");
+    let part_path = sidecar_path(destination, part_suffix);
     let part_path_arg = part_path.to_string_lossy().to_string();
 
     let mut args: Vec<&str> = vec!["-y", "-hide_banner", "-progress", "pipe:1"];
@@ -585,6 +590,9 @@ async fn download_hls_with_ffmpeg_native(
     args.push("copy");
     args.push("-movflags");
     args.push("+faststart");
+    // sidecar 以 .part 结尾时 ffmpeg 无法从扩展名推断容器；显式指定 mp4。
+    args.push("-f");
+    args.push("mp4");
     args.push(&part_path_arg);
 
     let mut cmd = tokio::process::Command::new(state.ffmpeg.binary());
@@ -733,14 +741,10 @@ async fn download_hls_with_ffmpeg_native(
 
     if !status.success() {
         let _ = tokio::fs::remove_file(&part_path).await;
-        return Err(format!(
-            "ffmpeg HLS 下载失败 (exit {:?}): {}",
+        return Err(manifest_ffmpeg_error(
+            format_label,
             status.code(),
-            if stderr_tail.is_empty() {
-                "无 stderr 输出"
-            } else {
-                &stderr_tail
-            }
+            &stderr_tail,
         ));
     }
 
@@ -783,6 +787,21 @@ async fn download_hls_with_ffmpeg_native(
 /// 用 saturating_mul 而非 `* 2`：极大值回绕成小数会让预检形同虚设。
 fn peak_disk_need(file_size: u64) -> u64 {
     file_size.saturating_mul(2)
+}
+
+fn manifest_ffmpeg_error(format_label: &str, code: Option<i32>, stderr_tail: &str) -> String {
+    let detail = if stderr_tail.trim().is_empty() {
+        "无 stderr 输出"
+    } else {
+        stderr_tail.trim()
+    };
+    match manifest_error_hint(detail) {
+        Some(hint) => format!(
+            "ffmpeg {format_label} 下载失败：{hint}（exit {:?}）\n{detail}",
+            code
+        ),
+        None => format!("ffmpeg {format_label} 下载失败 (exit {:?}): {detail}", code),
+    }
 }
 
 #[cfg(test)]

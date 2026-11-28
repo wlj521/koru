@@ -19,7 +19,9 @@ import {
   checkTauriHealth,
 } from './intercept.js'
 import {
-  detectSource, mediaMimeType, responseHeaderValue, mediaFilename,
+  detectSource, mediaMimeType, responseHeaderValue, responseHeaderRawValue,
+  filenameFromContentDisposition, isMediaFilename, shouldCaptureRequestHeaders,
+  mediaFilename,
   normalizeMediaUrl, stableServiceMediaUrl, titleFromUrl,
   captureRequestHeaders, rememberRequestHeaders,
   youtubePageUrl,
@@ -455,9 +457,12 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.webRequest.onBeforeSendHeaders.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
-  if (!isYoutubeMediaRequest(details.url) && !isMediaRequest(details.url) && !isAudioRequest(details.url)) return
+  if (!shouldCaptureRequestHeaders(details.url, details.type)) return
   const requestHeaders = captureRequestHeaders(details.requestHeaders)
-  rememberRequestHeaders(details.requestId, details.url, requestHeaders)
+  const mediaLike = isYoutubeMediaRequest(details.url)
+    || isMediaRequest(details.url)
+    || isAudioRequest(details.url)
+  rememberRequestHeaders(details.requestId, details.url, requestHeaders, mediaLike)
 }, { urls: ['<all_urls>'] }, ['requestHeaders', 'extraHeaders'] as chrome.webRequest.OnBeforeSendHeadersOptions[])
 
 chrome.webRequest.onCompleted.addListener((details) => {
@@ -472,6 +477,10 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
   if (details.tabId < 0 || details.method !== 'GET') return
   const contentType = responseHeaderValue(details.responseHeaders, 'content-type')
   const contentLength = mediaSizeFromHeaders(details)
+  const dispositionFilename = filenameFromContentDisposition(
+    responseHeaderRawValue(details.responseHeaders, 'content-disposition'),
+  )
+  const dispositionIsMedia = isMediaFilename(dispositionFilename)
 
   const source = detectSource(details.url)
   const pageUrl = details.initiator || ''
@@ -519,12 +528,13 @@ chrome.webRequest.onHeadersReceived.addListener((details) => {
     return
   }
   if (contentType.startsWith('audio/') || isAudioRequest(details.url)) return
-  if (isDefinitelyNotMediaContentType(contentType)) return
-  if (!isMediaRequest(details.url) && !isMediaContentType(contentType)) return
+  if (isDefinitelyNotMediaContentType(contentType) && !dispositionIsMedia) return
+  if (!isMediaRequest(details.url) && !isMediaContentType(contentType) && !dispositionIsMedia) return
 
   rememberTabCandidate(details.tabId, {
     url: mediaUrl,
-    filename: filenameTitle ? `${filenameTitle}.mp4` : mediaFilename(details.url, source),
+    filename: dispositionFilename
+      || (filenameTitle ? `${filenameTitle}.mp4` : mediaFilename(details.url, source)),
     mimeType: contentType || mediaMimeType(details.url),
       source,
       contentLength,

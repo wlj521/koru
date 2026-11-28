@@ -634,7 +634,10 @@ export function candidateExtension(candidate: Candidate) {
     return 'M4A'
   }
   if (haystack.includes('webm')) return 'MKV'
-  if (match) return match[1].toUpperCase()
+  if (match) {
+    const extension = match[1].toUpperCase()
+    return extension === 'MPD' ? 'DASH' : extension
+  }
   if (candidate.mimeType.includes('mpegurl')) return 'M3U8'
   return 'MP4'
 }
@@ -1163,6 +1166,7 @@ export function menuCandidateSizeLabel(candidate: Candidate): string {
  */
 export function menuCandidateFlagsLabel(candidate: Candidate): string {
   if (candidateLooksAudioOnly(candidate)) return ''
+  if (/\.mpd(\?|$)/i.test(candidate.url)) return '自动'
   const hasAudio = Boolean(candidate.audioUrl) || Boolean(candidate.formatSelector?.includes('+'))
   if (hasAudio) return ''
   const dashPlatform = candidate.source === 'bilibili' || candidate.source === 'youtube'
@@ -1176,6 +1180,13 @@ export function menuCandidateTitleLabel(candidate: Candidate) {
   }
   const title = candidate.filename.replace(/\.[^.]+$/, '') || document.title || 'video'
   return trimMenuText(title)
+}
+
+function isUnpairedManifestSegment(candidate: Candidate) {
+  if (candidate.captureSource !== 'network' || candidate.audioUrl) return false
+  if (candidate.source !== 'video' && candidate.source !== 'generic') return false
+  if (candidate.height || candidate.qualityLabel) return false
+  return /\.(m4s|ts)$/i.test(candidate.url.split('?')[0])
 }
 
 export function menuCandidateOptions(items: Candidate[]) {
@@ -1201,6 +1212,11 @@ export function menuCandidateOptions(items: Candidate[]) {
       ? menuItems.filter(candidate => candidate.captureSource === 'player' && (candidate.qualityLabel || candidate.height))
       : []
   if (platformFormats.length > 0) menuItems = platformFormats
+  // 有 HLS/DASH 清单时，网络层顺带抓到的 m4s/ts 片段不再作为独立选项展示；
+  // 否则菜单里会出现一堆几秒钟的碎片，真正的清单反而被挤下去。
+  if (menuItems.some(candidate => /\.(m3u8|mpd)(\?|$)/i.test(candidate.url))) {
+    menuItems = menuItems.filter(candidate => !isUnpairedManifestSegment(candidate))
+  }
 
   const seen = new Set<string>()
   const belowMinSize = (candidate: Candidate) => {

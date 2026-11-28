@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -716,6 +716,250 @@ pub(crate) async fn download_youtube_with_yt_dlp(
         .safe_lock()
         .update_progress(task.id, final_size)?;
 
+    Ok(DownloadResult::Completed(final_size))
+}
+
+/// 通用 DASH 回退：ffmpeg 解析失败时交给 yt-dlp 再试一次。
+pub(crate) async fn download_dash_with_yt_dlp(
+    state: &AppState,
+    task: &TaskRow,
+    destination: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Result<DownloadResult, String> {
+    let yt_dlp = find_yt_dlp_binary().ok_or_else(|| {
+        format!(
+            "yt-dlp not found; install yt-dlp or put {} next to the app",
+            platform_binary_name("yt-dlp")
+        )
+    })?;
+
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("create download directory: {e}"))?;
+    }
+    if task.total_size > 0 {
+        crate::utils::path::ensure_free_space(destination, task.total_size)?;
+    }
+    if tokio::fs::metadata(destination).await.is_ok() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("replace existing output: {e}"))?;
+    }
+
+    let destination_ext = destination
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp4");
+    let merge_format = if matches!(
+        destination_ext.to_ascii_lowercase().as_str(),
+        "mp4" | "mkv" | "webm"
+    ) {
+        destination_ext
+    } else {
+        "mp4"
+    };
+    let format_selector = task
+        .format_selector
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("bv*+ba/b");
+
+    let mut cmd = std::process::Command::new(&yt_dlp);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000);
+    cmd.env("PYTHONUNBUFFERED", "1");
+    cmd.arg("--no-playlist")
+        .arg("--no-warnings")
+        .arg("--newline")
+        .arg("--concurrent-fragments")
+        .arg("8")
+        .arg("--retries")
+        .arg("10")
+        .arg("--fragment-retries")
+        .arg("10")
+        .arg("--ffmpeg-location")
+        .arg(state.ffmpeg.binary())
+        .arg("-f")
+        .arg(format_selector)
+        .arg("--merge-output-format")
+        .arg(merge_format)
+        .arg("-o")
+        .arg(destination)
+        .arg("--print")
+        .arg("after_move:%(filepath)s")
+        .arg("--no-quiet")
+        .arg(&task.url);
+    append_proxy_arg(&mut cmd);
+    if let Some(referer) = task
+        .referer
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        cmd.arg("--referer").arg(referer);
+    }
+    append_yt_dlp_std_headers_std(&mut cmd, task.request_headers.as_deref());
+
+    let mut child = cmd
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("start yt-dlp: {e}"))?;
+
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stderr_tail: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let stderr_tail_clone = stderr_tail.clone();
+    let stderr_thread = stderr.map(|stderr| {
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            let mut lines = VecDeque::new();
+            for line in reader.lines().map_while(Result::ok) {
+                log::debug!("[dash-ytdlp] {line}");
+                if !line.trim().is_empty() {
+                    lines.push_back(line);
+                    if lines.len() > 8 {
+                        lines.pop_front();
+                    }
+                }
+            }
+            *stderr_tail_clone.safe_lock() = lines.into_iter().collect::<Vec<_>>().join(" | ");
+        })
+    });
+
+    let task_id = task.id;
+    let state_for_thread = state.clone();
+    let final_output: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let final_output_clone = final_output.clone();
+    let stdout_thread = stdout.map(|stdout| {
+        std::thread::spawn(move || {
+            let mut reader = CarriageReturnReader::new(stdout);
+            loop {
+                match reader.read_line_crlf() {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let trimmed = String::from_utf8_lossy(&reader.buf).trim().to_string();
+                        if !trimmed.starts_with('[')
+                            && !trimmed.is_empty()
+                            && (trimmed.starts_with('\\')
+                                || trimmed.starts_with('/')
+                                || trimmed.len() > 1 && trimmed.as_bytes()[1] == b':')
+                        {
+                            let candidate = PathBuf::from(&trimmed);
+                            if candidate.is_file() {
+                                *final_output_clone.safe_lock() = Some(candidate);
+                            }
+                        }
+                        if let Some(YtDlpProgressLine::DownloadProgress {
+                            total, downloaded, ..
+                        }) = parse_yt_dlp_line(&trimmed)
+                        {
+                            let _ = state_for_thread
+                                .store
+                                .safe_lock()
+                                .update_progress(task_id, downloaded);
+                            if total > 0 {
+                                let _ = state_for_thread
+                                    .store
+                                    .safe_lock()
+                                    .update_total_size(task_id, total);
+                            }
+                            state_for_thread.publish_task_progress(
+                                task_id,
+                                DownloadProgress {
+                                    total_bytes: total,
+                                    downloaded_bytes: downloaded,
+                                    percent: if total > 0 {
+                                        (downloaded as f64 / total as f64 * 100.0).round()
+                                    } else {
+                                        0.0
+                                    },
+                                    phase: "downloading".to_string(),
+                                    message: "正在下载 DASH...".to_string(),
+                                    ..Default::default()
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        })
+    });
+
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(handle) = stdout_thread {
+                let _ = handle.join();
+            }
+            if let Some(handle) = stderr_thread {
+                let _ = handle.join();
+            }
+            return Ok(DownloadResult::Paused);
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if let Some(handle) = stdout_thread {
+                    let _ = handle.join();
+                }
+                if let Some(handle) = stderr_thread {
+                    let _ = handle.join();
+                }
+                if !status.success() {
+                    let detail = stderr_tail.safe_lock().trim().to_string();
+                    let detail = if detail.is_empty() {
+                        "无 stderr 输出".to_string()
+                    } else {
+                        detail
+                    };
+                    let hint = crate::download::error_hints::manifest_error_hint(&detail);
+                    return Err(match hint {
+                        Some(hint) => format!(
+                            "yt-dlp DASH 下载失败：{hint}（exit {:?}）\n{detail}",
+                            status.code()
+                        ),
+                        None => {
+                            format!("yt-dlp DASH 下载失败 (exit {:?}): {detail}", status.code())
+                        }
+                    });
+                }
+                break;
+            }
+            Ok(None) => tokio::time::sleep(Duration::from_millis(200)).await,
+            Err(e) => return Err(format!("wait for yt-dlp: {e}")),
+        }
+    }
+
+    let reported_path = final_output.safe_lock().take();
+    let (final_size, actual_path) = match reported_path {
+        Some(reported) => {
+            let meta = tokio::fs::metadata(&reported)
+                .await
+                .map_err(|e| format!("read yt-dlp reported output {}: {e}", reported.display()))?;
+            let actual = if reported != destination {
+                Some(reported)
+            } else {
+                None
+            };
+            (meta.len(), actual)
+        }
+        None => resolve_output_file_size(destination)
+            .await
+            .map_err(|e| format!("read yt-dlp output file: {e}"))?,
+    };
+    if let Some(ref actual) = actual_path {
+        if let Some(actual_name) = actual.file_name().and_then(|n| n.to_str()) {
+            let _ = state
+                .store
+                .safe_lock()
+                .update_filename(task.id, actual_name);
+        }
+    }
+    state
+        .store
+        .safe_lock()
+        .update_progress(task.id, final_size)?;
     Ok(DownloadResult::Completed(final_size))
 }
 

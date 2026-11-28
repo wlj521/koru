@@ -39,11 +39,47 @@ export function responseHeaderValue(headers: chrome.webRequest.HttpHeader[] | un
     ?.toLowerCase() || ''
 }
 
+export function responseHeaderRawValue(
+  headers: chrome.webRequest.HttpHeader[] | undefined,
+  name: string,
+) {
+  return headers?.find(header => header.name.toLowerCase() === name)?.value || ''
+}
+
+export function filenameFromContentDisposition(value?: string) {
+  if (!value) return undefined
+  const extended = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/i.exec(value)
+  const plain = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(value)
+    || /filename\s*=\s*([^;]+)/i.exec(value)
+  const raw = extended?.[1] ?? plain?.[1]
+  if (!raw) return undefined
+  let decoded = raw.trim().replace(/^"|"$/g, '').replace(/\\(["\\])/g, '$1')
+  try {
+    decoded = decodeURIComponent(decoded)
+  } catch {
+    // Keep the raw filename when the server sends malformed percent escapes.
+  }
+  const name = decoded
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()
+    ?.replace(/[<>:"/\\|?*]/g, '_')
+    .trim()
+  return name || undefined
+}
+
+export function isMediaFilename(value?: string) {
+  return Boolean(value && /\.(mp4|m4v|m4s|webm|mkv|mov|mpd|m3u8)(\?|$)/i.test(value))
+}
+
 export function mediaFilename(url: string, source: string) {
   try {
     const parsed = new URL(url)
     const name = parsed.pathname.split('/').filter(Boolean).pop() || `${source}_${Date.now()}.mp4`
-    if (/\.(mp4|m4s|m4a|m3u8|mpd|webm)(\?|$)/i.test(name)) return name.replace(/[<>:"/\\|?*]/g, '_')
+    if (/\.(m3u8|mpd)$/i.test(name)) {
+      return name.replace(/\.(m3u8|mpd)$/i, '.mp4').replace(/[<>:"/\\|?*]/g, '_')
+    }
+    if (/\.(mp4|m4s|m4a|webm)$/i.test(name)) return name.replace(/[<>:"/\\|?*]/g, '_')
   } catch {
     // fall through
   }
@@ -100,6 +136,19 @@ function shouldForwardRequestHeader(name: string) {
   ].includes(name)
 }
 
+const HEADER_CAPTURE_RESOURCE_TYPES = new Set(['media', 'xmlhttprequest', 'other', 'object'])
+
+/**
+ * 媒体 URL 不一定带扩展名，鉴权也可能只靠 Cookie/Referer。
+ * 先对所有可能承载媒体的请求暂存请求头，等 onHeadersReceived 确认内容类型后再使用。
+ */
+export function shouldCaptureRequestHeaders(url: string, resourceType?: string) {
+  return isYoutubeMediaRequest(url)
+    || isMediaRequest(url)
+    || isAudioRequest(url)
+    || HEADER_CAPTURE_RESOURCE_TYPES.has(String(resourceType || '').toLowerCase())
+}
+
 export function captureRequestHeaders(headers?: chrome.webRequest.HttpHeader[]) {
   const result: Record<string, string> = {}
   for (const header of headers || []) {
@@ -110,9 +159,20 @@ export function captureRequestHeaders(headers?: chrome.webRequest.HttpHeader[]) 
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-export function rememberRequestHeaders(requestId: string, url: string, headers?: Record<string, string>) {
+export function rememberRequestHeaders(
+  requestId: string,
+  url: string,
+  headers?: Record<string, string>,
+  rememberByUrl = true,
+) {
   if (!headers) return
   requestHeadersById.set(requestId, headers)
+  while (requestHeadersById.size > 512) {
+    const firstKey = requestHeadersById.keys().next().value
+    if (!firstKey) break
+    requestHeadersById.delete(firstKey)
+  }
+  if (!rememberByUrl) return
   requestHeadersByUrl.set(stableServiceMediaUrl(url), headers)
   if (requestHeadersByUrl.size > 120) {
     const firstKey = requestHeadersByUrl.keys().next().value

@@ -126,6 +126,26 @@ pub(crate) fn resolve_destination(filename: &str, save_path: Option<&str>) -> Pa
     }
 }
 
+/// 用户可能把另存为填成 `video.mpd` / `video.m3u8`；最终产物是视频容器，
+/// 不能让清单扩展名覆盖已经归一化好的 `.mp4` / `.mkv` 文件名。
+pub(crate) fn normalize_manifest_destination(destination: PathBuf, filename: &str) -> PathBuf {
+    let destination_ext = destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(destination_ext.as_deref(), Some("mpd") | Some("m3u8")) {
+        return destination;
+    }
+    let Some(filename_ext) = Path::new(filename)
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| value.eq_ignore_ascii_case("mp4") || value.eq_ignore_ascii_case("mkv"))
+    else {
+        return destination;
+    };
+    destination.with_extension(filename_ext)
+}
+
 pub(crate) fn resolve_relative_path(path: &Path) -> PathBuf {
     let mut components = path.components();
     if let Some(Component::Normal(first)) = components.next() {
@@ -365,5 +385,25 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn manifest_save_path_uses_the_video_extension() {
+        assert_eq!(
+            normalize_manifest_destination(PathBuf::from("a.mpd"), "a.mp4"),
+            PathBuf::from("a.mp4")
+        );
+        assert_eq!(
+            normalize_manifest_destination(PathBuf::from("a.m3u8"), "a.mp4"),
+            PathBuf::from("a.mp4")
+        );
+        assert_eq!(
+            normalize_manifest_destination(PathBuf::from("a.mp4"), "a.mp4"),
+            PathBuf::from("a.mp4")
+        );
+        assert_eq!(
+            normalize_manifest_destination(PathBuf::from("a.mpd"), "a.mpd"),
+            PathBuf::from("a.mpd")
+        );
     }
 }

@@ -190,16 +190,17 @@ function describeInput(rawUrl: string): InputHint {
 }
 
 function fileNameFromUrl(rawUrl: string) {
+  const normalizeManifestName = (name: string) => name.replace(/\.(mpd|m3u8)$/i, '.mp4')
   try {
     const parsed = new URL(rawUrl)
     const last = parsed.pathname.split('/').filter(Boolean).pop()
     if (!last) return 'download.html'
     const decoded = decodeURIComponent(last)
-    return decoded.includes('.') ? decoded : `${decoded}.html`
+    return normalizeManifestName(decoded.includes('.') ? decoded : `${decoded}.html`)
   } catch {
     const last = rawUrl.split('/').pop()?.split('?')[0] || 'download'
     const decoded = decodeURIComponent(last)
-    return decoded.includes('.') ? decoded : `${decoded}.html`
+    return normalizeManifestName(decoded.includes('.') ? decoded : `${decoded}.html`)
   }
 }
 

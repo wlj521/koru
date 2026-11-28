@@ -8,6 +8,18 @@ export function isLikelyAudioUrl(url: string) {
     || lower.includes('audioonly')
 }
 
+export type PlaybackLimitation = 'mse' | 'drm'
+
+/** HLS 的 SAMPLE-AES 属于 DRM；普通 AES-128 仍由现有下载器支持。 */
+export function detectM3u8Drm(text: string) {
+  return /#EXT-X-(?:SESSION-)?KEY[^\n]*METHOD=SAMPLE-AES(?:-CTR)?\b/i.test(text)
+}
+
+/** MPD 里出现 ContentProtection 即视为受 DRM 保护。 */
+export function detectDashDrm(text: string) {
+  return /<ContentProtection[\s>]/i.test(text)
+}
+
 export function isNonVideoMimeType(mimeType?: string) {
   const lower = String(mimeType || '').toLowerCase()
   if (!lower) return false

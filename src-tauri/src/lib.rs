@@ -45,8 +45,8 @@ use crate::utils::filename::{
 };
 use crate::utils::mutex::SafeLock;
 use crate::utils::path::{
-    default_download_dir_path, installed_extension_dir, remove_download_artifacts,
-    resolve_destination, task_file_path,
+    default_download_dir_path, installed_extension_dir, normalize_manifest_destination,
+    remove_download_artifacts, resolve_destination, task_file_path,
 };
 use crate::utils::url::{infer_platform_from_url, normalize_media_url};
 use crate::window::{open_download_completed_window, open_download_progress_window};
@@ -1052,7 +1052,10 @@ pub(crate) async fn create_download_task(
         info.mime_type.as_deref(),
         extras.output_format.as_deref(),
     );
-    let destination = resolve_destination(&filename, save_path.as_deref());
+    let destination = normalize_manifest_destination(
+        resolve_destination(&filename, save_path.as_deref()),
+        &filename,
+    );
     let destination_text = destination.to_string_lossy().to_string();
 
     let id = state.store.safe_lock().insert_task(&task::store::NewTask {

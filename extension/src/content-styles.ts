@@ -374,6 +374,109 @@ const VT_STYLES = `
   font-weight: 600;
 }
 
+.vt-notice {
+  all: initial;
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px 12px 14px;
+  color: var(--vt-text);
+  background: var(--vt-bg);
+  border: 1px solid var(--vt-border);
+  border-left: 3px solid var(--vt-warning);
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  color-scheme: dark;
+  pointer-events: auto;
+  font: 400 12px/1.5 "DM Sans", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  animation: vt-notice-in 0.18s ease-out both;
+}
+
+.vt-notice * {
+  box-sizing: border-box;
+}
+
+.vt-notice__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  color: var(--vt-warning);
+}
+
+.vt-notice__icon svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.vt-notice__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.vt-notice__title {
+  color: var(--vt-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.vt-notice__text {
+  color: var(--vt-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.vt-notice__close {
+  all: unset;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--vt-text-muted);
+  cursor: pointer;
+  font: 400 16px/1 "DM Sans", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+}
+
+.vt-notice__close:hover {
+  color: var(--vt-text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+@keyframes vt-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes vt-dropdown-in {
   from {
     opacity: 0;

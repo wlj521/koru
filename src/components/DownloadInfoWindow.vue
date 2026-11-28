@@ -189,6 +189,11 @@ function fileNameFromSaveAs(path: string) {
   return name ? sanitizeFilename(name) : ''
 }
 
+/** 清单地址最终产出的是视频容器，另存为默认名不能保留 .mpd/.m3u8。 */
+function normalizeManifestFilename(name: string) {
+  return name.replace(/\.(mpd|m3u8)$/i, '.mp4')
+}
+
 
 function pathLooksLikeFile(path: string, filename: string) {
   return path.split(/[\\/]/).pop()?.toLowerCase() === filename.toLowerCase()
@@ -260,7 +265,9 @@ async function loadPending() {
     fileSize.value = pending.content_length || 0
     mimeType.value = null
 
-    const name = sanitizeFilename(pending.filename || fileNameFromUrl(pending.url))
+    const name = normalizeManifestFilename(
+      sanitizeFilename(pending.filename || fileNameFromUrl(pending.url)),
+    )
     const basePath = pending.save_path || defaultDir || ''
     pendingHadSavePath.value = Boolean(pending.save_path?.trim())
     if (basePath && pathLooksLikeFile(basePath, name)) {

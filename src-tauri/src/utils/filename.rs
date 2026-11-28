@@ -57,6 +57,10 @@ pub(crate) fn normalize_download_filename(
 
     let lower_name = filename.to_ascii_lowercase();
     let lower_url = url.to_ascii_lowercase();
+    // HLS / DASH 清单本身不是最终视频；下载结果统一封装为 mp4。
+    if lower_name.ends_with(".m3u8") || lower_name.ends_with(".mpd") {
+        return force_extension(filename, "mp4");
+    }
     if matches!(platform, Some("youtube")) {
         let extension = output_format
             .filter(|f| *f == "mkv" || *f == "mp4")
@@ -177,6 +181,32 @@ mod tests {
                 None,
             ),
             "clip.mp4"
+        );
+    }
+
+    #[test]
+    fn manifest_extensions_normalize_to_mp4() {
+        assert_eq!(
+            normalize_download_filename(
+                "playlist.m3u8",
+                "https://example.com/playlist.m3u8",
+                None,
+                None,
+                Some("application/vnd.apple.mpegurl"),
+                None,
+            ),
+            "playlist.mp4"
+        );
+        assert_eq!(
+            normalize_download_filename(
+                "manifest.mpd",
+                "https://example.com/manifest.mpd",
+                None,
+                None,
+                Some("application/dash+xml"),
+                None,
+            ),
+            "manifest.mp4"
         );
     }
 }

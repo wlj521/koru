@@ -10,10 +10,16 @@
 // 避免与 bilibili/douyin/xiaohongshu/youtube/kuaishou/tiktok 专属脚本重复劫持。
 
 import { dispatchRepeated } from './shared.js'
+import {
+  detectDashDrm, detectM3u8Drm,
+  type PlaybackLimitation,
+} from '../shared-candidate-utils.js'
 
 // 已上报过的 URL，避免短时间内重复 dispatch。
 const seen = new Set<string>()
 const MAX_SEEN = 80
+let reportedLimitation: PlaybackLimitation | null = null
+let lastPageHref = ''
 
 function remember(url: string) {
   seen.add(url)
@@ -21,6 +27,20 @@ function remember(url: string) {
     const first = seen.values().next().value
     if (first) seen.delete(first)
   }
+}
+
+function reportLimitation(limitation: PlaybackLimitation) {
+  const href = window.location.href.split('#')[0]
+  if (href !== lastPageHref) {
+    lastPageHref = href
+    reportedLimitation = null
+  }
+  // DRM 比 MSE 更具体；已经确认 DRM 后不要再被 MSE 覆盖。
+  if (reportedLimitation === limitation || reportedLimitation === 'drm') return
+  reportedLimitation = limitation
+  window.dispatchEvent(new CustomEvent('__koru_platform_limitation', {
+    detail: { limitation, href: window.location.href },
+  }))
 }
 
 // ===== URL 预过滤 =====
@@ -90,7 +110,8 @@ function isCntvAutoQualityStream(url: string) {
   return CNTV_AUTO_QUALITY_STREAM.test(url)
 }
 
-function dispatchM3u8(url: string, qualityLabel?: string) {
+function dispatchM3u8(url: string, qualityLabel?: string, body?: string) {
+  if (body && detectM3u8Drm(body)) reportLimitation('drm')
   if (seen.has(url)) return
   remember(url)
   dispatchRepeated({
@@ -107,7 +128,8 @@ function dispatchM3u8(url: string, qualityLabel?: string) {
   })
 }
 
-function dispatchDash(url: string, qualityLabel?: string) {
+function dispatchDash(url: string, qualityLabel?: string, body?: string) {
+  if (body && detectDashDrm(body)) reportLimitation('drm')
   if (seen.has(url)) return
   remember(url)
   dispatchRepeated({
@@ -118,7 +140,7 @@ function dispatchDash(url: string, qualityLabel?: string) {
       url,
       mimeType: 'application/dash+xml',
       format: 'mpd',
-      qualityLabel: qualityLabel || 'mpd',
+      qualityLabel: qualityLabel || '自动',
     }],
   })
 }
@@ -154,13 +176,8 @@ function bestResolutionFromMaster(text: string): string | undefined {
 }
 
 function bestResolutionFromDash(text: string): string | undefined {
-  const matches = text.match(/width="(\d+)"\s+height="(\d+)"/g)
-  if (!matches || matches.length === 0) return undefined
-  const heights = matches
-    .map(m => {
-      const mm = /height="(\d+)"/i.exec(m)
-      return mm ? Number(mm[1]) : 0
-    })
+  const heights = [...text.matchAll(/\bheight="(\d+)"/gi)]
+    .map(match => Number(match[1]))
     .filter(h => h > 0)
     .sort((a, b) => b - a)
   return heights[0] ? `${heights[0]}p` : undefined
@@ -188,7 +205,9 @@ window.fetch = async function (...args: Parameters<typeof fetch>) {
         return response
       }
       if (contentType.includes('dash+xml')) {
-        dispatchDash(url)
+        void response.clone().text()
+          .then(text => dispatchDash(url, bestResolutionFromDash(text), text))
+          .catch(() => dispatchDash(url))
         return response
       }
     }
@@ -204,9 +223,9 @@ window.fetch = async function (...args: Parameters<typeof fetch>) {
       clone.text().then((text) => {
         if (text.length > 2 * 1024 * 1024) return
         if (isM3u8Body(text)) {
-          dispatchM3u8(url, bestResolutionFromMaster(text))
+          dispatchM3u8(url, bestResolutionFromMaster(text), text)
         } else if (isDashBody(text)) {
-          dispatchDash(url, bestResolutionFromDash(text))
+          dispatchDash(url, bestResolutionFromDash(text), text)
         }
       }).catch(() => {})
     }
@@ -242,7 +261,10 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
         return
       }
       if (contentType.includes('dash+xml')) {
-        dispatchDash(meta.url)
+        const text = (!xhr.responseType || xhr.responseType === 'text')
+          ? String(xhr.responseText || '')
+          : ''
+        dispatchDash(meta.url, text ? bestResolutionFromDash(text) : undefined, text || undefined)
         return
       }
     }
@@ -254,9 +276,9 @@ XMLHttpRequest.prototype.send = function (...args: any[]) {
     const text = String(xhr.responseText || '')
     if (text && text.length <= 2 * 1024 * 1024) {
       if (isM3u8Body(text)) {
-        dispatchM3u8(meta.url, bestResolutionFromMaster(text))
+        dispatchM3u8(meta.url, bestResolutionFromMaster(text), text)
       } else if (isDashBody(text)) {
-        dispatchDash(meta.url, bestResolutionFromDash(text))
+        dispatchDash(meta.url, bestResolutionFromDash(text), text)
       }
     }
   })
@@ -272,6 +294,7 @@ try {
     try {
       if (typeof MediaSource !== 'undefined' && obj instanceof MediaSource) {
         // MediaSource 被使用，延迟重扫描页面中的 manifest URL
+        reportLimitation('mse')
         window.setTimeout(scanExistingManifests, 500)
       }
     } catch { /* ignore */ }

@@ -20,7 +20,7 @@ IDM 风格的多线程视频下载管理器，支持 Windows / macOS / Linux，�
 ## 功能特性
 
 - **多线程高速下载**：通用 HTTP 直链按文件大小自动分片（最多 4 并发），支持 Range 断点续传、重试与失败自动分类处理
-- **HLS 高速下载**：m3u8 流 8~20 自适应并发分片下载，支持 master playlist、AES-128 加密、fMP4 自动回退 ffmpeg，输出 MP4
+- **HLS / DASH 下载**：m3u8 流 8~20 自适应并发分片下载，支持 master playlist、AES-128 加密、fMP4 自动回退 ffmpeg；MPD 交由 ffmpeg 解析并封装 MP4
 - **平台下载**：Bilibili（DASH 最佳画质合并 + 字幕）、YouTube（yt-dlp 最高画质 / MP3 提取 / 字幕）、TikTok（yt-dlp）、央视网 CNTV（保护流自动反查）
 - **跨平台**：Windows x64（NSIS）、macOS Intel / Apple Silicon（DMG）、Linux x64（DEB / AppImage）
 - **浏览器扩展集成**：Chrome/Edge 扩展拦截 YouTube、Bilibili、抖音、小红书、快手、TikTok 及通用站点的媒体直链，一键推送下载
@@ -36,6 +36,7 @@ IDM 风格的多线程视频下载管理器，支持 Windows / macOS / Linux，�
 |------|------|
 | 通用文件直链 | 任意 URL 直接下载（视频/音频/压缩包/安装包/文档等），分片并发 + 断点续传 |
 | HLS（.m3u8） | 并发分片下载后 ffmpeg 合成 MP4；支持 master playlist、AES-128 加密 |
+| DASH（.mpd） | ffmpeg 解析 MPD，下载音视频轨道并封装 MP4；解析失败时自动回退 yt-dlp |
 | 央视网 CNTV | `v.cctv.com` / `tv.cctv.com` / `cntv.cn` 页面及 h5e/enc/enc2 保护流，自动反查 HLS 后下载 |
 | Bilibili | 视频页 / 番剧页 URL → DASH 解析（AV1/HEVC/AVC 优先 + 最高清晰度），合并 MP4 并可选字幕；`bilivideo.com` 直链双流合并 |
 | YouTube | 页面 URL → yt-dlp（默认最高画质合并；文件名 `.mp3` 时提取音频；可选字幕 SRT）；`googlevideo.com` 直链双流并发合并 |

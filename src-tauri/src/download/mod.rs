@@ -1,5 +1,7 @@
 pub mod cntv;
+pub mod dash;
 pub mod engine;
+pub mod error_hints;
 pub mod hls;
 pub mod http;
 pub mod platforms;

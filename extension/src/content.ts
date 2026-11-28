@@ -3,7 +3,10 @@ import { BUTTON_CLASS, MENU_CLASS } from './content-types.js'
 import type { PlatformVideoDetail } from './content-types.js'
 import { injectStyles } from './content-styles.js'
 import { youtubePageUrl, youtubePageKey } from './youtube-helpers.js'
-import { isLikelyAudioUrl, isYoutubeMediaUrl, isSafeCandidateUrl } from './shared-candidate-utils.js'
+import {
+  isLikelyAudioUrl, isYoutubeMediaUrl, isSafeCandidateUrl,
+  type PlaybackLimitation,
+} from './shared-candidate-utils.js'
 import {
   youtubeDetailCache, currentYouTubeVideoId, currentYouTubePageUrl, currentYouTubePageKey,
   youtubePageCandidate, cacheYoutubeDetail,
@@ -42,6 +45,10 @@ let sawVideo = false
 // Dedup: skip re-posting an unchanged candidate list to the service worker so
 // idle frames stop waking it every interval.
 let lastSentCandidatesJson = ''
+let pageLimitation: PlaybackLimitation | null = null
+let limitationNotice: HTMLDivElement | null = null
+let limitationNoticeKind: PlaybackLimitation | null = null
+let limitationDismissed = false
 const videoButtons = new WeakMap<HTMLVideoElement, HTMLButtonElement>()
 
 setStateAccessors({
@@ -68,6 +75,9 @@ function ensurePageStateCurrent() {
   candidates = []
   capturedCandidates = []
   lastSentCandidatesJson = ''
+  pageLimitation = null
+  limitationDismissed = false
+  removeLimitationNotice()
   const platform = detectPlatform()
   if (platform !== 'douyin') {
     platformCandidates = []
@@ -231,6 +241,28 @@ window.addEventListener('message', (event) => {
   handlePlatformDetail(event.data.detail)
 })
 
+window.addEventListener('__koru_platform_limitation', (event) => {
+  const detail = (event as CustomEvent<{ limitation?: PlaybackLimitation; href?: string }>).detail
+  handlePlatformLimitation(detail?.limitation, detail?.href)
+})
+
+function handlePlatformLimitation(
+  limitation: PlaybackLimitation | undefined,
+  href?: string,
+) {
+  if (limitation !== 'mse' && limitation !== 'drm') return
+  if (href && href.split('#')[0] !== currentPageKey()) {
+    pageLimitation = null
+    limitationDismissed = false
+    removeLimitationNotice()
+  }
+  if (pageLimitation === 'drm' && limitation === 'mse') return
+  if (pageLimitation === limitation) return
+  pageLimitation = limitation
+  limitationDismissed = false
+  syncLimitationNotice()
+}
+
 if (chrome?.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'REFRESH_CANDIDATES') void refreshCandidates()
@@ -275,6 +307,7 @@ async function refreshCandidates() {
     : sortCandidateOptions(nextCandidates, platform)
   sendCandidates()
   syncVideoButtons()
+  syncLimitationNotice()
 }
 
 function visibleVideos() {
@@ -584,6 +617,80 @@ function closeCandidateMenu() {
   document.removeEventListener('pointerdown', closeCandidateMenuOnOutside, true)
 }
 
+// ===== Playback limitation notice (MSE / DRM) =====
+
+const LIMITATION_COPY: Record<PlaybackLimitation, { title: string; text: string }> = {
+  mse: {
+    title: '该站点使用 MSE 播放',
+    text: 'Koru 暂时抓不到完整视频，可尝试切换原始播放源。',
+  },
+  drm: {
+    title: '该视频受 DRM 保护',
+    text: '受保护内容无法直接下载。',
+  },
+}
+
+function updateLimitationNotice(kind: PlaybackLimitation) {
+  if (!limitationNotice) {
+    const notice = document.createElement('div')
+    notice.className = 'vt-notice'
+    notice.setAttribute('role', 'status')
+    notice.setAttribute('aria-live', 'polite')
+
+    const icon = document.createElement('span')
+    icon.className = 'vt-notice__icon'
+    icon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 2.3 18a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>'
+
+    const body = document.createElement('div')
+    body.className = 'vt-notice__body'
+    const title = document.createElement('div')
+    title.className = 'vt-notice__title'
+    const text = document.createElement('div')
+    text.className = 'vt-notice__text'
+    body.append(title, text)
+
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.className = 'vt-notice__close'
+    close.setAttribute('aria-label', '关闭提示')
+    close.textContent = '\u00d7'
+    close.addEventListener('click', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      limitationDismissed = true
+      removeLimitationNotice()
+    })
+
+    notice.append(icon, body, close)
+    document.documentElement.appendChild(notice)
+    limitationNotice = notice
+  }
+  limitationNoticeKind = kind
+  const copy = LIMITATION_COPY[kind]
+  const title = limitationNotice.querySelector<HTMLElement>('.vt-notice__title')
+  const text = limitationNotice.querySelector<HTMLElement>('.vt-notice__text')
+  if (title) title.textContent = copy.title
+  if (text) text.textContent = copy.text
+}
+
+function removeLimitationNotice() {
+  limitationNotice?.remove()
+  limitationNotice = null
+  limitationNoticeKind = null
+}
+
+function syncLimitationNotice() {
+  if (!extensionEnabled || !contextAlive || !pageLimitation
+    || limitationDismissed || candidates.length > 0 || !primaryVisibleVideo()) {
+    removeLimitationNotice()
+    return
+  }
+  if (!limitationNotice?.isConnected || limitationNoticeKind !== pageLimitation) {
+    removeLimitationNotice()
+    updateLimitationNotice(pageLimitation)
+  }
+}
+
 function closeCandidateMenuOnOutside(event: PointerEvent) {
   if (!activeMenu) return
   const target = event.target as Node | null
@@ -732,6 +839,7 @@ function teardown() {
   mutationObserver?.disconnect()
   mutationObserver = null
   removeAllButtons()
+  removeLimitationNotice()
 }
 
 function invalidateContext() {
@@ -741,7 +849,7 @@ function invalidateContext() {
 
 function setExtensionEnabled(enabled: boolean) {
   extensionEnabled = enabled
-  if (!enabled) { teardown() }
+  if (!enabled) { teardown(); removeLimitationNotice() }
   else { contextAlive = true; startObservers(); scheduleRefresh(0) }
 }
 
