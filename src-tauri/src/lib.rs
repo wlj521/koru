@@ -1260,13 +1260,13 @@ pub fn run() {
         })
         .plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("koru-webview2-settings")
-                .on_webview_ready(|webview| {
+                .on_webview_ready(|_webview| {
                     // Hide WebView2's default context menu (Refresh / Inspect / Back...)
                     // and, outside dev builds, the DevTools themselves.
                     // Runs at webview creation, before the first navigation, so
                     // the setting applies to the very first context menu.
                     #[cfg(target_os = "windows")]
-                    let _ = webview.with_webview(|platform_webview| unsafe {
+                    let _ = _webview.with_webview(|platform_webview| unsafe {
                         if let Ok(core_webview) = platform_webview.controller().CoreWebView2() {
                             if let Ok(settings) = core_webview.Settings() {
                                 let _ = settings.SetAreDefaultContextMenusEnabled(false);

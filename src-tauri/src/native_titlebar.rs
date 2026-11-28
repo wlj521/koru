@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use raw_window_handle::HasWindowHandle;
+#[cfg(windows)]
+use raw_window_handle::RawWindowHandle;
 use tauri::Manager;
 
 #[cfg(windows)]

@@ -305,7 +305,10 @@ fn build_args(input: &Path, output: &Path, mode: &str) -> Vec<String> {
 }
 
 fn new_command(bin: &str) -> Command {
+    #[cfg(target_os = "windows")]
     let mut cmd = Command::new(bin);
+    #[cfg(not(target_os = "windows"))]
+    let cmd = Command::new(bin);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     cmd

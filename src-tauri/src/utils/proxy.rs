@@ -121,6 +121,7 @@ fn windows_internet_proxy_url() -> Option<String> {
     None
 }
 
+#[cfg(target_os = "windows")]
 fn proxy_from_proxy_server(value: &str) -> Option<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
