@@ -113,7 +113,8 @@ async function prepareUnix(temp) {
   const release = ffmpegReleaseIds[`${platform}-${arch}`]
   if (!release) throw new Error(`unsupported ffmpeg target: ${platform}-${arch}`)
 
-  const base = `https://ffmpeg.martin-riedl.de/download/${platform}/${arch}/${release}`
+  const remotePlatform = platform === 'darwin' ? 'macos' : platform
+  const base = `https://ffmpeg.martin-riedl.de/download/${remotePlatform}/${arch}/${release}`
   for (const tool of ['ffmpeg', 'ffprobe']) {
     const archive = join(temp, `${tool}.zip`)
     const shaFile = join(temp, `${tool}.zip.sha256`)
