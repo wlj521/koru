@@ -240,9 +240,7 @@ git push origin v2.2.2
 - 主窗口关闭时最小化到系统托盘（托盘菜单恢复 / 退出），单实例运行，重复启动会恢复主窗口
 - 启动时对比捆绑扩展版本与已安装扩展版本，不一致时在「浏览器集成」对话框提示更新
 
-## 技术说明 / 已知问题
+## 开发说明
 
-- 无 ESLint / Prettier；CI 使用 GitHub Actions，推送 `v*` tag 时四平台构建并发布 Release，PR / 手动触发只上传 Artifacts
-- 改代码后保持 `pnpm verify` 通过（前端类型 + 扩展构建与测试 + clippy + Rust 测试 + 版本一致性）
-- Vue 3.5 升级后 scoped `<style>` 中的 CSS 变量可能无法解析，遇到时使用硬编码值代替
+- 无 ESLint / Prettier；提交前保持 `pnpm verify` 通过（前端类型 + 扩展构建与测试 + clippy + Rust 测试 + 版本一致性）
 - Windows 修改扩展后需 `pnpm extension:sync` 同步到安装目录，或重新构建安装包；macOS / Linux 启动时会自动复制捆绑资源
