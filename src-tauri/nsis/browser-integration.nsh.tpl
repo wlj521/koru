@@ -17,6 +17,11 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   ; --- Extension (version-gated copy) ---
+  ; 只比版本号不够：目录里可能残留 version.txt 但文件缺失（上次安装中断、
+  ; 手动删除等），那样版本相同就会永久跳过复制，扩展目录一直是空的。
+  ; 因此必须同时确认 manifest.json 和 dist\service.js 存在。
+  IfFileExists "$LOCALAPPDATA\Koru\Extension\manifest.json" 0 _ext_copy
+  IfFileExists "$LOCALAPPDATA\Koru\Extension\dist\service.js" 0 _ext_copy
   IfFileExists "$LOCALAPPDATA\Koru\Extension\version.txt" 0 _ext_copy
   FileOpen $0 "$LOCALAPPDATA\Koru\Extension\version.txt" r
   FileRead $0 $1
@@ -30,6 +35,12 @@ _ext_copy:
   CreateDirectory "$LOCALAPPDATA\Koru\Extension"
   SetOutPath "$LOCALAPPDATA\Koru\Extension"
   File /r "${RESOURCE_DIR}\extension\*.*"
+  ; version.txt 是「拷贝已完成」的标记，必须在所有文件落地后再写：
+  ; 否则中途失败（文件被占用等）会留下带版本号的半成品目录，下次安装又被跳过。
+  Delete "$LOCALAPPDATA\Koru\Extension\version.txt"
+  FileOpen $0 "$LOCALAPPDATA\Koru\Extension\version.txt" w
+  FileWrite $0 "${VERSION}$\r$\n"
+  FileClose $0
 _ext_done:
 
   ; --- Native Messaging Host (installed alongside Koru.exe so the host can

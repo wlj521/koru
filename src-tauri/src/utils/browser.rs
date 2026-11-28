@@ -1,6 +1,4 @@
-use std::path::Path;
-#[cfg(not(target_os = "windows"))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(target_os = "windows")]
 use winreg::enums::HKEY_CURRENT_USER;
@@ -68,19 +66,20 @@ pub(crate) fn build_browser_integration_info(_app: &tauri::AppHandle) -> Browser
 /// Check if bundled extension version differs from installed version.
 /// Returns true if an update notification is needed.
 pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
-    let resource_dir = app.path().resource_dir().ok();
-    let bundled_dir = resource_dir.as_ref().map(|r| r.join("extension"));
+    let bundled_dir = bundled_extension_dir(app);
     let bundled_version = bundled_dir
         .as_ref()
         .and_then(|dir| std::fs::read_to_string(dir.join("manifest.json")).ok())
         .and_then(|s: String| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v: serde_json::Value| v.get("version")?.as_str().map(String::from));
 
-    let installed_version = installed_extension_dir()
-        .join("version.txt")
-        .exists()
+    let installed_dir = installed_extension_dir();
+    // 只比版本号不够：残留 version.txt 但文件缺失时会永久跳过更新。
+    let installed_complete = installed_dir.join("manifest.json").is_file()
+        && installed_dir.join("dist").join("service.js").is_file();
+    let installed_version = installed_complete
         .then(|| {
-            std::fs::read_to_string(installed_extension_dir().join("version.txt"))
+            std::fs::read_to_string(installed_dir.join("version.txt"))
                 .ok()
                 .map(|s| s.trim().to_string())
         })
@@ -97,18 +96,82 @@ pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
     let Some(bundled_dir) = bundled_dir else {
         return false;
     };
-    copy_dir_all(&bundled_dir, &installed_extension_dir()).is_ok()
+    install_extension_from(&bundled_dir, &installed_dir).is_ok()
 }
 
-fn copy_dir_all(source: &Path, destination: &Path) -> std::io::Result<()> {
+/// 打包后的扩展在 `resources\extension`（tauri.conf.json 的 resources 会保留
+/// `resources/` 这一层）。只找 `resource_dir\extension` 会让启动自动修复在所有
+/// 平台静默失效——安装器那条路径是好的，所以这个缺陷一直没暴露。
+fn bundled_extension_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let resource_dir = app.path().resource_dir().ok()?;
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+
+    let mut candidates = vec![resource_dir.join("resources").join("extension")];
+    if let Some(exe_dir) = exe_dir {
+        candidates.push(exe_dir.join("resources").join("extension"));
+    }
+    candidates
+        .into_iter()
+        .find(|dir| is_runtime_extension_dir(dir))
+}
+
+/// 判断一个目录是否是「可直接部署的扩展运行时目录」。
+///
+/// 必须同时满足两点，缺一不可：
+/// - 有 `version.txt` + `manifest.json` + `dist\service.js`：运行时目录才有的文件；
+/// - 没有 `package.json` / `src` / `node_modules`：源码目录才有的文件。
+///
+/// 第二条是关键。开发态 `resource_dir` 是仓库根目录，`extension/` 就是源码目录；
+/// 而 `target\<profile>\resources\extension` 可能是老构建留下的混合目录。只看第一条
+/// 会把 node_modules 一起拷进用户运行时目录。
+fn is_runtime_extension_dir(dir: &Path) -> bool {
+    let is_runtime = dir.join("version.txt").is_file()
+        && dir.join("manifest.json").is_file()
+        && dir.join("dist").join("service.js").is_file();
+    let has_sources = dir.join("package.json").exists()
+        || dir.join("src").is_dir()
+        || dir.join("node_modules").is_dir();
+    is_runtime && !has_sources
+}
+
+/// 先完整拷贝到同级临时目录，再整体替换目标目录。
+/// 直接往目标目录写会在中途失败时留下缺文件的半成品，而扩展是"目录存在即视为已安装"，
+/// 用户就会看到一个打不开的空扩展。
+fn install_extension_from(source: &Path, destination: &Path) -> std::io::Result<()> {
+    let staging = destination
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(format!(
+            "{}.staging",
+            destination
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| "extension".to_string())
+        ));
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging)?;
+    }
+    std::fs::create_dir_all(&staging)?;
+    if let Err(error) = copy_dir_all(source, &staging) {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(error);
+    }
     if destination.exists() {
         std::fs::remove_dir_all(destination)?;
     }
-    std::fs::create_dir_all(destination)?;
+    std::fs::rename(&staging, destination).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(&staging);
+    })
+}
+
+fn copy_dir_all(source: &Path, destination: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(source)? {
         let entry = entry?;
         let target = destination.join(entry.file_name());
         if entry.file_type()?.is_dir() {
+            std::fs::create_dir_all(&target)?;
             copy_dir_all(&entry.path(), &target)?;
         } else {
             std::fs::copy(entry.path(), target)?;
@@ -163,12 +226,16 @@ fn native_manifest_dirs() -> Vec<PathBuf> {
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn ensure_native_host_registered(app: &tauri::AppHandle) -> Result<(), String> {
-    let resource_host = app
+    let resource_dir = app
         .path()
         .resource_dir()
-        .map_err(|e| format!("resource dir: {e}"))?
-        .join("nmh")
-        .join(NATIVE_HOST_EXE);
+        .map_err(|e| format!("resource dir: {e}"))?;
+    // 同 bundled_extension_dir：tauri.conf.json 的 resources 保留了 `resources/` 这一层。
+    let resource_host = [resource_dir.join("resources/nmh"), resource_dir.join("nmh")]
+        .into_iter()
+        .map(|dir| dir.join(NATIVE_HOST_EXE))
+        .find(|path| path.is_file())
+        .ok_or_else(|| format!("native host not found under {}", resource_dir.display()))?;
     let installed_host = native_host_install_path();
     let host_dir = installed_host
         .parent()
@@ -317,4 +384,112 @@ pub(crate) fn reveal_path(path: &std::path::Path) -> Result<(), String> {
     launched
         .map(|_| ())
         .map_err(|e| format!("reveal path: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch_dir(name: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock before unix epoch")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "koru-browser-{name}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).expect("create scratch dir");
+        dir
+    }
+
+    /// 扩展目录只有 version.txt 残留（用户遇到的实际故障）时必须重新安装，
+    /// 否则版本号相同就永久跳过复制，扩展目录一直是空的。
+    #[test]
+    fn install_replaces_incomplete_extension_dir() {
+        let root = scratch_dir("install");
+        let source = root.join("bundled");
+        let destination = root.join("Extension");
+
+        std::fs::create_dir_all(source.join("dist")).expect("create source");
+        std::fs::write(source.join("manifest.json"), b"{}").expect("write manifest");
+        std::fs::write(source.join("dist/service.js"), b"//").expect("write service");
+
+        std::fs::create_dir_all(&destination).expect("create destination");
+        std::fs::write(destination.join("version.txt"), b"2.2.2\r\n").expect("write version");
+
+        install_extension_from(&source, &destination).expect("install extension");
+
+        assert!(destination.join("manifest.json").is_file());
+        assert!(destination.join("dist/service.js").is_file());
+        assert!(!root.join("Extension.staging").exists(), "临时目录必须清理");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 替换失败（源目录不存在）时不能动用户已有的扩展目录。
+    #[test]
+    fn failed_install_keeps_existing_extension_dir() {
+        let root = scratch_dir("install-fail");
+        let destination = root.join("Extension");
+        std::fs::create_dir_all(&destination).expect("create destination");
+        std::fs::write(destination.join("manifest.json"), b"old").expect("write manifest");
+
+        let result = install_extension_from(&root.join("missing"), &destination);
+
+        assert!(result.is_err());
+        assert_eq!(
+            std::fs::read(destination.join("manifest.json")).expect("read manifest"),
+            b"old"
+        );
+        assert!(!root.join("Extension.staging").exists(), "临时目录必须清理");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn write_runtime_layout(dir: &Path) {
+        std::fs::create_dir_all(dir.join("dist")).expect("create dist");
+        std::fs::write(dir.join("manifest.json"), b"{}").expect("write manifest");
+        std::fs::write(dir.join("dist/service.js"), b"//").expect("write service");
+        std::fs::write(dir.join("version.txt"), b"2.2.2\r\n").expect("write version");
+    }
+
+    #[test]
+    fn runtime_dir_requires_version_manifest_and_service() {
+        let root = scratch_dir("runtime-ok");
+        let dir = root.join("extension");
+        write_runtime_layout(&dir);
+        assert!(is_runtime_extension_dir(&dir));
+
+        std::fs::remove_file(dir.join("version.txt")).expect("remove version");
+        assert!(
+            !is_runtime_extension_dir(&dir),
+            "缺 version.txt 不能当成运行时目录"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 开发态的 extension/ 就是源码目录，误判会把 node_modules 拷进运行时目录。
+    #[test]
+    fn source_extension_dir_is_rejected() {
+        let root = scratch_dir("runtime-src");
+        let dir = root.join("extension");
+        write_runtime_layout(&dir);
+        std::fs::write(dir.join("package.json"), b"{}").expect("write package.json");
+        assert!(!is_runtime_extension_dir(&dir));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn node_modules_dir_is_rejected() {
+        let root = scratch_dir("runtime-nm");
+        let dir = root.join("extension");
+        write_runtime_layout(&dir);
+        std::fs::create_dir_all(dir.join("node_modules")).expect("create node_modules");
+        assert!(!is_runtime_extension_dir(&dir));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
