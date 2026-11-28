@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aes::cipher::{BlockDecrypt, KeyInit};
+use aes::cipher::{BlockCipherDecrypt, KeyInit};
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use tokio::io::AsyncWriteExt;
@@ -920,7 +920,7 @@ mod tests {
         // 解密后应为有效 MPEG-TS：首字节 0x47（同步字节）。
         // 用固定 IV（正确）解出的首块第 16 字节为 0xff；旧的错误逻辑(IV XOR index)
         // 会得到 0xfe，因此这里同时锁定 0xff 以证明"显式 IV 不再 XOR 序号"。
-        use aes::cipher::{BlockDecrypt, KeyInit};
+        use aes::cipher::{BlockCipherDecrypt, KeyInit};
         let key = hex::decode("03b6008d2747f3b2f4db5ca8788527ba").unwrap();
         let c0 = hex::decode("55254f35395c10c982df70d498ab8d37").unwrap();
         let iv = compute_segment_iv(Some("2518c308aafd82b74e492efacf50a7d7"), 1).unwrap();
@@ -1247,7 +1247,7 @@ mod tests {
 
     #[test]
     fn in_place_decrypt_roundtrip_strips_padding() {
-        use aes::cipher::{BlockEncrypt, KeyInit};
+        use aes::cipher::{BlockCipherEncrypt, KeyInit};
 
         // 手动做一次 CBC 加密，再走下载路径的原地解密，验证结果与 PKCS7 去填充。
         let key = hex::decode("000102030405060708090a0b0c0d0e0f").unwrap();
