@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -51,6 +52,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir extension install --frozen-lockfile
+
+      - name: Prepare bundle resources
+        run: |
+          node scripts/prepare-tools.mjs
+          node scripts/prepare-browser-assets.mjs
 
       - name: Build desktop bundle
         run: pnpm tauri build
