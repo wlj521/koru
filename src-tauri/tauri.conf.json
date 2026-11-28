@@ -7,7 +7,7 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build && pnpm prepare:browser && pnpm nsis:defines"
+    "beforeBuildCommand": "node scripts/prepare-build.mjs"
   },
   "app": {
     "windows": [
@@ -28,18 +28,8 @@
   },
   "bundle": {
     "active": true,
-    "targets": "nsis",
-    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "../ffmpeg/ffmpeg.exe", "../ffmpeg/ffprobe.exe", "../ffmpeg/yt-dlp.exe", "icons/*"],
-    "icon": ["icons/tarui-desktop-32.png", "icons/tarui-desktop-128.png", "icons/icon.ico"],
-    "windows": {
-      "nsis": {
-        "template": "nsis/installer.nsi",
-        "languages": ["SimpChinese", "English"],
-        "installerHooks": "nsis/browser-integration.nsh"
-      },
-      "wix": {
-        "language": "zh-CN"
-      }
-    }
+    "targets": "all",
+    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "icons/*"],
+    "icon": ["icons/tarui-desktop-32.png", "icons/tarui-desktop-128.png", "icons/icon.ico", "icons/icon.icns"]
   }
 }

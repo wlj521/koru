@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "targets": ["dmg"],
+    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "../ffmpeg/ffmpeg", "../ffmpeg/ffprobe", "../ffmpeg/yt-dlp", "icons/*"]
+  }
+}

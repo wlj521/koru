@@ -1,5 +1,17 @@
 use std::path::{Component, Path, PathBuf};
 
+/// Append `.exe` only on Windows. Unix binaries use the bare tool name.
+pub(crate) fn platform_binary_name(name: &str) -> String {
+    #[cfg(windows)]
+    {
+        format!("{name}.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        name.to_string()
+    }
+}
+
 /// 目标路径所在卷的可用空间（字节）。查不到时返回 None（不阻断下载）。
 #[cfg(windows)]
 pub(crate) fn available_space(path: &Path) -> Option<u64> {
@@ -250,6 +262,7 @@ pub(crate) fn installed_extension_dir() -> PathBuf {
     koru_data_dir().join("Extension")
 }
 
+#[cfg(windows)]
 fn native_host_install_dir() -> PathBuf {
     // nmh 与 Koru.exe 同装于安装目录（与用户选择的目录无关）
     std::env::current_exe()
@@ -257,6 +270,12 @@ fn native_host_install_dir() -> PathBuf {
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
         .unwrap_or_else(koru_data_dir)
         .join("NativeMessagingHosts")
+}
+
+#[cfg(not(windows))]
+fn native_host_install_dir() -> PathBuf {
+    // macOS app bundles are read-only/signed; keep host + manifest in app data.
+    koru_data_dir().join("NativeMessagingHosts")
 }
 
 pub(crate) fn native_host_install_path() -> PathBuf {

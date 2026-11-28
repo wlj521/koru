@@ -1,3 +1,6 @@
+use std::path::Path;
+#[cfg(not(target_os = "windows"))]
+use std::path::PathBuf;
 use std::process::Command;
 #[cfg(target_os = "windows")]
 use winreg::enums::HKEY_CURRENT_USER;
@@ -14,7 +17,10 @@ mod browser_config {
 }
 
 pub(crate) use browser_config::{BROWSER_EXTENSION_IDS, NATIVE_HOST_NAME, SIDELOAD_EXTENSION_ID};
+#[cfg(target_os = "windows")]
 pub(crate) const NATIVE_HOST_EXE: &str = "koru-nmh.exe";
+#[cfg(not(target_os = "windows"))]
+pub(crate) const NATIVE_HOST_EXE: &str = "koru-nmh";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,13 +68,11 @@ pub(crate) fn build_browser_integration_info(_app: &tauri::AppHandle) -> Browser
 /// Check if bundled extension version differs from installed version.
 /// Returns true if an update notification is needed.
 pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
-    let bundled_version = app
-        .path()
-        .resource_dir()
-        .ok()
-        .and_then(|r: std::path::PathBuf| {
-            std::fs::read_to_string(r.join("extension").join("manifest.json")).ok()
-        })
+    let resource_dir = app.path().resource_dir().ok();
+    let bundled_dir = resource_dir.as_ref().map(|r| r.join("extension"));
+    let bundled_version = bundled_dir
+        .as_ref()
+        .and_then(|dir| std::fs::read_to_string(dir.join("manifest.json")).ok())
         .and_then(|s: String| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v: serde_json::Value| v.get("version")?.as_str().map(String::from));
 
@@ -82,10 +86,35 @@ pub(crate) fn auto_update_extension(app: &tauri::AppHandle) -> bool {
         })
         .flatten();
 
-    !matches!(
+    let needs_update = !matches!(
         (bundled_version, installed_version),
         (Some(bundled), Some(installed)) if bundled == installed
-    )
+    );
+    if !needs_update {
+        return false;
+    }
+
+    let Some(bundled_dir) = bundled_dir else {
+        return false;
+    };
+    copy_dir_all(&bundled_dir, &installed_extension_dir()).is_ok()
+}
+
+fn copy_dir_all(source: &Path, destination: &Path) -> std::io::Result<()> {
+    if destination.exists() {
+        std::fs::remove_dir_all(destination)?;
+    }
+    std::fs::create_dir_all(destination)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let target = destination.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -103,8 +132,85 @@ fn native_host_registry_matches(key: &str, manifest_path: &std::path::Path) -> b
 }
 
 #[cfg(not(target_os = "windows"))]
-fn native_host_registry_matches(_key: &str, _manifest_path: &std::path::Path) -> bool {
-    false
+fn native_host_registry_matches(_key: &str, manifest_path: &std::path::Path) -> bool {
+    manifest_path.is_file()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn native_manifest_dirs() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            home.join("Library/Application Support/Google/Chrome/NativeMessagingHosts"),
+            home.join("Library/Application Support/Microsoft Edge/NativeMessagingHosts"),
+            home.join("Library/Application Support/Chromium/NativeMessagingHosts"),
+        ]
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        vec![
+            home.join(".config/google-chrome/NativeMessagingHosts"),
+            home.join(".config/microsoft-edge/NativeMessagingHosts"),
+            home.join(".config/chromium/NativeMessagingHosts"),
+        ]
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn ensure_native_host_registered(app: &tauri::AppHandle) -> Result<(), String> {
+    let resource_host = app
+        .path()
+        .resource_dir()
+        .map_err(|e| format!("resource dir: {e}"))?
+        .join("nmh")
+        .join(NATIVE_HOST_EXE);
+    let installed_host = native_host_install_path();
+    let host_dir = installed_host
+        .parent()
+        .ok_or_else(|| "invalid native host path".to_string())?;
+    std::fs::create_dir_all(host_dir).map_err(|e| format!("create host dir: {e}"))?;
+    std::fs::copy(&resource_host, &installed_host).map_err(|e| format!("copy native host: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&installed_host, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("chmod native host: {e}"))?;
+    }
+
+    let app_path = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
+    std::fs::write(
+        host_dir.join("app-path.txt"),
+        app_path.to_string_lossy().as_bytes(),
+    )
+    .map_err(|e| format!("write app path: {e}"))?;
+
+    let manifest = serde_json::json!({
+        "name": NATIVE_HOST_NAME,
+        "description": "Koru Native Messaging Host",
+        "path": installed_host.to_string_lossy(),
+        "type": "stdio",
+        "allowed_origins": BROWSER_EXTENSION_IDS
+            .iter()
+            .map(|id| format!("chrome-extension://{id}/"))
+            .collect::<Vec<_>>(),
+    });
+    let manifest_text =
+        serde_json::to_vec_pretty(&manifest).map_err(|e| format!("serialize manifest: {e}"))?;
+    std::fs::write(native_manifest_path(), &manifest_text)
+        .map_err(|e| format!("write manifest: {e}"))?;
+
+    for dir in native_manifest_dirs() {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("create manifest dir: {e}"))?;
+        std::fs::write(dir.join(format!("{NATIVE_HOST_NAME}.json")), &manifest_text)
+            .map_err(|e| format!("write browser manifest: {e}"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn open_browser_extension_page(browser: &str) -> Result<(), String> {

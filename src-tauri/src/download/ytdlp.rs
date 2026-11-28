@@ -13,6 +13,7 @@ use crate::utils::mutex::SafeLock;
 use crate::download::engine::resolve_output_file_size;
 use crate::download::types::*;
 use crate::task::store::TaskRow;
+use crate::utils::path::platform_binary_name;
 use crate::utils::proxy::usable_proxy_url;
 use crate::utils::url::is_youtube_page_url;
 use crate::AppState;
@@ -154,9 +155,16 @@ fn find_yt_dlp_binary() -> Option<String> {
 }
 
 fn probe_yt_dlp_binary() -> Option<String> {
+    let tool_name = platform_binary_name("yt-dlp");
     let mut candidates = vec![
         PathBuf::from("yt-dlp"),
         PathBuf::from("yt-dlp.exe"),
+        PathBuf::from("yt-dlp_macos"),
+        PathBuf::from("yt-dlp_linux"),
+        PathBuf::from("yt-dlp_linux_aarch64"),
+        PathBuf::from(&tool_name),
+        PathBuf::from("ffmpeg").join(&tool_name),
+        PathBuf::from("resources").join("ffmpeg").join(&tool_name),
         PathBuf::from("yt-dlp/yt-dlp.exe"),
         PathBuf::from("../yt-dlp/yt-dlp.exe"),
         PathBuf::from("ffmpeg/yt-dlp.exe"),
@@ -167,9 +175,9 @@ fn probe_yt_dlp_binary() -> Option<String> {
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
         let local_app_data = PathBuf::from(local_app_data);
         let vt = local_app_data.join("Koru");
-        candidates.push(vt.join("yt-dlp.exe"));
-        candidates.push(vt.join("ffmpeg").join("yt-dlp.exe"));
-        candidates.push(vt.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
+        candidates.push(vt.join(&tool_name));
+        candidates.push(vt.join("ffmpeg").join(&tool_name));
+        candidates.push(vt.join("_up_").join("ffmpeg").join(&tool_name));
         candidates.push(
             local_app_data
                 .join("Microsoft")
@@ -181,10 +189,43 @@ fn probe_yt_dlp_binary() -> Option<String> {
 
     if let Ok(current_exe) = std::env::current_exe() {
         for ancestor in current_exe.ancestors().take(8) {
+            candidates.push(ancestor.join(&tool_name));
+            candidates.push(ancestor.join("ffmpeg").join(&tool_name));
+            candidates.push(ancestor.join("resources").join("ffmpeg").join(&tool_name));
             candidates.push(ancestor.join("yt-dlp.exe"));
             candidates.push(ancestor.join("ffmpeg").join("yt-dlp.exe"));
             candidates.push(ancestor.join("_up_").join("ffmpeg").join("yt-dlp.exe"));
+
+            #[cfg(target_os = "macos")]
+            {
+                candidates.push(ancestor.join("Resources").join(&tool_name));
+                candidates.push(ancestor.join("Resources").join("ffmpeg").join(&tool_name));
+            }
+
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                candidates.push(
+                    ancestor
+                        .join("lib")
+                        .join("Koru")
+                        .join("ffmpeg")
+                        .join(&tool_name),
+                );
+                candidates.push(
+                    ancestor
+                        .join("lib")
+                        .join("koru")
+                        .join("ffmpeg")
+                        .join(&tool_name),
+                );
+            }
         }
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        let base = PathBuf::from(home);
+        candidates.push(base.join(".local").join("bin").join(&tool_name));
+        candidates.push(base.join("bin").join(&tool_name));
     }
 
     candidates
@@ -248,7 +289,10 @@ pub(crate) async fn download_youtube_with_yt_dlp(
             .to_string()
     })?;
     let yt_dlp = find_yt_dlp_binary().ok_or_else(|| {
-        "yt-dlp not found; install yt-dlp or put yt-dlp.exe next to the app".to_string()
+        format!(
+            "yt-dlp not found; install yt-dlp or put {} next to the app",
+            platform_binary_name("yt-dlp")
+        )
     })?;
 
     if let Some(parent) = destination.parent() {
@@ -700,7 +744,10 @@ pub(crate) async fn download_tiktok_with_yt_dlp(
                 .to_string()
         })?;
     let yt_dlp = find_yt_dlp_binary().ok_or_else(|| {
-        "yt-dlp not found; install yt-dlp or put yt-dlp.exe next to the app".to_string()
+        format!(
+            "yt-dlp not found; install yt-dlp or put {} next to the app",
+            platform_binary_name("yt-dlp")
+        )
     })?;
 
     if let Some(parent) = destination.parent() {

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
-    "prepare:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-browser-assets.ps1",
+    "prepare:browser": "node scripts/prepare-browser-assets.mjs",
+    "prepare:tools": "node scripts/prepare-tools.mjs",
+    "prepare:build": "node scripts/prepare-build.mjs",
     "preview": "vite preview",
     "nsis:defines": "node scripts/generate-nsis-defines.mjs",
     "tauri": "tauri",

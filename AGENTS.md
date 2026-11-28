@@ -16,7 +16,7 @@
 - 技术栈：Rust + Tauri 2.x + Vue 3 + Vite + Pinia + Chrome Extension MV3。
 - 包管理器：**pnpm**。根目录和 `extension/` 都不要使用 npm。
 - Rust 工程：`src-tauri/`（桌面端）和 `nmh/`（Native Messaging Host）。
-- 捆绑二进制：`ffmpeg/ffmpeg.exe`、`ffmpeg/ffprobe.exe`、`ffmpeg/yt-dlp.exe`。
+- 媒体工具不提交 Git：构建时由 `pnpm prepare:tools` 下载到 `ffmpeg/`（已忽略）。
 - 产品名固定为 `Koru`，默认安装目录为 `%LOCALAPPDATA%\Koru`。
 
 ## 常用命令
@@ -31,6 +31,9 @@
 | 两个 Rust 工程 fmt/clippy | `pnpm verify:rust` |
 | 全部测试 | `pnpm verify:test` |
 | 生产构建 | `pnpm build:release`，输出到 `release/` |
+| 跨平台构建 | `pnpm tauri build`，使用 `tauri.<os>.conf.json` |
+| 准备媒体工具 | `pnpm prepare:tools`；强制刷新加 `-- --force` |
+| 准备完整构建资源 | `pnpm prepare:build` |
 | 同步扩展到运行时目录 | `powershell -File scripts/sync-extension.ps1` |
 | 同步版本号 | `pnpm version:sync [x.y.z]` |
 | 检查版本号一致 | `pnpm verify:version` |
@@ -59,7 +62,7 @@ extension/                 Chrome 扩展 MV3，依赖独立
   src/content.ts           页面浮动下载按钮
   src/service.ts           Native Messaging + HTTP API
 nmh/                       Native Messaging Host
-ffmpeg/                    捆绑的 FFmpeg、ffprobe、yt-dlp
+ffmpeg/                    构建时下载的 FFmpeg、ffprobe、yt-dlp（不提交）
 scripts/                   构建、同步、版本与安装脚本
 release/                   build:release 输出目录
 ```
@@ -88,8 +91,8 @@ Chrome Extension → Native Messaging Host (nmh) → 本地 HTTP API → Tauri �
 ### 运行时路径
 
 - SQLite：`%APPDATA%\Koru\tasks.db`
-- 浏览器扩展：`%LOCALAPPDATA%\Koru\Extension\`
-- Native Messaging Host：安装目录下的 `NativeMessagingHosts\`
+- 浏览器扩展：平台数据目录下的 `Koru/Extension/`
+- Native Messaging Host：Windows 在安装目录；macOS/Linux 在数据目录
 - API 端口和令牌：`%TEMP%\koru-port.txt`
 - 持久化令牌：`%LOCALAPPDATA%\Koru\api-token.txt`
 - Tauri 开发服务器：`http://localhost:1420`
@@ -102,9 +105,10 @@ Chrome Extension → Native Messaging Host (nmh) → 本地 HTTP API → Tauri �
   `extension/` 内单独执行 `pnpm install`。
 - `src-tauri/resources/nmh/` 和 `src-tauri/resources/extension/` 是构建生成的运行时
   副本。修改源文件后重新运行 `pnpm prepare:browser`，不要手工维护副本。
-- 安装器注册的是安装目录中的 `NativeMessagingHosts\koru-nmh.exe`，不是
-  `nmh/target/`。改动 nmh 协议后必须重新构建并替换已安装文件；否则扩展可能拿不到
-  令牌，表现为请求静默 401。
+- Windows 安装器注册安装目录中的 `NativeMessagingHosts\koru-nmh.exe`；macOS/Linux
+  在应用启动时复制 host 并写入 Chrome/Edge/Chromium 的 NativeMessagingHosts 目录。
+- 改动 nmh 协议后必须重新构建并替换已安装文件；否则扩展可能拿不到令牌，表现为
+  请求静默 401。
 
 ## 依赖升级
 
@@ -115,20 +119,24 @@ Chrome Extension → Native Messaging Host (nmh) → 本地 HTTP API → Tauri �
   `cargo update --manifest-path nmh/Cargo.toml`。
 - 依赖升级后必须运行 `pnpm verify`。涉及 Tauri 插件时，前端 JS 包和 Rust crate
   的版本要一起更新。
-- 更新 `ffmpeg/` 中的二进制后，至少验证：媒体探测、HLS 下载/合并、音轨转 MP3、
+- 更新 `scripts/prepare-tools.mjs` 中的版本/URL 后，至少验证：媒体探测、HLS 下载/合并、音轨转 MP3、
   YouTube/短视频 yt-dlp 下载与合并。不要只检查 `-version`。
 
 ## 构建与发布
 
-- `pnpm build:release` 会先清空 `release/`，再构建并复制安装包和扩展。
-- 安装包目前只构建 NSIS，支持 `SimpChinese` 和 `English`。
+- Windows 发布仍用 `pnpm build:release`（NSIS）；macOS/Linux 使用
+  `pnpm tauri build`，由平台配置输出 dmg/deb/AppImage。
+- `pnpm prepare:build` 会准备工具、前端、扩展和 NMH；Tauri 的
+  `beforeBuildCommand` 已接入该脚本。
+- GitHub Actions 矩阵见 `.github/workflows/build.yml`。macOS 正式分发仍需开发者证书
+  签名与公证，当前 CI 只生成未签名包。
 - 版本号共 6 处：根 `package.json`、`extension/package.json`、
   `extension/manifest.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、
   `nmh/Cargo.toml`。用 `pnpm version:sync` 统一，发布构建会断言一致。
 
 ## 验证边界
 
-仓库托管在 Gitee，没有 CI，也没有 ESLint/Prettier。所有检查都必须本地执行。
+仓库主仓库在 GitHub，CI 使用 GitHub Actions；仍然没有 ESLint/Prettier。
 
 `pnpm verify` 只覆盖格式、类型、编译、单元测试和版本一致性，**抓不到行为回归**。
 涉及下载、IPC、鉴权、扩展通信或布局的改动，必须实际启动应用验证。真实出现过

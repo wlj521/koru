@@ -1246,6 +1246,11 @@ pub fn run() {
                     .store(true, Ordering::Relaxed);
             }
 
+            #[cfg(not(target_os = "windows"))]
+            if let Err(error) = crate::utils::browser::ensure_native_host_registered(app.handle()) {
+                log::warn!("[browser] native host registration failed: {error}");
+            }
+
             tauri::async_runtime::spawn(async move {
                 api::server::start_server(port, api_state, app_handle).await;
             });

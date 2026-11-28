@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": ["resources/nmh/**/*", "resources/extension/**/*", "resources/user-guide.html", "../ffmpeg/ffmpeg.exe", "../ffmpeg/ffprobe.exe", "../ffmpeg/yt-dlp.exe", "icons/*"],
+    "windows": {
+      "nsis": {
+        "template": "nsis/installer.nsi",
+        "languages": ["SimpChinese", "English"],
+        "installerHooks": "nsis/browser-integration.nsh"
+      },
+      "wix": {
+        "language": "zh-CN"
+      }
+    }
+  }
+}

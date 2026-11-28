@@ -14,18 +14,27 @@ use std::os::windows::process::CommandExt;
 pub(crate) fn ffprobe_path_from(ffmpeg_bin: &str) -> String {
     let p = Path::new(ffmpeg_bin);
     let parent = p.parent().unwrap_or(Path::new("."));
+    let fallback = crate::utils::path::platform_binary_name("ffprobe");
     let fname = p
         .file_name()
         .map(|f| f.to_string_lossy().replace("ffmpeg", "ffprobe"))
-        .unwrap_or_else(|| "ffprobe.exe".into());
+        .unwrap_or_else(|| fallback.clone());
     let candidate = parent.join(&fname);
     if candidate.exists() {
         candidate.to_string_lossy().into_owned()
-    } else if parent.join("ffprobe.exe").exists() {
-        parent.join("ffprobe.exe").to_string_lossy().into_owned()
+    } else if parent.join(&fallback).exists() {
+        parent.join(&fallback).to_string_lossy().into_owned()
     } else {
         "ffprobe".into()
     }
+}
+
+fn ffmpeg_output_works(path: &Path) -> bool {
+    let mut cmd = std::process::Command::new(path);
+    cmd.arg("-version");
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    cmd.output().is_ok()
 }
 
 #[derive(Clone)]
@@ -49,44 +58,76 @@ impl Ffmpeg {
             .unwrap_or_default();
 
         let mut candidates: Vec<PathBuf> = Vec::new();
+        let tool_name = crate::utils::path::platform_binary_name("ffmpeg");
 
         for base in &[cwd, exe_dir] {
-            candidates.push(base.join("ffmpeg.exe"));
-            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
-            candidates.push(base.join("..").join("ffmpeg").join("ffmpeg.exe"));
-            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
-            candidates.push(base.join("resources").join("ffmpeg.exe"));
+            candidates.push(base.join(&tool_name));
+            candidates.push(base.join("ffmpeg").join(&tool_name));
+            candidates.push(base.join("..").join("ffmpeg").join(&tool_name));
+            candidates.push(base.join("_up_").join("ffmpeg").join(&tool_name));
+            candidates.push(base.join("resources").join(&tool_name));
+            candidates.push(base.join("resources").join("ffmpeg").join(&tool_name));
+
+            #[cfg(target_os = "macos")]
+            {
+                // Tauri app bundle: Contents/MacOS -> Contents/Resources
+                candidates.push(base.join("..").join("Resources").join(&tool_name));
+                candidates.push(
+                    base.join("..")
+                        .join("Resources")
+                        .join("ffmpeg")
+                        .join(&tool_name),
+                );
+            }
+
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                // deb / AppImage resource layouts.
+                candidates.push(
+                    base.join("..")
+                        .join("lib")
+                        .join("Koru")
+                        .join("ffmpeg")
+                        .join(&tool_name),
+                );
+                candidates.push(
+                    base.join("..")
+                        .join("lib")
+                        .join("koru")
+                        .join("ffmpeg")
+                        .join(&tool_name),
+                );
+            }
         }
 
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
             let base = PathBuf::from(local).join("Koru");
-            candidates.push(base.join("ffmpeg.exe"));
-            candidates.push(base.join("ffmpeg").join("ffmpeg.exe"));
-            candidates.push(base.join("_up_").join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(base.join(&tool_name));
+            candidates.push(base.join("ffmpeg").join(&tool_name));
+            candidates.push(base.join("_up_").join("ffmpeg").join(&tool_name));
         }
 
         candidates.push(PathBuf::from("ffmpeg"));
         candidates.push(PathBuf::from("ffmpeg.exe"));
 
-        candidates
+        let found = candidates
             .into_iter()
-            .filter(|p| p.exists())
-            .find(|p| {
-                let mut cmd = std::process::Command::new(p);
-                cmd.arg("-version");
-                #[cfg(target_os = "windows")]
-                cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-                cmd.output().is_ok()
-            })
-            .map(|p| p.to_string_lossy().into_owned())
+            .find(|p| p.exists() && ffmpeg_output_works(p));
+        if let Some(path) = found {
+            return Some(path.to_string_lossy().into_owned());
+        }
+
+        // Bare names are not real files in the cwd; let the OS search PATH.
+        for name in ["ffmpeg", "ffmpeg.exe"] {
+            if ffmpeg_output_works(Path::new(name)) {
+                return Some(name.to_string());
+            }
+        }
+        None
     }
 
     pub fn is_available(&self) -> bool {
-        let mut cmd = std::process::Command::new(&self.bin);
-        cmd.arg("-version");
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        cmd.output().is_ok()
+        ffmpeg_output_works(Path::new(&self.bin))
     }
 
     pub fn binary(&self) -> &str {
