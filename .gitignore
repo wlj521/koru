@@ -28,6 +28,9 @@ src-tauri/resources/nmh/
 src-tauri/nsis/defines.nsh
 src-tauri/nsis/browser-integration.nsh
 
+# Bundled media tools (downloaded per platform; never commit binaries)
+ffmpeg/
+
 # IDE
 .idea/
 .vscode/
