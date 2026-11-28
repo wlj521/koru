@@ -2,10 +2,10 @@
 import type { TaskRow } from '../stores/download'
 import { formatSize as formatSizeValue } from '../utils/format'
 import { fileKindOf } from '../utils/fileKind'
-import { statusLabel, taskProgress } from '../utils/taskDisplay'
+import { failureTag, statusLabel, taskProgress } from '../utils/taskDisplay'
 
 const props = defineProps<{ task: TaskRow; index: number; selected: boolean }>()
-const emit = defineEmits<{ select: []; context: [event: MouseEvent]; open: [] }>()
+const emit = defineEmits<{ select: []; context: [event: MouseEvent]; open: []; showError: [] }>()
 
 function normalizedStatus(): string {
   return props.task.status
@@ -33,6 +33,11 @@ function formatDownloadTime(value: string): string {
   const h = String(date.getHours()).padStart(2, '0')
   const min = String(date.getMinutes()).padStart(2, '0')
   return `${m}-${d} ${h}:${min}`
+}
+
+function badgeText(): string {
+  if (props.task.status === 'failed') return failureTag(props.task.error_message || '')
+  return statusLabel(props.task.status)
 }
 </script>
 
@@ -86,9 +91,19 @@ function formatDownloadTime(value: string): string {
     <span class="col-time">{{ formatDownloadTime(task.created_at) }}</span>
     <span class="col-size">{{ formatSize(task.total_size) }}</span>
 
-    <!-- 失败原因在行里没有空间展示，挂到 badge 的 tooltip 上，鼠标停留即可看全文 -->
-    <span class="status-badge" :class="normalizedStatus()" :title="task.error_message || undefined">
-      {{ statusLabel(task.status) }}
+    <!-- 失败原因在行里没有空间展示；点击失败标签打开完整错误弹窗。 -->
+    <span
+      class="status-badge"
+      :class="[normalizedStatus(), { 'status-badge--clickable': task.status === 'failed' }]"
+      :title="task.status === 'failed' ? '点击查看完整错误原因' : undefined"
+      :role="task.status === 'failed' ? 'button' : undefined"
+      :tabindex="task.status === 'failed' ? 0 : undefined"
+      :aria-label="task.status === 'failed' ? '查看完整错误原因' : undefined"
+      @click.stop="task.status === 'failed' && emit('showError')"
+      @keydown.enter.stop.prevent="task.status === 'failed' && emit('showError')"
+      @keydown.space.stop.prevent="task.status === 'failed' && emit('showError')"
+    >
+      {{ badgeText() }}
     </span>
 
     <span class="col-source">{{ task.platform || '—' }}</span>
@@ -233,10 +248,12 @@ function formatDownloadTime(value: string): string {
 
 .status-badge {
   width: fit-content;
+  max-width: 100%;
   min-height: 22px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  overflow: hidden;
   padding: 0 8px;
   border-radius: 999px;
   color: var(--color-text-secondary);
@@ -244,6 +261,8 @@ function formatDownloadTime(value: string): string {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-badge::before {
@@ -285,6 +304,14 @@ function formatDownloadTime(value: string): string {
 }
 .status-badge.failed::before {
   background: var(--color-status-failed);
+}
+
+.status-badge--clickable {
+  cursor: pointer;
+}
+
+.status-badge--clickable:hover {
+  box-shadow: inset 0 0 0 1px var(--color-status-failed-border);
 }
 
 @media (max-width: 1180px) {

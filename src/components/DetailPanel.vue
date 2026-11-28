@@ -3,9 +3,10 @@ import { computed, ref } from 'vue'
 import { formatSize as formatSizeValue } from '../utils/format'
 import { isAudioFilename } from '../utils/fileKind'
 import { runIpcAction } from '../utils/ipcAlert'
-import { statusLabel, taskProgress } from '../utils/taskDisplay'
+import { failureTag, statusLabel, taskProgress } from '../utils/taskDisplay'
 import { useDownloadStore, type TaskStatus } from '../stores/download'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
+import DownloadErrorNotice from './DownloadErrorNotice.vue'
 
 const store = useDownloadStore()
 
@@ -24,6 +25,7 @@ function playAudioTask() {
 }
 
 function statusText(status: TaskStatus) {
+  if (status === 'failed') return failureTag(task.value?.error_message || '')
   return statusLabel(status)
 }
 
@@ -104,8 +106,8 @@ function formatDate(value: string | null): string {
         </div>
       </dl>
 
-      <div v-if="task.error_message" class="error-box">
-        {{ task.error_message }}
+      <div v-if="task.error_message" class="error-area">
+        <DownloadErrorNotice :message="task.error_message" />
       </div>
 
       <!-- 只有已完成的任务才可播放：未完成时 /serve 会返回 403，播放器只会黑屏 -->
@@ -306,21 +308,11 @@ function formatDate(value: string | null): string {
   white-space: nowrap;
 }
 
-.error-box {
+.error-area {
   flex: 0 0 auto;
+  max-height: 46%;
   margin: 12px 16px 0;
-  padding: 10px;
-  border: 1px solid var(--color-error-btn-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-error-light);
-  background: var(--color-error-btn-bg);
-  font-size: var(--font-size-sm);
-  /* 失败原因现在带完整 cause 链和几百字符的直链：必须能折行、能滚动画看，
-     不能被面板高度挤掉 */
-  max-height: 40%;
   overflow-y: auto;
-  overflow-wrap: anywhere;
-  line-height: 1.5;
 }
 
 .play-btn {

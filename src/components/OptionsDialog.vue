@@ -272,7 +272,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <footer class="k-dialog__footer">
+        <footer class="k-dialog__footer k-dialog__footer--compact">
           <button class="k-btn" type="button" @click="emit('close')">关闭</button>
         </footer>
       </section>
@@ -286,7 +286,7 @@ onMounted(async () => {
   display: flex;
   gap: 0;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 20px;
+  padding: 0 18px;
   flex-shrink: 0;
 }
 
@@ -299,7 +299,7 @@ onMounted(async () => {
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
@@ -358,19 +358,21 @@ onMounted(async () => {
 .option-input {
   min-width: 0;
   flex: 1;
-  height: 32px;
+  height: 34px;
   padding: 0 10px;
   border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   outline: none;
   color: var(--color-text);
   background: var(--color-input-bg);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .option-input:focus {
-  border-color: var(--color-primary);
+  border-color: var(--color-input-focus-border);
+  box-shadow: 0 0 0 3px var(--color-input-focus-ring);
 }
 
 .action-row {
@@ -501,7 +503,7 @@ onMounted(async () => {
 
 .file-type-add .option-input {
   flex: 1;
-  height: 30px;
-  font-size: 11px;
+  height: 34px;
+  font-size: 12px;
 }
 </style>

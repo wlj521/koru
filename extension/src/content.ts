@@ -3,7 +3,7 @@ import { BUTTON_CLASS, MENU_CLASS } from './content-types.js'
 import type { PlatformVideoDetail } from './content-types.js'
 import { injectStyles } from './content-styles.js'
 import { youtubePageUrl, youtubePageKey } from './youtube-helpers.js'
-import { isLikelyAudioUrl, isYoutubeMediaUrl, formatBytes, isSafeCandidateUrl } from './shared-candidate-utils.js'
+import { isLikelyAudioUrl, isYoutubeMediaUrl, isSafeCandidateUrl } from './shared-candidate-utils.js'
 import {
   youtubeDetailCache, currentYouTubeVideoId, currentYouTubePageUrl, currentYouTubePageKey,
   youtubePageCandidate, cacheYoutubeDetail,
@@ -13,10 +13,9 @@ import {
   mergeCandidateList, addCandidateToMap, candidatesForVideo,
   isUnusableCandidate, sortCandidateOptions, filterYoutubeCandidatesForCurrentPage,
   isYoutubePageCandidate, youtubeHasMediaCandidate, youtubeCandidateFormatSelector,
-  candidateLooksAudioOnly, contentStableMediaUrl,
+  candidateLooksAudioOnly, contentStableMediaUrl, candidateExtension,
   douyinCurrentFilename, primaryVisibleVideo,
-  menuCandidatePrimaryLabel, menuCandidateQualityParts,
-  menuCandidateSpecLabel, menuCandidateSizeLabel, menuCandidateFlagsLabel,
+  menuCandidateQualityParts, menuCandidateSizeLabel, menuCandidateFlagsLabel,
   menuCandidateTitleLabel, menuCandidateOptions,
   setStateAccessors,
 } from './content-candidates.js'
@@ -400,23 +399,6 @@ function syncVideoButtons() {
 
 // ===== UI: Menu =====
 
-function qualityTier(label: string): string {
-  const q = label.toLowerCase()
-  if (q.includes('4k')) return '4k'
-  if (q.includes('音') || q.includes('audio')) return 'audio'
-  if (q.includes('推荐')) return '1080'
-  if (q.includes('m3u8')) return 'm3u8'
-  const numMatch = /(\d{3,4})/.exec(q)
-  if (numMatch) {
-    const h = Number(numMatch[1])
-    if (h >= 2160) return '4k'
-    if (h >= 1080) return '1080'
-    if (h >= 720) return '720'
-    return '480'
-  }
-  return 'default'
-}
-
 /** 菜单里最高的那一档（只在候选带 height 时可用），用于打「最高」标记。 */
 function bestQualityIndex(options: Candidate[]): number {
   let best = -1
@@ -457,6 +439,13 @@ function buildMenuHeader(titleText: string, count: number): HTMLElement {
   return head
 }
 
+function menuCompactSpec(candidate: Candidate): string {
+  const parts: string[] = []
+  if (candidate.fps && candidate.fps > 0) parts.push(`${Math.round(candidate.fps)}fps`)
+  if (candidate.bitrate && candidate.bitrate > 0) parts.push(`${Math.round(candidate.bitrate / 1000)} kbps`)
+  return parts.join(' \u00b7 ')
+}
+
 function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], video?: HTMLVideoElement) {
   closeCandidateMenu()
   const visibleOptions = menuCandidateOptions(options)
@@ -481,75 +470,100 @@ function showCandidateMenu(button: HTMLButtonElement, options: Candidate[], vide
   menu.appendChild(buildMenuHeader(menuCandidateTitleLabel(visibleOptions[0]), visibleOptions.length))
 
   const best = visibleOptions.length > 1 ? bestQualityIndex(visibleOptions) : -1
-  // 体积条的相对比例以最大候选为基准
-  const maxSize = visibleOptions.reduce((max, candidate) => Math.max(max, Number(candidate.contentLength || 0)), 0)
-  let separatedAudio = false
+  const groups = new Map<string, {
+    label: string
+    items: Array<{ candidate: Candidate; index: number; codec: string }>
+  }>()
 
   visibleOptions.forEach((candidate, index) => {
-    // 音视频混排时，用一条细线把「仅音频」选项隔开
-    if (candidateLooksAudioOnly(candidate) && !separatedAudio && index > 0) {
-      const separator = document.createElement('div')
-      separator.className = 'vt-menu__sep'
-      menu.appendChild(separator)
-      separatedAudio = true
-    }
-
     const { label, codec } = menuCandidateQualityParts(candidate, index)
-    const tier = qualityTier(label)
-    const specText = menuCandidateSpecLabel(candidate, codec)
-    const sizeText = menuCandidateSizeLabel(candidate)
-    const flagsText = menuCandidateFlagsLabel(candidate)
-
-    const item = document.createElement('button')
-    item.type = 'button'
-    item.className = `vt-menu__item vt-menu__item--${tier}${index === best ? ' vt-menu__item--best' : ''}`
-    item.setAttribute('aria-label', [label, specText, flagsText, sizeText].filter(Boolean).join('，'))
-
-    const quality = document.createElement('span')
-    quality.className = 'vt-menu__quality'
-    quality.textContent = label.toUpperCase()
-
-    // 单行布局：分辨率 | 规格（占满剩余宽度并省略） | 体积条 + 大小 + 标记
-    const info = document.createElement('span')
-    info.className = 'vt-menu__spec'
-    info.textContent = specText
-
-    const aside = document.createElement('span')
-    aside.className = 'vt-menu__aside'
-    if (flagsText) {
-      const flag = document.createElement('span')
-      flag.className = 'vt-menu__flag'
-      flag.textContent = flagsText
-      aside.appendChild(flag)
+    const groupLabel = label.trim().toUpperCase() || '其他'
+    let group = groups.get(groupLabel)
+    if (!group) {
+      group = { label: groupLabel, items: [] }
+      groups.set(groupLabel, group)
     }
-    if (index === best) {
-      const badge = document.createElement('span')
-      badge.className = 'vt-menu__badge vt-menu__badge--best'
-      badge.textContent = '最高'
-      aside.appendChild(badge)
-    }
-    if (maxSize > 0 && Number(candidate.contentLength || 0) > 0) {
-      const meter = document.createElement('span')
-      meter.className = 'vt-menu__meter'
-      const fill = document.createElement('i')
-      fill.style.width = `${Math.max(6, Math.round((Number(candidate.contentLength) / maxSize) * 100))}%`
-      meter.appendChild(fill)
-      aside.appendChild(meter)
-    }
-    if (sizeText) {
-      const size = document.createElement('span')
-      size.className = 'vt-menu__size'
-      size.textContent = sizeText
-      aside.appendChild(size)
-    }
+    group.items.push({ candidate, index, codec })
+  })
 
-    item.append(quality, info, aside)
-    item.addEventListener('click', event => {
-      event.preventDefault()
-      event.stopPropagation()
-      sendDownloadCandidate(candidate)
+  groups.forEach(group => {
+    const section = document.createElement('section')
+    section.className = 'vt-menu__group'
+
+    const groupHead = document.createElement('div')
+    groupHead.className = 'vt-menu__group-head'
+    const groupLabel = document.createElement('span')
+    groupLabel.className = 'vt-menu__group-label'
+    groupLabel.textContent = group.label
+    groupHead.appendChild(groupLabel)
+    if (group.items.length > 1) {
+      const groupCount = document.createElement('span')
+      groupCount.className = 'vt-menu__group-count'
+      groupCount.textContent = `${group.items.length} 个版本`
+      groupHead.appendChild(groupCount)
+    }
+    section.appendChild(groupHead)
+
+    group.items.forEach(({ candidate, index, codec }) => {
+      const isAudio = candidateLooksAudioOnly(candidate)
+      const specText = menuCompactSpec(candidate)
+      const sizeText = menuCandidateSizeLabel(candidate)
+      const flagsText = menuCandidateFlagsLabel(candidate)
+      const extension = candidateExtension(candidate)
+
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.className = `vt-menu__item${index === best ? ' vt-menu__item--best' : ''}`
+      item.setAttribute(
+        'aria-label',
+        [group.label, codec || (isAudio ? '音频' : '标准'), specText, flagsText, extension, sizeText].filter(Boolean).join('，'),
+      )
+
+      const codecLabel = document.createElement('span')
+      codecLabel.className = 'vt-menu__codec'
+      codecLabel.textContent = codec || (isAudio ? '音轨' : '标准')
+
+      const info = document.createElement('span')
+      info.className = 'vt-menu__spec'
+      info.textContent = specText
+
+      const aside = document.createElement('span')
+      aside.className = 'vt-menu__aside'
+      if (flagsText) {
+        const flag = document.createElement('span')
+        flag.className = 'vt-menu__flag'
+        flag.textContent = flagsText
+        aside.appendChild(flag)
+      }
+      if (extension) {
+        const format = document.createElement('span')
+        format.className = 'vt-menu__format'
+        format.textContent = extension
+        aside.appendChild(format)
+      }
+      if (sizeText) {
+        const size = document.createElement('span')
+        size.className = 'vt-menu__size'
+        size.textContent = sizeText
+        aside.appendChild(size)
+      }
+      if (index === best) {
+        const badge = document.createElement('span')
+        badge.className = 'vt-menu__badge vt-menu__badge--best'
+        badge.textContent = '最高'
+        aside.appendChild(badge)
+      }
+
+      item.append(codecLabel, info, aside)
+      item.addEventListener('click', event => {
+        event.preventDefault()
+        event.stopPropagation()
+        sendDownloadCandidate(candidate)
+      })
+      section.appendChild(item)
     })
-    menu.appendChild(item)
+
+    menu.appendChild(section)
   })
 
   document.documentElement.appendChild(menu)

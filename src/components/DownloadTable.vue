@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isAudioFilename, isVideoFilename, useDownloadStore, type TaskRow } from '../stores/download'
 import { useMediaTool } from '../composables/useMediaTool'
+import { copyText } from '../utils/clipboard'
 import DownloadRow from './DownloadRow.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
+import DownloadErrorDialog from './DownloadErrorDialog.vue'
 
 const store = useDownloadStore()
 const { startTranscode } = useMediaTool()
@@ -17,6 +19,7 @@ const contextMenu = ref<{ visible: boolean; x: number; y: number; task: TaskRow 
 
 // 删除确认弹窗:记录待删任务
 const pendingDelete = ref<TaskRow | null>(null)
+const errorTask = ref<TaskRow | null>(null)
 
 const contextMenuStyle = computed(() => ({
   left: `${contextMenu.value.x}px`,
@@ -98,26 +101,6 @@ async function confirmDelete(deleteFiles: boolean) {
   } catch (error) {
     contextMenu.value.error = String(error)
   }
-}
-
-async function copyText(value: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    return
-  } catch {
-  }
-
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.setAttribute('readonly', 'true')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  textarea.style.top = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  if (!copied) throw new Error('复制失败')
 }
 
 async function openCompletedTask(task: TaskRow) {
@@ -228,6 +211,7 @@ onBeforeUnmount(() => {
           @select="store.selectTask(task.id)"
           @open="openRow(task)"
           @context="showContextMenu(task, $event)"
+          @show-error="errorTask = task"
         />
       </div>
 
@@ -315,6 +299,13 @@ onBeforeUnmount(() => {
       :filename="pendingDelete.filename"
       @close="pendingDelete = null"
       @confirm="confirmDelete"
+    />
+
+    <DownloadErrorDialog
+      v-if="errorTask"
+      :filename="errorTask.filename"
+      :message="errorTask.error_message || ''"
+      @close="errorTask = null"
     />
   </div>
 </template>
@@ -427,6 +418,9 @@ onBeforeUnmount(() => {
 }
 
 .menu-error {
+  max-height: 120px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   margin: 6px 4px 2px;
   padding: 7px 8px;
   border-radius: var(--radius-sm);
@@ -434,6 +428,7 @@ onBeforeUnmount(() => {
   background: var(--color-error-btn-bg);
   font-size: var(--font-size-xs);
   line-height: 1.35;
+  white-space: pre-wrap;
 }
 
 @media (max-width: 1180px) {

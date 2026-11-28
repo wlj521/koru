@@ -154,6 +154,9 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   z-index: 400;
   max-width: min(70vw, 560px);
+  max-height: 40vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 9px 14px;
   border-radius: var(--radius-md, 8px);
   border: 1px solid var(--color-status-failed-border);
@@ -161,6 +164,7 @@ onBeforeUnmount(() => {
   color: var(--color-status-failed);
   font-size: var(--font-size-sm, 12px);
   line-height: 1.5;
+  white-space: pre-wrap;
   box-shadow: var(--shadow-md);
 }
 

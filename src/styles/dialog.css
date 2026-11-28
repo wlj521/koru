@@ -1,12 +1,10 @@
 /* ═══════════════════════════════════════════════════════
-   KORU — Unified modal dialog system
-   Shared shell for in-app modals (AddDownload / Options / ConfirmDelete…).
-   All values come from design tokens in variables.css so every dialog
-   stays visually consistent. Namespaced `k-` to avoid clashing with the
-   standalone webview windows (DownloadInfoWindow etc.).
+   KORU — In-app dialog system
+   Mirrors the visual language of browser-triggered windows
+   (window.css / w-): glass shell, tinted header/footer and
+   equal-width footer actions.
    ═══════════════════════════════════════════════════════ */
 
-/* ─── Overlay ─── */
 .k-overlay {
   position: fixed;
   inset: 0;
@@ -20,23 +18,23 @@
   -webkit-backdrop-filter: blur(16px);
 }
 
-/* ─── Dialog shell ─── */
+/* ─── Shell ─── */
 .k-dialog {
   display: flex;
   flex-direction: column;
-  width: min(560px, 100%);
-  max-height: min(80vh, 720px);
+  width: min(620px, 100%);
+  max-height: min(86vh, 760px);
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: var(--glass-border-width) solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--color-dialog-bg);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--color-panel-strong);
-  animation: slideUp 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-lg), var(--glass-shadow);
+  animation: slideUp 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .k-dialog--sm { width: min(440px, 100%); }
-.k-dialog--md { width: min(560px, 100%); }
-.k-dialog--lg { width: min(600px, 100%); }
+.k-dialog--md { width: min(620px, 100%); }
+.k-dialog--lg { width: min(760px, 100%); }
 
 /* ─── Header ─── */
 .k-dialog__header {
@@ -44,8 +42,13 @@
   align-items: center;
   gap: var(--spacing-3);
   flex-shrink: 0;
-  padding: var(--spacing-4) var(--spacing-5);
+  padding: 14px 18px 12px;
   border-bottom: 1px solid var(--color-border);
+  background: var(--color-dialog-header-bg);
+}
+
+.k-dialog__header > :not(.k-dialog__icon) {
+  min-width: 0;
 }
 
 .k-dialog__icon {
@@ -66,42 +69,63 @@
 
 .k-dialog__title {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--color-text);
-  font-size: var(--font-size-md);
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .k-dialog__subtitle {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
+  overflow: hidden;
   color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  line-height: 1.4;
+  font-size: var(--font-size-sm);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ─── Body ─── */
 .k-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-3);
+  gap: 10px;
   flex: 1;
   min-height: 0;
-  padding: var(--spacing-5);
+  padding: 14px 18px;
   overflow-y: auto;
 }
 
 /* ─── Footer ─── */
 .k-dialog__footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--spacing-2);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 10px;
   flex-shrink: 0;
-  padding: var(--spacing-3) var(--spacing-5);
+  padding: 10px 18px 12px;
   border-top: 1px solid var(--color-border);
+  background: var(--color-dialog-footer-bg);
 }
 
-.k-dialog__footer--center { justify-content: center; }
+.k-dialog__footer .k-btn {
+  width: 100%;
+}
+
+.k-dialog__footer--compact {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.k-dialog__footer--compact .k-btn {
+  width: auto;
+  min-width: 84px;
+}
+
+.k-dialog__footer--center {
+  display: flex;
+  justify-content: center;
+}
 
 /* ─── Buttons ─── */
 .k-btn {
@@ -111,13 +135,13 @@
   justify-content: center;
   gap: var(--spacing-2);
   min-width: 84px;
-  padding: 0 var(--spacing-4);
-  border: 1px solid var(--color-border);
+  padding: 0 16px;
+  border: 1px solid var(--color-input-border);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  background: var(--color-panel);
+  background: var(--color-input-bg);
   cursor: pointer;
-  font-size: var(--font-size-sm);
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
@@ -139,32 +163,30 @@
 }
 
 .k-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
-/* 键盘焦点可见 */
 .k-btn:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-/* Primary — filled accent, matches ToolBar .tb-btn.primary */
 .k-btn--primary {
-  color: var(--color-primary-text);
-  background: var(--color-primary);
+  color: var(--aurora-text);
+  background: var(--aurora-gradient);
   border-color: transparent;
   font-weight: 600;
 }
 
 .k-btn--primary:hover:not(:disabled) {
-  color: var(--color-primary-text);
-  background: var(--color-primary-hover);
+  color: var(--aurora-text);
+  background: var(--aurora-gradient);
   border-color: transparent;
-  box-shadow: var(--shadow-glow-primary);
+  box-shadow: 0 0 14px var(--aurora-glow);
+  filter: brightness(1.06);
 }
 
-/* Danger */
 .k-btn--danger {
   color: var(--color-error-light);
   border-color: var(--color-error-btn-border);
@@ -181,13 +203,14 @@
 .k-input {
   width: 100%;
   height: 34px;
-  padding: 0 var(--spacing-3);
+  padding: 0 10px;
   border: 1px solid var(--color-input-border);
   border-radius: var(--radius-sm);
   outline: none;
   color: var(--color-text);
   background: var(--color-input-bg);
-  font-size: var(--font-size-sm);
+  font-size: 13px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .k-input:focus {
@@ -196,23 +219,28 @@
 }
 
 .k-input:disabled {
-  opacity: 0.55;
+  color: var(--color-text-muted);
+  background: var(--color-panel);
 }
 
 .k-label {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 400;
   text-align: left;
 }
 
-/* Inline error banner */
+/* ─── Inline error ─── */
 .k-error {
-  padding: var(--spacing-2) var(--spacing-3);
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 9px 10px;
   border: 1px solid var(--color-status-failed-border);
-  border-radius: var(--radius-sm);
+  border-radius: 5px;
   color: var(--color-status-failed);
   background: var(--color-status-failed-bg);
   font-size: var(--font-size-sm);
-  line-height: 1.5;
+  line-height: 1.45;
+  white-space: pre-wrap;
 }

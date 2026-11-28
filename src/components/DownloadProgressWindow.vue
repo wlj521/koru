@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import type { TaskProgressEvent, TaskRow } from '../stores/download'
 import { failureTag, progressStatusText, taskProgress } from '../utils/taskDisplay'
+import DownloadErrorNotice from './DownloadErrorNotice.vue'
 
 const currentWindow = getCurrentWindow()
 const taskId = Number(currentWindow.label.replace(/^download-progress-/, ''))
@@ -294,7 +295,7 @@ onBeforeUnmount(() => {
       <div class="body">
         <div class="url-strip" :title="task.url">{{ task.url }}</div>
 
-        <div v-if="failureDetail" class="error-box">{{ failureDetail }}</div>
+        <DownloadErrorNotice v-if="failureDetail" :message="failureDetail" compact />
 
         <div class="metrics">
           <div class="metric">
@@ -385,7 +386,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <div v-if="error" class="error-box">{{ error }}</div>
+        <DownloadErrorNotice v-if="error" :message="error" compact />
       </div>
     </section>
 
@@ -736,22 +737,6 @@ onBeforeUnmount(() => {
 .download-progress th:nth-child(2),
 .download-progress td:nth-child(2) {
   width: 170px;
-}
-
-.download-progress .error-box {
-  flex: 0 0 auto;
-  /* 错误里带 500 字符的直链，没有断行点就会被横向裁掉；超长时自身滚动而不是撑破面板 */
-  max-height: 132px;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  padding: 9px 10px;
-  border: 1px solid var(--color-status-failed-border);
-  border-radius: 5px;
-  color: var(--color-status-failed);
-  background: var(--color-status-failed-bg);
-  font-size: 12px;
-  line-height: 1.45;
-  white-space: normal;
 }
 
 @media (max-width: 760px) {

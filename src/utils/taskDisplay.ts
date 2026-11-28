@@ -1,4 +1,5 @@
 import type { TaskRow, TaskStatus } from '../stores/download'
+import { downloadErrorTag } from './downloadError'
 
 /**
  * 状态文案与进度计算的唯一实现。
@@ -18,18 +19,9 @@ export function statusLabel(status: TaskStatus): string {
   return STATUS_LABEL[status] ?? status
 }
 
-// 状态角标只有 160px 且单行省略，长错误塞进去就变成 "media request failed: e…"，
-// 等于没告诉用户任何东西。所以：角标放一个能看懂的短标签，完整原因单独换行显示。
+// 状态角标空间有限，只放能看懂的短标签；完整原因由 DownloadErrorNotice 展示。
 export function failureTag(message: string): string {
-  if (!message) return '下载失败'
-  if (message.includes('连接被拒绝')) return '连接被拒绝'
-  if (message.includes('连接超时')) return '连接超时'
-  if (message.includes('域名解析失败')) return 'DNS 解析失败'
-  if (message.includes('TLS 握手失败')) return '证书/代理握手失败'
-  if (message.includes('连接被中断')) return '连接被中断'
-  const http = /got HTTP (\d{3})/.exec(message)
-  if (http) return `HTTP ${http[1]}`
-  return '下载失败'
+  return downloadErrorTag(message)
 }
 
 /** 进度窗用的完整状态文案（含合并/处理阶段）。 */

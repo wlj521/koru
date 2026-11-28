@@ -569,29 +569,30 @@ onMounted(async () => {
 .form-area {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-3);
+  gap: 10px;
 }
 
 .form-row {
   display: grid;
-  grid-template-columns: 70px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
-  gap: var(--spacing-3);
+  gap: 10px;
 }
 
 .form-row.compact {
-  grid-template-columns: 70px minmax(180px, 1fr) 46px;
+  grid-template-columns: 40px minmax(180px, 1fr) 34px;
 }
 
 .save-row {
-  grid-template-columns: 70px minmax(0, 1fr) 46px;
+  grid-template-columns: 40px minmax(0, 1fr) 34px;
 }
 
 .form-label {
-  color: var(--color-text);
-  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-size: 13px;
   font-weight: 400;
-  text-align: left;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .select-input {
@@ -609,16 +610,22 @@ onMounted(async () => {
 }
 
 .square-btn {
+  width: 34px;
   height: 34px;
+  display: grid;
+  place-items: center;
   border: 1px solid var(--color-input-border);
   border-radius: var(--radius-sm);
-  color: var(--color-text);
+  color: var(--color-text-secondary);
   background: var(--color-input-bg);
   cursor: pointer;
-  font-size: var(--font-size-sm);
+  font: 600 14px/1 var(--font-sans);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .square-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-primary);
   background: var(--color-panel-hover);
 }
 
@@ -626,21 +633,21 @@ onMounted(async () => {
   width: fit-content;
   display: flex;
   align-items: center;
-  gap: var(--spacing-2);
-  margin-left: 80px;
+  gap: 8px;
+  margin-left: 50px;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 
 .checkbox-row input {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   accent-color: var(--color-primary);
 }
 
 .path-input {
-  margin-left: 80px;
-  width: calc(100% - 80px);
+  margin-left: 50px;
+  width: calc(100% - 50px);
 }
 
 .category-layer {
@@ -651,6 +658,8 @@ onMounted(async () => {
   place-items: center;
   padding: var(--spacing-5);
   background: var(--color-overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .category-field {
