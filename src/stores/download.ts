@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { open } from '@tauri-apps/plugin-dialog'
 import { isAudioFilename, isVideoFilename, taskKindOf } from '../utils/fileKind'
 
 export { isAudioFilename, isVideoFilename }
@@ -20,6 +21,8 @@ export interface TaskRow {
   segments: number
   mime_type: string | null
   platform: string | null
+  /** 记录来源：下载、本地导入或转码生成。旧数据可能没有该字段。 */
+  source?: 'download' | 'local' | 'generated'
   created_at: string
   completed_at: string | null
   error_message: string | null
@@ -64,6 +67,16 @@ export interface TaskProgressEvent {
   finished_duration: number
 }
 
+export interface ImportSkipped {
+  path: string
+  reason: string
+}
+
+export interface ImportSummary {
+  imported: number
+  skipped: ImportSkipped[]
+}
+
 const DEMO_TASKS: TaskRow[] = [
   { id: 1, url: 'https://example.com/doc4k.mp4', filename: '2026 年度纪录片_4K 超清版.mp4', save_path: 'D:\\Downloads', total_size: 2_576_980_377, downloaded_size: 1_881_196_675, status: 'downloading', segments: 4, mime_type: 'video/mp4', platform: 'youtube', created_at: '2026-05-19T10:00:00Z', completed_at: null, error_message: null },
   { id: 2, url: 'https://example.com/podcast127.mp3', filename: '播客_第127期_人工智能与未来.mp3', save_path: 'D:\\Downloads\\Audio', total_size: 163_577_856, downloaded_size: 73_610_035, status: 'downloading', segments: 2, mime_type: 'audio/mpeg', platform: 'bilibili', created_at: '2026-05-19T09:45:00Z', completed_at: null, error_message: null },
@@ -84,22 +97,25 @@ function taskKind(task: TaskRow) {
 function matchesFilter(task: TaskRow, activeFilter: string) {
   const status = task.status
   if (activeFilter === 'all') return true
+  if (activeFilter === 'local') return task.source === 'local'
   if (activeFilter === 'unfinished') return status !== 'completed'
   if (activeFilter === 'queue') return ['pending', 'paused'].includes(status)
-  if (activeFilter === 'site') return task.platform !== null && task.platform !== 'generic'
+  if (activeFilter === 'site') {
+    return task.source !== 'local' && task.platform !== null && task.platform !== 'generic'
+  }
   if (['archive', 'document', 'music', 'program', 'video', 'image'].includes(activeFilter)) {
     return taskKind(task) === activeFilter
   }
   return status === activeFilter
 }
 
-function resolveTaskFilePath(task: TaskRow): string {
-  const filePath = task.save_path.endsWith(task.filename)
+export function resolveTaskFilePath(task: TaskRow): string {
+  const looksLikeFile = task.save_path.endsWith(task.filename)
     || task.save_path.endsWith(task.filename.toLowerCase())
     || task.save_path.includes(task.filename)
-      ? task.save_path
-      : task.save_path + '\\' + task.filename
-  return filePath
+  if (looksLikeFile) return task.save_path
+  const separator = task.save_path.includes('\\') ? '\\' : '/'
+  return task.save_path + separator + task.filename
 }
 
 function createLocalTask(url: string, filename: string, savePath: string, platform?: string): TaskRow {
@@ -116,6 +132,7 @@ function createLocalTask(url: string, filename: string, savePath: string, platfo
     segments: 1,
     mime_type: null,
     platform: platform || 'generic',
+    source: 'download',
     created_at: now,
     completed_at: null,
     error_message: null,
@@ -330,6 +347,32 @@ export const useDownloadStore = defineStore('download', () => {
     await invoke('open_video_player', { filePath })
   }
 
+  async function importLocalVideos(paths: string[]): Promise<ImportSummary> {
+    if (isPreviewMode.value || !hasTauriRuntime()) {
+      return { imported: 0, skipped: [] }
+    }
+    const summary = await invoke<ImportSummary>('import_local_videos', { paths })
+    await loadTasks()
+    return summary
+  }
+
+  async function pickAndImportLocalVideos(): Promise<ImportSummary | null> {
+    if (isPreviewMode.value || !hasTauriRuntime()) return null
+    const selection = await open({
+      multiple: true,
+      directory: false,
+      filters: [
+        {
+          name: '视频',
+          extensions: ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v'],
+        },
+      ],
+    })
+    if (!selection) return null
+    const paths = Array.isArray(selection) ? selection : [selection]
+    return importLocalVideos(paths)
+  }
+
   async function deleteSelectedTask(deleteFiles = false) {
     if (!selectedTaskId.value) return
     await deleteTask(selectedTaskId.value, deleteFiles)
@@ -460,6 +503,8 @@ export const useDownloadStore = defineStore('download', () => {
     revealTaskFile,
     openPlayerWindow,
     openVideoPlayerWindow,
+    importLocalVideos,
+    pickAndImportLocalVideos,
     startAutoRefresh,
     stopAutoRefresh,
     setFilter,

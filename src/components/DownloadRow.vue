@@ -37,6 +37,7 @@ function formatDownloadTime(value: string): string {
 
 function badgeText(): string {
   if (props.task.status === 'failed') return failureTag(props.task.error_message || '')
+  if (props.task.source === 'local') return '可用'
   return statusLabel(props.task.status)
 }
 </script>
@@ -106,7 +107,7 @@ function badgeText(): string {
       {{ badgeText() }}
     </span>
 
-    <span class="col-source">{{ task.platform || '—' }}</span>
+    <span class="col-source">{{ task.source === 'local' ? '本地导入' : (task.platform || '—') }}</span>
 
   </article>
 </template>

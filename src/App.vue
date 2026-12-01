@@ -23,15 +23,17 @@ const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in w
   : 'main'
 
 /** IPC 失败的统一提示（见 utils/ipcAlert.ts）。 */
-const toast = ref('')
+const toast = ref<{ text: string; kind: 'error' | 'info' } | null>(null)
 let toastTimer: number | null = null
 
 function onIpcToast(event: Event) {
   const detail = (event as CustomEvent<IpcToastDetail>).detail
-  toast.value = `${detail.action}失败：${detail.message || '未知错误'}`
+  toast.value = detail.kind === 'info'
+    ? { text: detail.message, kind: 'info' }
+    : { text: `${detail.action}失败：${detail.message || '未知错误'}`, kind: 'error' }
   if (toastTimer !== null) window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
-    toast.value = ''
+    toast.value = null
     toastTimer = null
   }, 5000)
 }
@@ -95,7 +97,7 @@ onBeforeUnmount(() => {
   </main>
   </template>
 
-  <div v-if="toast && windowMode === 'main'" class="ipc-toast" role="alert">{{ toast }}</div>
+  <div v-if="toast && windowMode === 'main'" class="ipc-toast" :class="toast.kind" role="alert">{{ toast.text }}</div>
 </template>
 
 <style scoped>
@@ -166,6 +168,12 @@ onBeforeUnmount(() => {
   line-height: 1.5;
   white-space: pre-wrap;
   box-shadow: var(--shadow-md);
+}
+
+.ipc-toast.info {
+  border-color: var(--color-border);
+  background: var(--color-contextmenu-bg);
+  color: var(--color-text);
 }
 
 @media (max-width: 1220px) {

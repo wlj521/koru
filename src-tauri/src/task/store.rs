@@ -91,6 +91,7 @@ impl TaskStore {
         self.ensure_column("tasks", "subtitle_urls", "TEXT")?;
         self.ensure_column("tasks", "subtitle_mode", "TEXT")?;
         self.ensure_column("tasks", "subtitle_langs", "TEXT")?;
+        self.ensure_column("tasks", "source", "TEXT NOT NULL DEFAULT 'download'")?;
         Ok(())
     }
 
@@ -133,10 +134,31 @@ impl TaskStore {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// 导入本地视频：直接作为一条已完成的本地记录写入。
+    /// `url` 存原文件路径，`save_path` 存所在目录，删除记录时复用下载任务的
+    /// 文件清理路径。
+    pub fn insert_imported_task(
+        &self,
+        path: &str,
+        filename: &str,
+        save_path: &str,
+        size: u64,
+        mime_type: Option<&str>,
+    ) -> Result<i64, String> {
+        self.conn
+            .execute(
+                "INSERT INTO tasks (url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, source, created_at, completed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?4, 'completed', 1, ?5, 'local', 'local', datetime('now'), datetime('now'))",
+                params![path, filename, save_path, size as i64, mime_type],
+            )
+            .map_err(|e| format!("insert imported task: {e}"))?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
     pub fn list_tasks(&self) -> Result<Vec<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs FROM tasks ORDER BY created_at DESC")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs, source FROM tasks ORDER BY created_at DESC")
             .map_err(|e| format!("prepare: {e}"))?;
 
         let rows = stmt
@@ -153,7 +175,7 @@ impl TaskStore {
     pub fn get_task(&self, task_id: i64) -> Result<Option<TaskRow>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs FROM tasks WHERE id = ?1")
+            .prepare("SELECT id, url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, created_at, completed_at, error_message, audio_url, referer, request_headers, audio_request_headers, format_selector, subtitle_urls, subtitle_langs, source FROM tasks WHERE id = ?1")
             .map_err(|e| format!("prepare get task: {e}"))?;
 
         let mut rows = stmt
@@ -313,6 +335,7 @@ pub struct TaskRow {
     pub segments: u32,
     pub mime_type: Option<String>,
     pub platform: Option<String>,
+    pub source: String,
     pub created_at: String,
     pub completed_at: Option<String>,
     pub error_message: Option<String>,
@@ -381,6 +404,7 @@ fn row_to_task(row: &Row) -> rusqlite::Result<TaskRow> {
         format_selector: row.get(17)?,
         subtitle_urls: row.get(18)?,
         subtitle_langs: row.get(19)?,
+        source: row.get(20)?,
         video_total: None,
         video_downloaded: None,
         audio_total: None,
@@ -509,5 +533,35 @@ mod tests {
         assert_eq!(recovered, 1);
         assert_eq!(status_of(&store, interrupted), TaskStatus::Paused);
         assert_eq!(status_of(&store, finished), TaskStatus::Completed);
+    }
+
+    #[test]
+    fn insert_imported_task_marks_local_and_completed() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+
+        let id = store
+            .insert_imported_task(
+                "C:/tmp/imported.mp4",
+                "imported.mp4",
+                "C:/tmp",
+                2048,
+                Some("video/mp4"),
+            )
+            .expect("insert imported task");
+
+        let task = store.get_task(id).expect("get task").expect("task exists");
+        assert_eq!(task.source, "local");
+        assert_eq!(task.status, TaskStatus::Completed);
+        assert_eq!(task.total_size, 2048);
+        assert_eq!(task.downloaded_size, 2048);
+        assert_eq!(task.platform.as_deref(), Some("local"));
+    }
+
+    #[test]
+    fn insert_task_defaults_source_to_download() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+        let id = insert_task(&store, "https://example.com/source.mp4");
+        let task = store.get_task(id).expect("get task").expect("task exists");
+        assert_eq!(task.source, "download");
     }
 }

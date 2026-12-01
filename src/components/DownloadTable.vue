@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isAudioFilename, isVideoFilename, useDownloadStore, type TaskRow } from '../stores/download'
 import { useMediaTool } from '../composables/useMediaTool'
 import { copyText } from '../utils/clipboard'
+import { notifyImportResult, reportIpcError } from '../utils/ipcAlert'
 import DownloadRow from './DownloadRow.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import DownloadErrorDialog from './DownloadErrorDialog.vue'
@@ -31,6 +32,7 @@ const canOpenContextTask = computed(() => contextTaskStatus.value === 'completed
 const canResumeContextTask = computed(() => ['pending', 'paused', 'failed'].includes(contextTaskStatus.value))
 const canPauseContextTask = computed(() => contextTaskStatus.value === 'downloading')
 const canRestartContextTask = computed(() => contextTaskStatus.value !== 'downloading')
+const isContextLocal = computed(() => contextMenu.value.task?.source === 'local')
 
 // 转换/提取音频：仅对已完成的视频文件开放（预览模式下无后端，不显示）
 const TRANSCODABLE_VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v']
@@ -124,6 +126,15 @@ async function openRow(task: TaskRow) {
   }
 }
 
+async function importVideos() {
+  try {
+    const summary = await store.pickAndImportLocalVideos()
+    if (summary) notifyImportResult(summary.imported, summary.skipped.length)
+  } catch (error) {
+    reportIpcError('导入视频', error)
+  }
+}
+
 // ── 虚拟滚动 ────────────────────────────────────────────────
 // 行高固定（单行截断 + 固定 grid），任务多时只挂载可视区附近的行，
 // 避免 500 行 × 每行 6 次 fileKind()/SVG 的整表 patch。
@@ -189,7 +200,7 @@ onBeforeUnmount(() => {
   <div class="download-table">
     <div class="table-header" aria-hidden="true">
       <span class="th-name">文件名</span>
-      <span class="th-time">下载时间</span>
+      <span class="th-time">时间</span>
       <span class="th-size">大小</span>
       <span class="th-status">状态</span>
       <span class="th-source">来源</span>
@@ -216,7 +227,8 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="store.filteredTasks.length === 0" class="empty">
-        <span>当前分类没有任务</span>
+        <span>当前分类没有内容</span>
+        <button type="button" class="empty-import" @click="importVideos">导入本地视频</button>
       </div>
     </div>
 
@@ -262,33 +274,37 @@ onBeforeUnmount(() => {
             提取音频 (MP3)
           </button>
         </template>
+        <template v-if="!isContextLocal">
+          <span class="menu-separator"></span>
+          <button
+            type="button"
+            role="menuitem"
+            :disabled="!canResumeContextTask"
+            @click="runAction('resume')"
+          >
+            继续下载
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            :disabled="!canPauseContextTask"
+            @click="runAction('pause')"
+          >
+            暂停下载
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            :disabled="!canRestartContextTask"
+            @click="runAction('restart')"
+          >
+            重新下载
+          </button>
+        </template>
         <span class="menu-separator"></span>
-        <button
-          type="button"
-          role="menuitem"
-          :disabled="!canResumeContextTask"
-          @click="runAction('resume')"
-        >
-          继续下载
+        <button type="button" role="menuitem" @click="runAction('copy')">
+          {{ isContextLocal ? '复制文件路径' : '复制下载地址' }}
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          :disabled="!canPauseContextTask"
-          @click="runAction('pause')"
-        >
-          暂停下载
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :disabled="!canRestartContextTask"
-          @click="runAction('restart')"
-        >
-          重新下载
-        </button>
-        <span class="menu-separator"></span>
-        <button type="button" role="menuitem" @click="runAction('copy')">复制下载地址</button>
         <button type="button" role="menuitem" class="danger" @click="runAction('delete')">删除记录</button>
         <div v-if="contextMenu.error" class="menu-error">{{ contextMenu.error }}</div>
       </div>
@@ -297,6 +313,7 @@ onBeforeUnmount(() => {
     <ConfirmDeleteDialog
       v-if="pendingDelete"
       :filename="pendingDelete.filename"
+      :has-local-source="pendingDelete.source === 'local'"
       @close="pendingDelete = null"
       @confirm="confirmDelete"
     />
@@ -352,10 +369,30 @@ onBeforeUnmount(() => {
 .empty {
   min-height: 260px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+.empty-import {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgba(1, 194, 195, 0.3);
+  border-radius: var(--radius-sm);
+  color: var(--color-primary);
+  background: rgba(1, 194, 195, 0.06);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.empty-import:hover {
+  border-color: rgba(1, 194, 195, 0.5);
+  background: rgba(1, 194, 195, 0.12);
 }
 
 /* 虚拟滚动时行会被反复创建/销毁，入场动画会在每次滚动时重播，必须关掉。 */

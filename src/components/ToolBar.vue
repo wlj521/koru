@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useDownloadStore } from '../stores/download'
 import { invoke } from '@tauri-apps/api/core'
-import { reportIpcError, runIpcAction } from '../utils/ipcAlert'
+import { notifyImportResult, reportIpcError, runIpcAction } from '../utils/ipcAlert'
 import AddDownloadDialog from './AddDownloadDialog.vue'
 import OptionsDialog from './OptionsDialog.vue'
 import ThemeSwitcher from './ThemeSwitcher.vue'
@@ -80,6 +80,15 @@ async function openGuide() {
   }
 }
 
+async function importVideos() {
+  try {
+    const summary = await store.pickAndImportLocalVideos()
+    if (summary) notifyImportResult(summary.imported, summary.skipped.length)
+  } catch (error) {
+    reportIpcError('导入视频', error)
+  }
+}
+
 </script>
 
 <template>
@@ -90,6 +99,15 @@ async function openGuide() {
           <path d="M12 5v14"/><path d="M5 12h14"/>
         </svg>
         <span>新建任务</span>
+      </button>
+
+      <button class="tb-btn" type="button" title="导入本地视频" @click="importVideos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 5 17 10"/>
+          <line x1="12" y1="5" x2="12" y2="16"/>
+        </svg>
+        <span class="tb-import-label">导入</span>
       </button>
     </div>
 
@@ -209,12 +227,14 @@ async function openGuide() {
   <ConfirmDeleteDialog
     v-if="showDeleteDialog"
     :filename="store.selectedTask?.filename"
+    :has-local-source="store.selectedTask?.source === 'local'"
     @close="showDeleteDialog = false"
     @confirm="confirmDeleteSelected"
   />
   <ConfirmDeleteDialog
     v-if="showDeleteAllDialog"
     :count="store.tasks.length"
+    :has-local-source="store.tasks.some(task => task.source === 'local')"
     @close="showDeleteAllDialog = false"
     @confirm="confirmDeleteAll"
   />
@@ -335,5 +355,11 @@ async function openGuide() {
   -webkit-backdrop-filter: var(--glass-blur);
   border: var(--glass-border-width) solid var(--glass-border);
   box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 900px) {
+  .tb-import-label {
+    display: none;
+  }
 }
 </style>

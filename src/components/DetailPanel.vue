@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import { formatSize as formatSizeValue } from '../utils/format'
 import { isAudioFilename } from '../utils/fileKind'
 import { runIpcAction } from '../utils/ipcAlert'
 import { failureTag, statusLabel, taskProgress } from '../utils/taskDisplay'
-import { useDownloadStore, type TaskStatus } from '../stores/download'
+import { resolveTaskFilePath, useDownloadStore, type TaskStatus } from '../stores/download'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import DownloadErrorNotice from './DownloadErrorNotice.vue'
 
@@ -12,6 +13,7 @@ const store = useDownloadStore()
 
 const task = computed(() => store.selectedTask)
 const showDeleteDialog = ref(false)
+const isLocal = computed(() => task.value?.source === 'local')
 
 const isAudioFile = computed(() => {
   if (!task.value) return false
@@ -24,7 +26,20 @@ function playAudioTask() {
   return runIpcAction('打开播放器', () => store.openPlayerWindow(current.id))
 }
 
+function playVideoTask() {
+  const current = task.value
+  if (!current) return
+  return runIpcAction('打开视频播放器', () => store.openVideoPlayerWindow(current.id))
+}
+
+function revealTask() {
+  const current = task.value
+  if (!current) return
+  return runIpcAction('打开文件位置', () => store.revealTaskFile(current.id))
+}
+
 function statusText(status: TaskStatus) {
+  if (task.value?.source === 'local') return '本地视频'
   if (status === 'failed') return failureTag(task.value?.error_message || '')
   return statusLabel(status)
 }
@@ -50,6 +65,59 @@ function formatDate(value: string | null): string {
     minute: '2-digit',
   })
 }
+
+interface VideoInfo {
+  duration: number
+  width: number
+  height: number
+  video_codec: string
+  audio_codec: string
+  format_name: string
+}
+
+const videoInfo = ref<VideoInfo | null>(null)
+const videoInfoLoading = ref(false)
+let probeToken = 0
+
+watch(
+  () => task.value?.id,
+  async () => {
+    const token = ++probeToken
+    videoInfo.value = null
+    const current = task.value
+    if (!current || current.source !== 'local') {
+      videoInfoLoading.value = false
+      return
+    }
+    videoInfoLoading.value = true
+    try {
+      const info = await invoke<VideoInfo>('probe_video_info', {
+        filePath: resolveTaskFilePath(current),
+      })
+      if (token === probeToken) videoInfo.value = info
+    } catch {
+      if (token === probeToken) videoInfo.value = null
+    } finally {
+      if (token === probeToken) videoInfoLoading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—'
+  const total = Math.round(seconds)
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const remaining = total % 60
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`
+    : `${minutes}:${String(remaining).padStart(2, '0')}`
+}
+
+function formatResolution(info: VideoInfo | null): string {
+  return info && info.width > 0 && info.height > 0 ? `${info.width} × ${info.height}` : '—'
+}
 </script>
 
 <template>
@@ -61,7 +129,7 @@ function formatDate(value: string | null): string {
         <span class="status-badge" :class="task.status">{{ statusText(task.status) }}</span>
       </header>
 
-      <div class="progress-card">
+      <div v-if="!isLocal" class="progress-card">
         <div class="progress-copy">
           <span>任务进度</span>
           <strong>{{ progress() }}%</strong>
@@ -76,31 +144,45 @@ function formatDate(value: string | null): string {
           <dt>文件大小</dt>
           <dd>{{ formatSize(task.total_size) }}</dd>
         </div>
-        <div class="detail-list-item">
+        <template v-if="isLocal">
+          <div class="detail-list-item">
+            <dt>时长</dt>
+            <dd>{{ videoInfoLoading ? '读取中…' : formatDuration(videoInfo?.duration || 0) }}</dd>
+          </div>
+          <div class="detail-list-item">
+            <dt>分辨率</dt>
+            <dd>{{ formatResolution(videoInfo) }}</dd>
+          </div>
+          <div class="detail-list-item">
+            <dt>格式</dt>
+            <dd>{{ videoInfo?.format_name || task.mime_type || '—' }}</dd>
+          </div>
+        </template>
+        <div v-if="!isLocal" class="detail-list-item">
           <dt>已下载</dt>
           <dd>{{ formatSize(task.downloaded_size) }}</dd>
         </div>
-        <div class="detail-list-item">
+        <div v-if="!isLocal" class="detail-list-item">
           <dt>线程数</dt>
           <dd>{{ task.segments }}</dd>
         </div>
         <div class="detail-list-item">
           <dt>来源</dt>
-          <dd>{{ task.platform || 'generic' }}</dd>
+          <dd>{{ isLocal ? '本地导入' : (task.platform || 'generic') }}</dd>
         </div>
         <div class="detail-list-item">
           <dt>保存路径</dt>
           <dd :title="task.save_path">{{ task.save_path || '—' }}</dd>
         </div>
         <div class="detail-list-item">
-          <dt>创建时间</dt>
+          <dt>{{ isLocal ? '导入时间' : '创建时间' }}</dt>
           <dd>{{ formatDate(task.created_at) }}</dd>
         </div>
-        <div class="detail-list-item">
+        <div v-if="!isLocal" class="detail-list-item">
           <dt>完成时间</dt>
           <dd>{{ formatDate(task.completed_at) }}</dd>
         </div>
-        <div class="detail-list-item">
+        <div v-if="!isLocal" class="detail-list-item">
           <dt>链接</dt>
           <dd :title="task.url">{{ task.url }}</dd>
         </div>
@@ -115,13 +197,25 @@ function formatDate(value: string | null): string {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         播放
       </button>
+      <div v-if="isLocal" class="local-actions">
+        <button class="play-btn" type="button" @click="playVideoTask">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          播放
+        </button>
+        <button class="play-btn" type="button" @click="revealTask">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          打开位置
+        </button>
+      </div>
       <button class="delete-btn" type="button" @click="showDeleteDialog = true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18"/>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
           <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
         </svg>
-        删除任务
+        {{ isLocal ? '删除记录' : '删除任务' }}
       </button>
     </template>
 
@@ -137,6 +231,7 @@ function formatDate(value: string | null): string {
     <ConfirmDeleteDialog
       v-if="showDeleteDialog"
       :filename="task?.filename"
+      :has-local-source="isLocal"
       @close="showDeleteDialog = false"
       @confirm="async (deleteFiles) => { showDeleteDialog = false; await store.deleteSelectedTask(deleteFiles) }"
     />
@@ -335,6 +430,17 @@ function formatDate(value: string | null): string {
 .play-btn:hover {
   border-color: rgba(1, 194, 195, 0.5);
   background: rgba(1, 194, 195, 0.12);
+}
+
+.local-actions {
+  display: flex;
+  gap: 8px;
+  margin: 14px 16px 0;
+}
+
+.local-actions .play-btn {
+  flex: 1;
+  margin: 0;
 }
 
 .delete-btn {

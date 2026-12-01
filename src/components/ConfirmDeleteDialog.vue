@@ -7,6 +7,8 @@ const props = defineProps<{
   filename?: string
   /** 批量删除的任务数量,filename 为空且 count>1 时显示批量文案 */
   count?: number
+  /** 选中项是否包含本地导入的原文件，仅用于提示删除后不可恢复 */
+  hasLocalSource?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -54,6 +56,10 @@ useModalBehavior({
 
           <p v-if="filename" class="confirm-filename" :title="filename">{{ filename }}</p>
 
+          <p v-if="hasLocalSource" class="confirm-local-warning">
+            {{ isBatch ? '选中的任务包含本地导入的原文件，' : '这是本地导入的原文件，' }}勾选"同时删除磁盘上的文件"后无法恢复。
+          </p>
+
           <label class="confirm-check">
             <input v-model="deleteFiles" type="checkbox" />
             <span>同时删除磁盘上的文件</span>
@@ -92,6 +98,13 @@ useModalBehavior({
   font-family: var(--font-mono);
   line-height: 1.4;
   word-break: break-all;
+}
+
+.confirm-local-warning {
+  margin: 0;
+  color: var(--color-status-paused);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
 }
 
 .confirm-check {

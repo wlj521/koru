@@ -35,6 +35,7 @@ use crate::player::commands::{
     collect_video_files, list_audio_tasks, list_video_tasks, open_player_window, open_video_player,
     probe_video_info,
 };
+use crate::task::import::import_local_videos;
 use crate::task::store::{TaskRow, TaskStore};
 use crate::utils::browser::{
     auto_update_extension, build_browser_integration_info, open_browser_extension_page, open_path,
@@ -821,6 +822,9 @@ async fn restart_task(
         .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
+    if task.source == "local" {
+        return Err("本地导入的视频不能重新下载，请重新导入".to_string());
+    }
     let destination = task_file_path(&task);
     // 同 delete_task：递归删分片目录不能占用 tokio worker
     tokio::task::spawn_blocking(move || remove_download_artifacts(&destination))
@@ -1161,6 +1165,7 @@ pub fn run() {
             default_download_dir,
             choose_download_dir,
             list_tasks,
+            import_local_videos,
             create_task,
             get_pending_download,
             fetch_pending_file_info,

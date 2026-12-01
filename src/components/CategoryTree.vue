@@ -15,7 +15,7 @@ type TreeNode = {
 const tree: TreeNode[] = [
   {
     key: 'all',
-    label: '全部任务',
+    label: '全部内容',
     icon: 'folder',
     children: [
       { key: 'archive', label: '压缩文件', icon: 'archive' },
@@ -28,6 +28,11 @@ const tree: TreeNode[] = [
       // 没有这个节点时，这类任务只计入「全部任务」，任何子分类都点不到。
       { key: 'file', label: '其他', icon: 'file' },
     ],
+  },
+  {
+    key: 'local',
+    label: '本地导入',
+    icon: 'local',
   },
 ]
 
@@ -76,6 +81,11 @@ function toggleNode(key: string) {
             <span class="nav-icon" :class="node.icon" aria-hidden="true">
               <svg v-if="node.icon === 'folder'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              </svg>
+              <svg v-else-if="node.icon === 'local'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                <path d="M7 4v6h10V4"/>
+                <path d="M7 15h.01"/><path d="M11 15h.01"/>
               </svg>
             </span>
             <span class="nav-label-text">{{ node.label }}</span>
@@ -344,6 +354,7 @@ function toggleNode(key: string) {
 }
 
 .nav-icon.folder { color: var(--color-primary); }
+.nav-icon.local { color: var(--color-tree-video); }
 .nav-icon.archive { color: var(--color-tree-archive); }
 .nav-icon.document { color: var(--color-tree-document); }
 .nav-icon.image { color: var(--color-file-image); }

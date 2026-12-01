@@ -53,7 +53,7 @@ pub(crate) struct VideoInfo {
     pub format_name: String,
 }
 
-fn is_video_path(path: &Path) -> bool {
+pub(crate) fn is_video_path(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .map(|extension| {

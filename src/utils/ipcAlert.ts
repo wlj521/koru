@@ -8,6 +8,7 @@
 export interface IpcToastDetail {
   action: string
   message: string
+  kind?: 'error' | 'info'
 }
 
 export function reportIpcError(action: string, error: unknown) {
@@ -16,6 +17,22 @@ export function reportIpcError(action: string, error: unknown) {
   window.dispatchEvent(
     new CustomEvent<IpcToastDetail>('koru-toast', { detail: { action, message } }),
   )
+}
+
+export function notifyInfo(message: string) {
+  window.dispatchEvent(
+    new CustomEvent<IpcToastDetail>('koru-toast', {
+      detail: { action: '', message, kind: 'info' },
+    }),
+  )
+}
+
+export function notifyImportResult(imported: number, skipped: number) {
+  if (imported > 0) {
+    notifyInfo(skipped > 0 ? `已导入 ${imported} 个视频，跳过 ${skipped} 个` : `已导入 ${imported} 个视频`)
+  } else if (skipped > 0) {
+    notifyInfo(`没有导入视频，跳过 ${skipped} 个`)
+  }
 }
 
 /** 包一层：用于模板里直接绑定的异步动作。 */
