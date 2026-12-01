@@ -145,13 +145,56 @@ impl TaskStore {
         size: u64,
         mime_type: Option<&str>,
     ) -> Result<i64, String> {
+        self.insert_completed_task(path, filename, save_path, size, mime_type, "local", "local")
+    }
+
+    /// 剪辑导出产物：作为一条已完成的生成记录写入。
+    pub fn insert_generated_task(
+        &self,
+        path: &str,
+        filename: &str,
+        save_path: &str,
+        size: u64,
+        mime_type: Option<&str>,
+        platform: &str,
+    ) -> Result<i64, String> {
+        self.insert_completed_task(
+            path,
+            filename,
+            save_path,
+            size,
+            mime_type,
+            platform,
+            "generated",
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_completed_task(
+        &self,
+        path: &str,
+        filename: &str,
+        save_path: &str,
+        size: u64,
+        mime_type: Option<&str>,
+        platform: &str,
+        source: &str,
+    ) -> Result<i64, String> {
         self.conn
             .execute(
                 "INSERT INTO tasks (url, filename, save_path, total_size, downloaded_size, status, segments, mime_type, platform, source, created_at, completed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4, 'completed', 1, ?5, 'local', 'local', datetime('now'), datetime('now'))",
-                params![path, filename, save_path, size as i64, mime_type],
+                 VALUES (?1, ?2, ?3, ?4, ?4, 'completed', 1, ?5, ?6, ?7, datetime('now'), datetime('now'))",
+                params![
+                    path,
+                    filename,
+                    save_path,
+                    size as i64,
+                    mime_type,
+                    platform,
+                    source
+                ],
             )
-            .map_err(|e| format!("insert imported task: {e}"))?;
+            .map_err(|e| format!("insert completed task: {e}"))?;
         Ok(self.conn.last_insert_rowid())
     }
 
@@ -563,5 +606,24 @@ mod tests {
         let id = insert_task(&store, "https://example.com/source.mp4");
         let task = store.get_task(id).expect("get task").expect("task exists");
         assert_eq!(task.source, "download");
+    }
+
+    #[test]
+    fn insert_generated_task_marks_generated() {
+        let store = TaskStore::open_in_memory().expect("open test store");
+        let id = store
+            .insert_generated_task(
+                "C:/tmp/edited.mp4",
+                "edited.mp4",
+                "C:/tmp",
+                4096,
+                Some("video/mp4"),
+                "editor",
+            )
+            .expect("insert generated task");
+        let task = store.get_task(id).expect("get task").expect("task exists");
+        assert_eq!(task.source, "generated");
+        assert_eq!(task.platform.as_deref(), Some("editor"));
+        assert_eq!(task.status, TaskStatus::Completed);
     }
 }

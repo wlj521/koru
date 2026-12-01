@@ -1,5 +1,6 @@
 mod api;
 mod download;
+mod editor;
 mod file_types;
 mod media;
 mod native_titlebar;
@@ -29,6 +30,7 @@ use crate::download::http::{
     get_file_info_with_headers, media_http_client, serialize_request_headers,
 };
 use crate::download::types::{DownloadProgress, FileInfo, TaskStatus};
+use crate::editor::{cancel_editor_export, export_edit, open_editor};
 use crate::media::ffmpeg::Ffmpeg;
 use crate::media::transcode::{cancel_task_transcode, run_task_transcode, MediaJobs};
 use crate::player::commands::{
@@ -822,8 +824,8 @@ async fn restart_task(
         .safe_lock()
         .get_task(task_id)?
         .ok_or_else(|| format!("task {task_id} not found"))?;
-    if task.source == "local" {
-        return Err("本地导入的视频不能重新下载，请重新导入".to_string());
+    if task.source == "local" || task.source == "generated" {
+        return Err("本地文件不能重新下载，请重新导入或重新导出".to_string());
     }
     let destination = task_file_path(&task);
     // 同 delete_task：递归删分片目录不能占用 tokio worker
@@ -1166,6 +1168,9 @@ pub fn run() {
             choose_download_dir,
             list_tasks,
             import_local_videos,
+            open_editor,
+            export_edit,
+            cancel_editor_export,
             create_task,
             get_pending_download,
             fetch_pending_file_info,

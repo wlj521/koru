@@ -32,7 +32,9 @@ const canOpenContextTask = computed(() => contextTaskStatus.value === 'completed
 const canResumeContextTask = computed(() => ['pending', 'paused', 'failed'].includes(contextTaskStatus.value))
 const canPauseContextTask = computed(() => contextTaskStatus.value === 'downloading')
 const canRestartContextTask = computed(() => contextTaskStatus.value !== 'downloading')
-const isContextLocal = computed(() => contextMenu.value.task?.source === 'local')
+const isContextNonDownload = computed(() =>
+  ['local', 'generated'].includes(contextMenu.value.task?.source || ''),
+)
 
 // 转换/提取音频：仅对已完成的视频文件开放（预览模式下无后端，不显示）
 const TRANSCODABLE_VIDEO_EXTENSIONS = ['mp4', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'webm', 'ts', 'm4v']
@@ -61,7 +63,7 @@ function closeContextMenu() {
   contextMenu.value.visible = false
 }
 
-async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play' | 'play-video') {
+async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'restart' | 'delete' | 'copy' | 'play' | 'play-video' | 'edit') {
   const task = contextMenu.value.task
   if (!task) return
   contextMenu.value.error = ''
@@ -81,6 +83,7 @@ async function runAction(action: 'open' | 'reveal' | 'resume' | 'pause' | 'resta
     if (action === 'copy') await copyText(task.url)
     if (action === 'play') await store.openPlayerWindow(task.id)
     if (action === 'play-video') await store.openVideoPlayerWindow(task.id)
+    if (action === 'edit') await store.openEditorWindow(task.id)
     closeContextMenu()
   } catch (error) {
     contextMenu.value.error = String(error)
@@ -255,6 +258,9 @@ onBeforeUnmount(() => {
         <button v-if="contextMenu.task && isContextVideo" type="button" role="menuitem" @click="runAction('play-video')">
           播放视频
         </button>
+        <button v-if="contextMenu.task && isContextVideo" type="button" role="menuitem" @click="runAction('edit')">
+          剪辑视频
+        </button>
         <template v-if="canConvertContextTask || canExtractAudioContextTask">
           <span class="menu-separator"></span>
           <button
@@ -274,7 +280,7 @@ onBeforeUnmount(() => {
             提取音频 (MP3)
           </button>
         </template>
-        <template v-if="!isContextLocal">
+        <template v-if="!isContextNonDownload">
           <span class="menu-separator"></span>
           <button
             type="button"
@@ -303,7 +309,7 @@ onBeforeUnmount(() => {
         </template>
         <span class="menu-separator"></span>
         <button type="button" role="menuitem" @click="runAction('copy')">
-          {{ isContextLocal ? '复制文件路径' : '复制下载地址' }}
+          {{ isContextNonDownload ? '复制文件路径' : '复制下载地址' }}
         </button>
         <button type="button" role="menuitem" class="danger" @click="runAction('delete')">删除记录</button>
         <div v-if="contextMenu.error" class="menu-error">{{ contextMenu.error }}</div>

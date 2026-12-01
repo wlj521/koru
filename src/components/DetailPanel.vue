@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { formatSize as formatSizeValue } from '../utils/format'
-import { isAudioFilename } from '../utils/fileKind'
+import { isAudioFilename, isVideoFilename } from '../utils/fileKind'
 import { runIpcAction } from '../utils/ipcAlert'
 import { failureTag, statusLabel, taskProgress } from '../utils/taskDisplay'
 import { resolveTaskFilePath, useDownloadStore, type TaskStatus } from '../stores/download'
@@ -18,6 +18,10 @@ const isLocal = computed(() => task.value?.source === 'local')
 const isAudioFile = computed(() => {
   if (!task.value) return false
   return isAudioFilename(task.value.filename)
+})
+const isVideoFile = computed(() => {
+  if (!task.value) return false
+  return isVideoFilename(task.value.filename)
 })
 
 function playAudioTask() {
@@ -38,8 +42,15 @@ function revealTask() {
   return runIpcAction('打开文件位置', () => store.revealTaskFile(current.id))
 }
 
+function editVideoTask() {
+  const current = task.value
+  if (!current) return
+  return runIpcAction('打开剪辑器', () => store.openEditorWindow(current.id))
+}
+
 function statusText(status: TaskStatus) {
   if (task.value?.source === 'local') return '本地视频'
+  if (task.value?.source === 'generated') return '剪辑产物'
   if (status === 'failed') return failureTag(task.value?.error_message || '')
   return statusLabel(status)
 }
@@ -168,7 +179,7 @@ function formatResolution(info: VideoInfo | null): string {
         </div>
         <div class="detail-list-item">
           <dt>来源</dt>
-          <dd>{{ isLocal ? '本地导入' : (task.platform || 'generic') }}</dd>
+          <dd>{{ isLocal ? '本地导入' : task.source === 'generated' ? '剪辑产物' : (task.platform || 'generic') }}</dd>
         </div>
         <div class="detail-list-item">
           <dt>保存路径</dt>
@@ -197,10 +208,16 @@ function formatResolution(info: VideoInfo | null): string {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
         播放
       </button>
-      <div v-if="isLocal" class="local-actions">
+      <div v-if="isVideoFile && task.status === 'completed'" class="local-actions">
         <button class="play-btn" type="button" @click="playVideoTask">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
           播放
+        </button>
+        <button class="play-btn" type="button" @click="editVideoTask">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>
+          </svg>
+          剪辑
         </button>
         <button class="play-btn" type="button" @click="revealTask">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

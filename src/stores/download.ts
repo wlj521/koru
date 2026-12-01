@@ -101,7 +101,10 @@ function matchesFilter(task: TaskRow, activeFilter: string) {
   if (activeFilter === 'unfinished') return status !== 'completed'
   if (activeFilter === 'queue') return ['pending', 'paused'].includes(status)
   if (activeFilter === 'site') {
-    return task.source !== 'local' && task.platform !== null && task.platform !== 'generic'
+    return task.source !== 'local'
+      && task.source !== 'generated'
+      && task.platform !== null
+      && task.platform !== 'generic'
   }
   if (['archive', 'document', 'music', 'program', 'video', 'image'].includes(activeFilter)) {
     return taskKind(task) === activeFilter
@@ -347,6 +350,14 @@ export const useDownloadStore = defineStore('download', () => {
     await invoke('open_video_player', { filePath })
   }
 
+  async function openEditorWindow(taskId: number) {
+    if (isPreviewMode.value || !hasTauriRuntime()) return
+    const task = tasks.value.find((t: any) => t.id === taskId)
+    if (!task) return
+    const filePath = resolveTaskFilePath(task)
+    await invoke('open_editor', { filePath })
+  }
+
   async function importLocalVideos(paths: string[]): Promise<ImportSummary> {
     if (isPreviewMode.value || !hasTauriRuntime()) {
       return { imported: 0, skipped: [] }
@@ -503,6 +514,7 @@ export const useDownloadStore = defineStore('download', () => {
     revealTaskFile,
     openPlayerWindow,
     openVideoPlayerWindow,
+    openEditorWindow,
     importLocalVideos,
     pickAndImportLocalVideos,
     startAutoRefresh,

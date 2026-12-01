@@ -359,7 +359,7 @@ async fn probe(ffmpeg_bin: &str, input: &Path) -> (Option<f64>, bool) {
 }
 
 /// 运行 ffmpeg 并从 stderr 解析进度；支持取消（杀进程）。
-async fn run_ffmpeg<F>(
+pub(crate) async fn run_ffmpeg<F>(
     bin: &str,
     args: &[String],
     total_duration: Option<f64>,

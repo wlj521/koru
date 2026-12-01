@@ -16,6 +16,7 @@ const DownloadProgressWindow = defineAsyncComponent(() => import('./components/D
 const DownloadCompleteWindow = defineAsyncComponent(() => import('./components/DownloadCompleteWindow.vue'))
 const PlayerWindow = defineAsyncComponent(() => import('./components/player/PlayerWindow.vue'))
 const VideoPlayerWindow = defineAsyncComponent(() => import('./components/video-player/VideoPlayerWindow.vue'))
+const EditorWindow = defineAsyncComponent(() => import('./components/editor/EditorWindow.vue'))
 
 const store = useDownloadStore()
 const currentLabel = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -44,6 +45,7 @@ const windowMode = computed(() => {
   if (currentLabel.startsWith('download-complete-')) return 'complete'
   if (currentLabel === 'player') return 'player'
   if (currentLabel === 'video-player') return 'video-player'
+  if (currentLabel === 'editor') return 'editor'
   return 'main'
 })
 
@@ -73,6 +75,7 @@ onBeforeUnmount(() => {
   <DownloadCompleteWindow v-else-if="windowMode === 'complete'" />
   <PlayerWindow v-else-if="windowMode === 'player'" />
   <VideoPlayerWindow v-else-if="windowMode === 'video-player'" />
+  <EditorWindow v-else-if="windowMode === 'editor'" />
   <template v-else>
     <main class="app-shell">
     <section class="toolbar glass" aria-label="下载工具栏">
